@@ -1,4 +1,4 @@
-$('#hostInfo').textContent='PGo '+'0.18.0'+' · '+platform.name;
+$('#hostInfo').textContent='PGo '+'0.18.1'+' · '+platform.name;
 const themes=[
  ['琥珀','#ffad59','#101115','#191b22'],
  ['海盐','#7dcaff','#0b1521','#152639'],
@@ -68,6 +68,7 @@ function applyPrefs(){
  window.desktopUI?.prefs();
  body.classList.toggle('compact',prefs.compact);
  body.classList.toggle('customCols',prefs.cols>0);
+ body.setAttribute('data-cols',prefs.cols>0?String(prefs.cols):'');
  if(prefs.cols>0)body.style.setProperty('--cols',String(prefs.cols));
  else body.style.removeProperty?.('--cols');
  $('#colsPref').value=$('#colsQuick').value=String(prefs.cols);

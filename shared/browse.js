@@ -46,37 +46,72 @@ function card(item,priority=false){
 function openCardMenu(item,tile){
  const dlg=$('#cardMenu'),list=$('#cardMenuList');
  if(!dlg||!list||typeof dlg.showModal!=='function')return;
- $('#cardMenuTitle').textContent=prefs.private?'视频操作':(item.title||'更多操作').slice(0,28);
- const actions=[];
+ $('#cardMenuTitle').textContent='操作';
+ list.replaceChildren();
  const creator=owner(item.raw||{})?.value;
  const firstTag=names(item.raw||{},'tags[]')[0]||names(item.raw||{},'categories[]')[0];
+ const head=node('div','cardMenuHead',''),thumbBox=node('div','cardMenuThumb','▶'),metaBox=node('div','cardMenuMeta','');
+ if(!prefs.private&&item.thumb){
+  const im=new Image();im.alt='';im.referrerPolicy='no-referrer';im.src=item.thumb;im.onerror=()=>im.remove();
+  thumbBox.replaceChildren(im);
+ }
+ metaBox.append(node('b','',prefs.private?'视频标题已隐藏':item.title||'未命名视频'),
+  node('small','',[prefs.private?'':creator,item.duration,Number.isFinite(item.views)?formatViews(item.views)+' 播放':''].filter(Boolean).join(' · ')));
+ head.append(thumbBox,metaBox);
+ list.append(head);
+
+ const starred=folders.some(f=>contains(f,item));
+ const queued=indexOfItem(item)>=0;
+ const lessBtn=tile?.querySelector?.('.lessLike');
+ const quickTitle=node('div','menuSectionTitle','快捷操作');
+ const grid4=node('div','menuGrid4','');
+ function makeTile(iconTxt,label,cls,fn){
+  const b=node('button','menuTile'+(cls?' '+cls:''),'');b.type='button';
+  b.append(node('i','',iconTxt),node('span','',label));
+  b.onclick=()=>{dlg.close();fn()};
+  return b;
+ }
+ grid4.append(
+  makeTile(starred?'★':'☆',starred?'已收藏':'收藏',starred?'on':'',()=>choose(item)),
+  makeTile(queued?'✓':'＋',queued?'移出队列':'加入队列',queued?'on':'',()=>toggleQueue(item))
+ );
+ if(platform.downloads&&item.page){
+  grid4.append(makeTile('↓','下载视频','',()=>{$('#dlUrl').value=item.page;showDownloads()}));
+ }
+ if(!prefs.private&&lessBtn){
+  grid4.append(makeTile('✕','不感兴趣','danger',()=>lessBtn.click()));
+ }
+ list.append(quickTitle,grid4);
+
+ const blockList=node('div','menuBlockList','');
  if(!prefs.private&&window.pgoRecs?.addBlock&&creator){
-  actions.push(['屏蔽作者 · '+creator,true,()=>{
+  const b=node('button','menuBlockBtn danger','');b.type='button';
+  b.append(node('b','','屏蔽作者 · '+creator),node('small','','不再在首页与推荐中展示该上传者的视频'));
+  b.onclick=()=>{
+   dlg.close();
    if(window.pgoRecs.addBlock('authors',creator)){
     tile?.remove();if(homeCache)refreshHome();else if(listCache)renderFilteredList();
     notify('已屏蔽作者：'+creator);
    }else notify('该作者已在屏蔽列表中');
-  }]);
+  };
+  blockList.append(b);
  }
  if(!prefs.private&&window.pgoRecs?.addBlock&&firstTag){
-  actions.push(['屏蔽标签 · '+firstTag,false,()=>{
+  const b=node('button','menuBlockBtn','');b.type='button';
+  b.append(node('b','','屏蔽标签 · '+firstTag),node('small','','从首页与为你推荐中过滤此标签内容'));
+  b.onclick=()=>{
+   dlg.close();
    if(window.pgoRecs.addBlock('tags',firstTag)){
     tile?.remove();if(homeCache)refreshHome();else if(listCache)renderFilteredList();
     notify('已屏蔽标签：'+firstTag);
    }else notify('该标签已在屏蔽列表中');
-  }]);
+  };
+  blockList.append(b);
  }
- if(platform.downloads&&item.page){
-  actions.push(['加入下载队列',false,()=>{
-   $('#dlUrl').value=item.page;showDownloads();
-  }]);
+ if(blockList.children.length){
+  list.append(node('div','menuSectionTitle','减少此类推荐'),blockList);
  }
- actions.push([indexOfItem(item)>=0?'移出播放队列':'加入播放队列',false,()=>toggleQueue(item)]);
- actions.push(['收藏到…',false,()=>choose(item)]);
- list.replaceChildren(...actions.map(([label,danger,fn])=>{
-  const b=node('button',danger?'dangerAction':'',label);b.type='button';
-  b.onclick=()=>{dlg.close();fn()};return b;
- }));
+ dlg.onclick=e=>{if(e.target===dlg)dlg.close()};
  dlg.showModal();
 }
 $('#cardMenuClose')?.addEventListener('click',()=>$('#cardMenu')?.close?.());
@@ -488,7 +523,7 @@ $('#findAuthor').onclick=()=>person(true);$('#findStar').onclick=()=>person(fals
 $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#findProfile').onclick()};
 
 $('#diagnose').onclick=async()=>{
- const report=['PGo 0.18.0',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.18.1',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
  try{await navigator.clipboard.writeText(report);notify('诊断信息已复制')}catch{window.prompt('复制诊断信息',report)}
 };
 

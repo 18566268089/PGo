@@ -203,3 +203,18 @@ body:not(.moreInfo) :is(#facets,#detailState,#original),body:not(.moreInfo) #pla
 #advFilters{margin:6px 0 8px;padding:8px 10px}
 #advFilters select,#advFilters button{font-size:13px;padding:6px 9px}
 #colsQuick{font-size:13px;padding:6px 8px}
+/* Mobile pure cover: hide un-marked overlay buttons, scale marked micro-badges with column count */
+.mobile #grid .tile .add:not(.saved),.mobile #grid .tile .star:not(.marked){opacity:0;pointer-events:none}
+.mobile #grid .tile .star.marked,.mobile #grid .tile .add.saved{width:18px;height:18px;font-size:10.5px;border-radius:6px;top:5px}
+.mobile #grid .tile .star.marked{left:5px}
+.mobile #grid .tile .add.saved{right:5px}
+.mobile body[data-cols="3"] :is(#grid,#personalGrid,#queueGrid){gap:12px 8px}
+.mobile body[data-cols="3"] .tile .poster{border-radius:8px}
+.mobile body[data-cols="3"] .poster span{font-size:9.5px;padding:1px 4px;bottom:3px;right:3px;border-radius:4px}
+.mobile body[data-cols="3"] .tile .star.marked,.mobile body[data-cols="3"] .tile .add.saved{width:14px;height:14px;font-size:8.5px;border-radius:50%;top:4px}
+.mobile body[data-cols="3"] .tile .star.marked{left:4px}
+.mobile body[data-cols="3"] .tile .add.saved{right:4px}
+.mobile body[data-cols="3"] .tile .name{font-size:12px;margin-top:5px;line-height:1.35}
+.mobile body[data-cols="3"] .tile .cardInfo{font-size:10.5px;padding-right:20px}
+.mobile body[data-cols="3"] .tile .cardMore{font-size:14px;padding:1px 4px}
+.mobile #cardMenu[open]{width:100%;max-width:100%;margin:auto auto 0;border-radius:22px 22px 0 0;border-bottom:0;padding:18px 18px 24px}

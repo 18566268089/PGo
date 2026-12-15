@@ -353,3 +353,34 @@ body.locked main,body.locked nav{filter:blur(12px);pointer-events:none;user-sele
 .mobile #backTop{bottom:calc(var(--dock) + 18px);right:16px;width:40px;height:40px}
 .poster .previewBadge{position:absolute;left:8px;top:8px;z-index:2;background:#101115e0;color:white;border:1px solid color-mix(in srgb,var(--accent) 65%,transparent);font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;pointer-events:none}
 .private .poster .previewBadge{display:none!important}
+/* Compact adaptive thumbnail micro-badges & redesigned card action sheet */
+.tile .add,.tile .star{width:22px;height:22px;font-size:13px;line-height:1;border-radius:7px;border:1px solid #ffffff20;background:#101115b8;padding:0!important;display:grid;place-items:center}
+.tile .add{top:6px;right:6px}
+.tile .star{top:6px;left:6px}
+.tile .star.marked,.tile .add.saved{width:19px;height:19px;font-size:11px;border-radius:6px;background:#101115cc;color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+.tile .add.saved{background:color-mix(in srgb,var(--accent) 88%,#101115);color:#17130d}
+body[data-cols="5"] :is(.tile .add,.tile .star),body[data-cols="6"] :is(.tile .add,.tile .star),body.compact :is(.tile .add,.tile .star){width:18px;height:18px;font-size:11px;border-radius:5px;top:4px}
+body[data-cols="5"] .tile .add,body[data-cols="6"] .tile .add,body.compact .tile .add{right:4px}
+body[data-cols="5"] .tile .star,body[data-cols="6"] .tile .star,body.compact .tile .star{left:4px}
+body[data-cols="5"] .poster span,body[data-cols="6"] .poster span{font-size:10px;padding:2px 5px;bottom:4px;right:4px;border-radius:4px}
+body[data-cols="5"] .card .name,body[data-cols="6"] .card .name{font-size:13.5px;margin:7px 0 3px}
+body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
+#grid .lessLike{position:absolute;width:1px;height:1px;padding:0;margin:0;overflow:hidden;opacity:0;pointer-events:none;border:0}
+.tile .cardInfo{padding-right:26px}
+.cardMenuHead{display:flex;align-items:center;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.cardMenuThumb{width:84px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;flex:none;background:var(--bg);position:relative;display:grid;place-items:center;color:var(--muted)}
+.cardMenuThumb img{width:100%;height:100%;object-fit:cover}
+.cardMenuMeta{min-width:0;flex:1}
+.cardMenuMeta b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:white;font-size:14px;line-height:1.35}
+.cardMenuMeta small{display:block;margin-top:4px;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menuSectionTitle{font-size:11.5px;color:var(--muted);font-weight:600;margin:4px 0 8px}
+.menuGrid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.menuTile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 4px;border-radius:12px;background:color-mix(in srgb,var(--panel),white 5%);border:1px solid var(--line);font-size:12px;white-space:nowrap}
+.menuTile i{font-style:normal;font-size:18px;line-height:1}
+.menuTile.on{background:color-mix(in srgb,var(--accent) 16%,var(--panel));border-color:var(--accent);color:var(--accent);font-weight:600}
+.menuTile.danger{color:#ff9b82;border-color:#ff9b8233;background:#2a1f23}
+.menuBlockList{display:grid;gap:8px}
+.menuBlockBtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 14px;border-radius:11px;white-space:normal}
+.menuBlockBtn b{font-size:13.5px;color:white;font-weight:600}
+.menuBlockBtn.danger b{color:#ff9b82}
+.menuBlockBtn small{font-size:11.5px;color:var(--muted);line-height:1.4}

@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PGo · 卡片微图标与操作区重设计预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08090b;color:#fff;font:14px "Segoe UI","Microsoft YaHei",sans-serif}
+nav{display:flex;gap:8px;align-items:center;justify-content:center;height:64px;padding:0 16px}
+button{border:0;border-radius:9px;color:#bdbecc;background:#1a1b21;padding:10px 16px;font:inherit;cursor:pointer}
+button.active{color:#201208;background:#ffad59;font-weight:700}
+main{width:min(96vw,1440px);margin:8px auto 24px;box-shadow:0 0 0 1px #33343d;border-radius:14px;overflow:hidden;background:#101115}
+img{display:block;width:100%;height:auto}
+footer{text-align:center;font-size:13px;color:#9ea2b0;padding-bottom:20px}
+</style>
+<nav></nav><main><img id="view" alt="PGo Card Redesign"></main>
+<footer>卡片与操作区重设计预览 · ← → 方向键切换</footer>
+<script>
+const pages=[
+ ['Android · 2列 / 3列自适应 + 新版底部动作面板','PGo-v0181-01-Card-Redesign-Mobile.svg'],
+ ['Windows · 旧版vs新版对比 + 悬停微胶囊 + 6列缩放','PGo-v0181-02-Card-Redesign-Desktop.svg']
+];
+let cur=0;const nav=document.querySelector('nav'),img=document.querySelector('#view');
+pages.forEach(([label],i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(i);nav.append(b)});
+function show(i){
+ cur=(i+pages.length)%pages.length;
+ img.src=pages[cur][1];document.title='PGo · '+pages[cur][0];
+ [...nav.children].forEach((b,j)=>b.classList.toggle('active',j===cur));
+}
+document.onkeydown=e=>{if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)};
+show(0);
+</script></html>

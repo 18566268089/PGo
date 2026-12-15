@@ -72,7 +72,8 @@ body #feedTools .sortTabs button[aria-pressed=true],body .prefNav button[aria-pr
 .cardInfo{font-size:13px}
 .tile .poster{border-radius:12px}
 .tile:hover .name{color:var(--accent)}
-#grid .tile .star{right:8px;left:auto;top:48px}
+#grid .tile .star{right:31px;left:auto;top:6px}
+body[data-cols="5"] #grid .tile .star,body[data-cols="6"] #grid .tile .star,body.compact #grid .tile .star{right:25px;top:4px}
 .authorBanner{height:clamp(146px,14vw,235px);background:radial-gradient(circle at 70% 20%,var(--accent),transparent 70%),var(--panel)}
 #feed:not(:has(#profile:not([hidden]))) .authorBanner{display:none}
 .bannerImage img{filter:saturate(.87);opacity:.86}
