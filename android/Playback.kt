@@ -30,7 +30,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private fun label(s:String)=TextView(host).apply{
         text=s;setTextColor(Color.WHITE);textSize=13f;gravity=Gravity.CENTER;setPadding(dp(8),0,dp(8),0)
     }
-    private val hint=label("").apply{setBackgroundColor(0xa5101115.toInt())}
+    private val hint=label("").apply{setBackgroundColor(0xa5101115.toInt());visibility=View.GONE}
+    private fun showHint(s:String){hint.text=s;hint.visibility=if(s.isEmpty()||mini)View.GONE else View.VISIBLE}
     private val clock=label("00:00")
     private val toggle=label("播放")
     private val quality=label("最佳")
@@ -138,7 +139,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         override fun onDoubleTap(e:MotionEvent):Boolean{if(!mini)togglePlay();return true}
         override fun onLongPress(e:MotionEvent){
             if(mini||seekTarget>=0||player?.isPlaying!=true)return
-            holding=true;player?.setPlaybackSpeed(2f);hint.text="2× 快进中"
+            holding=true;player?.setPlaybackSpeed(2f);showHint("2× 快进中")
         }
         override fun onScroll(start:MotionEvent?,e:MotionEvent,dx:Float,dy:Float):Boolean{
             if(start==null||holding||mini)return false
@@ -146,7 +147,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             val x=e.x-start.x
             if(!p.isCurrentMediaItemSeekable||p.duration<=0||abs(x)<abs(e.y-start.y))return false
             seekTarget=(p.currentPosition+(x/box.width.coerceAtLeast(1)*min(120000L,p.duration)).toLong()).coerceIn(0,p.duration)
-            hint.text=time(seekTarget)+" / "+time(p.duration)
+            showHint(time(seekTarget)+" / "+time(p.duration))
             return true
         }
     })
@@ -165,7 +166,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             if(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL){
                 if(holding)player?.setPlaybackSpeed(rate)
                 if(seekTarget>=0&&event.actionMasked==MotionEvent.ACTION_UP)player?.seekTo(seekTarget)
-                holding=false;seekTarget=-1
+                holding=false;seekTarget=-1;showHint("")
             }
             true
         }
@@ -210,7 +211,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val fill=inPip||landscape
         box.visibility=if(task!=null&&(fill||visible))View.VISIBLE else View.GONE
         box.layoutParams=if(fill)FrameLayout.LayoutParams(-1,-1) else bounds
-        if(mini||inPip)controls(false)
+        if(mini||inPip){controls(false);showHint("")}
     }
     private fun fullscreen(on:Boolean){
         landscape=on;full.text=if(on)"退出" else "全屏"
@@ -258,7 +259,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val seq=++generation
         limitHeight=limit;pendingPosition=pos;bufferingAt=0L
         val cached=sources
-        hint.text=if(attempts==0)"正在解析视频…" else "正在切换来源…";switched=true
+        showHint(if(attempts==0)"正在解析视频…" else "正在切换来源…");switched=true
         worker.execute{
             try{
                 val choices=cached.ifEmpty{t.sources()}
@@ -331,7 +332,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 if(bufferingAt==0L)bufferingAt=now
                 if(now-bufferingAt>18000){recover();if(player==null)return}
             }else bufferingAt=0L
-            if(!holding&&seekTarget<0&&!switched)hint.text=if(!mini&&p.playbackState==Player.STATE_BUFFERING)"缓冲中…" else ""
+            if(!holding&&seekTarget<0&&!switched)showHint(if(!mini&&p.playbackState==Player.STATE_BUFFERING)"缓冲中…" else "")
             if(SystemClock.elapsedRealtime()-lastSave>5000)save()
             handler.postDelayed(this,400)
         }
@@ -351,7 +352,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val old=player;player=null;old?.release()
         attempts=0;selected=null;pendingPosition=0L;bufferingAt=0L
         sources=emptyList();playingState=null;visible=false;box.keepScreenOn=false
-        mini=false;holding=false;seeking=false;seekTarget=-1;seek.progress=0
+        mini=false;holding=false;seeking=false;seekTarget=-1;seek.progress=0;showHint("")
         if(landscape)fullscreen(false)
         layout();controls(false)
     }

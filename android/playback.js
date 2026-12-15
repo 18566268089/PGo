@@ -16,7 +16,14 @@
  document.addEventListener('visibilitychange',schedule);
  new ResizeObserver(schedule).observe(stage);
  new MutationObserver(schedule).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','class','hidden']});
- const toggle=node('button','','暂停');
+ const toggle=node('button','miniIconBtn','');
+ const playSvg='<svg viewBox="0 0 24 24"><path d="M7 4.5L19.5 12L7 19.5Z" fill="currentColor" stroke="none"/></svg>';
+ const pauseSvg='<svg viewBox="0 0 24 24"><path d="M6.5 4.5H10.5V19.5H6.5ZM13.5 4.5H17.5V19.5H13.5Z" fill="currentColor" stroke="none"/></svg>';
+ function setToggleIcon(playingNow){
+  toggle.innerHTML=playingNow?pauseSvg:playSvg;
+  toggle.setAttribute('aria-label',playingNow?'暂停':'播放');
+ }
+ setToggleIcon(true);
  $('#miniNext').before(toggle);toggle.hidden=true;
  toggle.onclick=()=>send('toggle');
  function close(){
@@ -46,7 +53,7 @@
  function state(token,on){
   if(!session||token!==serial)return;
   lastPlayer='Media3';msg.textContent='原生播放 · Media3';
-  toggle.hidden=false;toggle.textContent=on?'暂停':'播放';
+  toggle.hidden=false;setToggleIcon(on);
  }
  window.pgoVideo={warm:id=>send('warm',{id}).catch(()=>{}),
   running:(token,on)=>{if(session&&token===serial)on?window.pgoWarm?.playing():window.pgoWarm?.pause()},

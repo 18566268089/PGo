@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Reflection;
 using System.Text;
 using System.Web;
-[assembly: AssemblyVersion("0.18.2.0")]
+[assembly: AssemblyVersion("0.18.3.0")]
 partial class PGo {
  static string root="/"+Guid.NewGuid().ToString("N")+"/", host, html;
  static bool integration;
@@ -68,7 +68,7 @@ partial class PGo {
    req.Timeout=tags?18000:7000;req.ReadWriteTimeout=tags?20000:8000;if(fresh){req.KeepAlive=false;req.ConnectionGroupName="pgo-retry";}req.AllowAutoRedirect=false;
    req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
    bool profile=!url.StartsWith("https://www.pornhub.com/webmasters/");
-   req.Accept=profile?"text/html":"application/json";req.UserAgent="PGo/0.18.2";
+   req.Accept=profile?"text/html":"application/json";req.UserAgent="PGo/0.18.3";
    using(var res=(HttpWebResponse)req.GetResponse()){
     if(profile&&redirects==0&&(int)res.StatusCode>=300&&(int)res.StatusCode<400){
      Uri next;var original=new Uri(url);
@@ -177,7 +177,7 @@ partial class PGo {
        !Api("feed?kind=tags&value=a").EndsWith("tags?list=a")||
        !Api("feed?kind=categories").EndsWith("/categories")||
        !Api("feed?kind=stars%5B%5D&value=A%26B&page=1&sort=relevance").EndsWith("&stars[]=A%26B")||
-       !html.Contains("0.18.2")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
+       !html.Contains("0.18.3")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
        !Api("feed?page=1&sort=weekly").EndsWith("ordering=mostviewed&period=weekly")||
        !Api("feed?page=1&sort=weekly&period=monthly").EndsWith("ordering=mostviewed&period=monthly")||
        !Api("feed?page=1&sort=newest&period=daily").EndsWith("ordering=newest&period=daily")||

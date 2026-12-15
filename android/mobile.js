@@ -190,13 +190,15 @@ handle.onclick=click('expand');
 stage.addEventListener('click',()=>{if(mini)setMini(false)});
 handle.setAttribute('role','button');handle.tabIndex=0;handle.title='展开播放';
 handle.onkeydown=e=>{if(e.key==='Enter')setMini(false)};
-const miniToggle=button('暂停',click('toggle'));$('#miniNext').before(miniToggle);
+const playIconSvg='<svg viewBox="0 0 24 24"><path d="M7 4.5L19.5 12L7 19.5Z" fill="currentColor" stroke="none"/></svg>';
+const pauseIconSvg='<svg viewBox="0 0 24 24"><path d="M6.5 4.5H10.5V19.5H6.5ZM13.5 4.5H17.5V19.5H13.5Z" fill="currentColor" stroke="none"/></svg>';
+const miniToggle=button('',click('toggle'));miniToggle.className='miniIconBtn';$('#miniNext').before(miniToggle);
 function configurePlayer(){
  body.classList.remove('moreInfo');detailsToggle.textContent='⌄';detailsToggle.setAttribute('aria-expanded','false');
  const v=stage.querySelector('video');
  miniToggle.hidden=!v;copy.hidden=!currentItem;
  if(!v)return;
- const update=()=>miniToggle.textContent=v.paused?'播放':'暂停';
+ const update=()=>{miniToggle.innerHTML=v.paused?playIconSvg:pauseIconSvg;miniToggle.setAttribute('aria-label',v.paused?'播放':'暂停')};
  v.onplay=v.onpause=update;update();
  let hold,rate,last=0,start;
  function reset(){

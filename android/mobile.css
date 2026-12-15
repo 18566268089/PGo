@@ -111,7 +111,7 @@ footer{font-size:11px;margin:32px 0 0}
 .tagPages button{padding:8px 12px}
 header form{padding:0}
 #feedTools #diagnose:not([hidden]){display:inline-flex!important}
-#feedTools:has(+ #note + #reportPreview[hidden]) #diagnose{display:none!important}
+#feedTools:has(~ #reportPreview[hidden]) #diagnose{display:none!important}
 #feedTools #heading{min-width:0}
 #details h2{margin-top:16px}
 #controls.external{padding:0}
@@ -218,3 +218,6 @@ body:not(.moreInfo) :is(#facets,#detailState,#original),body:not(.moreInfo) #pla
 .mobile body[data-cols="3"] .tile .cardInfo{font-size:10.5px;padding-right:20px}
 .mobile body[data-cols="3"] .tile .cardMore{font-size:14px;padding:1px 4px}
 .mobile #cardMenu[open]{width:100%;max-width:100%;margin:auto auto 0;border-radius:22px 22px 0 0;border-bottom:0;padding:18px 18px 24px}
+#miniBar .miniIconBtn{width:38px;height:38px;min-height:38px;padding:0;display:grid;place-items:center;border-radius:50%;border:0;background:transparent;color:white}
+#miniBar .miniIconBtn svg{width:19px;height:19px}
+#miniBar #closeMini{width:36px;height:36px;min-height:36px;padding:0;display:grid;place-items:center;border-radius:50%;border:0;background:transparent;color:var(--muted)}
