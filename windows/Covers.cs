@@ -19,7 +19,7 @@ static class Covers {
    req.Timeout=5500;req.ReadWriteTimeout=5000;req.AllowAutoRedirect=false;
    req.Accept="image/webp,image/jpeg,image/png,image/*;q=0.8";
    req.Referer="https://www.pornhub.com/";
-   req.UserAgent="PGo/0.17.0";
+   req.UserAgent="PGo/0.18.0";
    using(var res=(HttpWebResponse)req.GetResponse()){
     if((int)res.StatusCode>=300&&(int)res.StatusCode<400){
      Uri next;

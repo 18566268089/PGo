@@ -68,7 +68,7 @@ fold.id='fold';$('nav strong').append(fold);
 const count=node('span','dlCount','');$('#downloadCenter').append(count);
 for(const b of nav.querySelectorAll('button:not(#fold)'))b.title=b.firstChild.nextSibling?.textContent||b.textContent;
 $('#probe').before($('#embed'));
-$('nav .version').replaceChildren(node('b','','本地用户'),node('span','','Windows  ·  0.17.0'));
+$('nav .version').replaceChildren(node('b','','本地用户'),node('span','','Windows  ·  0.18.0'));
 const search=$('header form');search.prepend(icon('search'));input.placeholder='搜索视频、作者或粘贴链接';
 const keyHint=node('kbd','','Ctrl + K');search.append(keyHint);
 for(const [id,k] of [['pastSearch','history'],['retry','refresh'],['minimize','mini'],['playerReport','info'],['back','back'],['cinema','wide']]){
@@ -80,6 +80,15 @@ $('#downloadVideo').replaceChildren(icon('down'),'下载');
 $('header a').replaceChildren(icon('external'),'官网');
 const topBack=action('返回',()=>{if(dl.open||settings.open)closePage();else if(playing&&!mini)$('#back').click();else $('#discover').click()},'back',true);
 header.prepend(topBack);
+function showShortcuts(){
+ window.pgoDialog?.ask({
+  title:'快捷键速查',
+  message:'Ctrl + K：聚焦搜索框\nF5 / Ctrl + R：刷新或换一批\nSpace：播放 / 暂停（内置播放器）\n← / →：快退 / 快进 10 秒\nT：切换影院模式　·　M：迷你播放器\nEsc：关闭设置、下载页或退出影院\n?：打开本快捷键说明',
+  confirmText:'知道了',cancelText:''
+ });
+}
+const helpBtn=action('快捷键说明 (?)',showShortcuts,'info',true);helpBtn.id='shortcutHelp';
+$('#pastSearch').before(helpBtn);
 if(platform.windowAction){
  const bar=box('frameButtons');
  for(const [key,title] of [['min','最小化'],['max','最大化或还原'],['close','关闭']])bar.append(action(title,()=>command(key),key,true));
@@ -114,6 +123,7 @@ document.addEventListener('keydown',e=>{
  if((e.key==='F5'||(e.ctrlKey&&e.code==='KeyR'))&&!e.target.closest('input,textarea,select,[contenteditable]')&&!lastPage&&!$('#feed').hidden&&(!playing||mini)){
   e.preventDefault();$('#retry').click();
  }
+ if(e.key==='?'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.target.closest('input,textarea,select,[contenteditable]')){e.preventDefault();showShortcuts()}
  if(e.key==='Escape'&&lastPage){e.preventDefault();closePage()}
 },true);
 new MutationObserver(()=>$('#retry').classList.toggle('spinning',!$('#loading').hidden)).observe($('#loading'),{attributes:true,attributeFilter:['hidden']});
@@ -184,7 +194,7 @@ const mode=wrap('modePane','#lookPane + h3','#customOptions + small');
 const historyLast=$('#searchPref').parentElement.nextElementSibling;
 historyLast.id='historyLast';$('#motionPref').parentElement.nextElementSibling.id='privacyHeading';
 const privacy=wrap('privacyPane','#privacyHeading','#historyLast');
-privacy.append($('#dataManagePrefs'));
+const dataSec=box('group',$('#dataManagePrefs'));
 const foldPref=node('input','','');foldPref.type='checkbox';foldPref.onchange=()=>fold.click();
 const foldLabel=node('label','','折叠侧边栏');foldLabel.append(foldPref);
 const tray=node('input','','');tray.type='checkbox';tray.onchange=()=>{prefs.tray=tray.checked;savePrefs()};
@@ -196,16 +206,16 @@ const speedLabel=node('label','','内置播放器默认倍速');speedLabel.appen
 const playback=box('group',node('h3','','播放'),speedLabel,node('small','','在线嵌入视频的倍速和清晰度由网页播放器控制。'));
 mode.append($('#recV2Prefs'));
 look.append($('#compactPref').parentElement,$('#colsPref').parentElement,$('#infinitePref').parentElement,$('#previewModePref').parentElement,$('#motionPref').parentElement,foldLabel,$('#resetLook'));
-const panes=[look,mode,playback,$('#downloadPrefs'),privacy,sys,about];
+const panes=[look,mode,playback,$('#downloadPrefs'),privacy,dataSec,sys,about];
 const prefNav=box('prefNav'),prefContent=box('prefContent'),prefHeading=node('h2','','');
 prefContent.append(prefHeading,...panes);settings.append(box('prefLayout',prefNav,prefContent));
 prefTop.insertBefore($('#prefState'),$('#closePrefs'));
-const labels=['外观与布局','推荐偏好','播放','下载','隐私与历史','系统与窗口','关于 PGo'];
+const labels=['外观与布局','推荐偏好','播放','下载','隐私与历史','数据与安全','系统与窗口','关于 PGo'];
 function switchPrefs(index){
  panes.forEach((el,i)=>{el.hidden=i!==index;prefNav.children[i].setAttribute('aria-pressed',String(index===i))});
  prefHeading.textContent=labels[index];if(index===3)folderRequest('location');
 }
-labels.forEach((label,i)=>prefNav.append(action(label,()=>switchPrefs(i),['photo','compass','play','down','shield','monitor','info'][i])));
+labels.forEach((label,i)=>prefNav.append(action(label,()=>switchPrefs(i),['photo','compass','play','down','eye','shield','monitor','info'][i])));
 function openSettings(i){
  applyPrefs();$('#prefState').textContent=$('#disk').textContent||'更改后自动保存';
  showPage(settings);switchPrefs(i);
@@ -265,7 +275,8 @@ function paintJob(el,j){
  else el.replaceChildren(icon('down'));
 }
 function downloads(data){
- const counts=[(data.pending?.length||0)+(data.phase==='start'?1:0),data.files?.length||0,data.failed?.length||0];
+ const activeCount=Array.isArray(data.actives)?data.actives.length:(data.phase==='start'?1:0);
+ const counts=[(data.pending?.length||0)+activeCount,data.files?.length||0,data.failed?.length||0];
  count.textContent=counts[0]||'';
  counts.forEach((n,i)=>dlTabs.children[i].textContent=dlNames[i]+'  '+n);
  pause.hidden=data.phase!=='start'||!data.busy;

@@ -91,7 +91,7 @@
  const previewCache=new Map();
  window.pgoPreview=(poster,item)=>{
   if(!item?.page)return;
-  let holdTimer=0,stepTimer=0,ctrl=null,frameImg=null,previewVid=null,bar=null,fill=null,blobUrl='',idx=0,running=false,scrubbing=false,suppressClick=false,touchStart=null,sessionId=0;
+  let holdTimer=0,stepTimer=0,ctrl=null,frameImg=null,previewVid=null,bar=null,fill=null,badge=null,blobUrl='',idx=0,running=false,scrubbing=false,suppressClick=false,touchStart=null,sessionId=0;
   function getFrames(){
    const cached=previewCache.get(item.page);
    const list=cached?.frames||item.covers?.previews||[];
@@ -109,6 +109,7 @@
    frameImg?.remove();frameImg=null;
    if(previewVid){previewVid.pause();previewVid.removeAttribute('src');previewVid.load();previewVid.remove();previewVid=null}
    bar?.remove();bar=fill=null;
+   badge?.remove();badge=null;
    poster.classList.remove('previewing');
    running=false;scrubbing=false;
   }
@@ -162,6 +163,7 @@
     if(!frameImg){frameImg=new Image();frameImg.alt='';frameImg.className='previewFrame';poster.append(frameImg)}
     frameImg.src=src;
     if(fill&&total>0)fill.style.width=((frameIndex+1)/total*100)+'%';
+    if(badge&&total>0)badge.textContent='预览 '+(frameIndex+1)+'/'+total;
     return true;
    }catch{if(nextBlob)URL.revokeObjectURL(nextBlob);return false}
    finally{clearTimeout(limit);if(ctrl===cur)ctrl=null}
@@ -192,7 +194,7 @@
     if(running&&sid===sessionId)fallback();
    };
    const wait=setTimeout(fail,2800);
-   v.onplaying=()=>{if(!settled&&sid===sessionId){settled=true;clearTimeout(wait);if(fill)fill.style.width='100%'}};
+   v.onplaying=()=>{if(!settled&&sid===sessionId){settled=true;clearTimeout(wait);if(fill)fill.style.width='100%';if(badge)badge.textContent='动态预览'}};
    v.onerror=fail;
    v.ontimeupdate=()=>{if(fill&&Number.isFinite(v.duration)&&v.duration>0)fill.style.width=(v.currentTime/v.duration*100)+'%'};
    poster.append(v);
@@ -204,7 +206,9 @@
    const sid=++sessionId;
    running=true;
    poster.classList.add('previewing');
-   bar=node('div','previewBar','');fill=node('i','','');bar.append(fill);poster.append(bar);
+   bar=node('div','previewBar','');fill=node('i','','');bar.append(fill);
+   badge=node('b','previewBadge','预览加载中…');
+   poster.append(bar,badge);
    let videoUrl=getVideo();
    let frames=getFrames();
    if(!videoUrl&&frames.length<2){
@@ -240,7 +244,7 @@
    if(e.touches.length!==1||prefs.private||prefs.previewMode==='off')return;
    const t=e.touches[0];touchStart=[t.clientX,t.clientY];suppressClick=false;
    clearTimeout(holdTimer);
-   holdTimer=setTimeout(()=>{suppressClick=true;start()},380);
+   holdTimer=setTimeout(()=>{suppressClick=true;navigator.vibrate?.(12);start()},380);
   },{passive:true});
   poster.addEventListener('touchmove',e=>{
    if(!touchStart||!e.touches.length)return;

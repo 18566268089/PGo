@@ -13,7 +13,7 @@
   $('#fold').click();check(document.body.classList.contains('folded'),'Fold navigation');$('#fold').click();
   $('#settings').click();
   check($('#preferences').open&&$('#themes').children.length===10,'Settings');
-  for(let j=0;j<7;j++){
+  for(let j=0;j<8;j++){
    $('.prefNav').children[j].click();
    check($('.prefContent').children[j+1].offsetHeight>0,'Panel '+j);
   }

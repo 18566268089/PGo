@@ -192,3 +192,5 @@ header form>svg{flex:none;margin-right:4px}
 #stage .playbackError button{margin:6px}
 @keyframes pgoSpin{to{transform:rotate(360deg)}}
 #retry.spinning .glyph{animation:pgoSpin .85s linear infinite}
+#feedTools #density{display:none}
+#pgoModal p{white-space:pre-line;line-height:1.8}

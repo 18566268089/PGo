@@ -335,3 +335,21 @@ body.locked main,body.locked nav{filter:blur(12px);pointer-events:none;user-sele
 #lanSyncBox .row{margin:6px 0;gap:8px}
 #lanSyncBox input{min-width:130px;padding:8px 10px;font-size:13px}
 #syncStatus:not(:empty){display:block;margin-top:8px;color:var(--accent)}
+#pgoModal,#cardMenu{width:min(420px,92vw);background:var(--panel);color:white;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:16px;padding:22px 24px;box-shadow:0 20px 60px #000a}
+#pgoModal::backdrop,#cardMenu::backdrop{background:#05050ac9;backdrop-filter:blur(6px)}
+#pgoModal h3,#cardMenu h3{margin:0 0 10px;font-size:18px;color:white}
+#pgoModal p{margin:0 0 14px;font-size:13px;color:var(--muted)}
+.modalField{display:flex;gap:8px;align-items:center;margin-bottom:16px}
+.modalField input{flex:1;padding:10px 12px}
+.modalField button{padding:9px 11px;font-size:14px}
+.modalActions{justify-content:flex-end;margin:0;gap:8px}
+#cardMenuList{display:grid;gap:8px;margin-top:12px}
+#cardMenuList button{text-align:left;padding:11px 14px;border-radius:10px}
+#cardMenuList .dangerAction{color:#ff9b82;border-color:#ff9b8244}
+.tile .cardMore{position:absolute;right:2px;bottom:0;padding:2px 8px;border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1.2;border-radius:7px}
+.tile .cardMore:hover{color:var(--accent);background:var(--panel)}
+.private .tile .cardMore{display:none}
+#backTop{position:fixed;right:22px;bottom:26px;z-index:7;width:44px;height:44px;padding:0;border-radius:50%;background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 60%,var(--line));color:var(--accent);font-size:19px;font-weight:700;box-shadow:0 8px 24px #0008}
+.mobile #backTop{bottom:calc(var(--dock) + 18px);right:16px;width:40px;height:40px}
+.poster .previewBadge{position:absolute;left:8px;top:8px;z-index:2;background:#101115e0;color:white;border:1px solid color-mix(in srgb,var(--accent) 65%,transparent);font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;pointer-events:none}
+.private .poster .previewBadge{display:none!important}

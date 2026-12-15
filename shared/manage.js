@@ -46,6 +46,40 @@
   return Array.from(arr,b=>b.toString(16).padStart(2,'0')).join('');
  }
 
+ // --- 0. Unified Theme Modal Dialog (replaces native prompt/confirm) ---
+ const pgoDialog=(()=>{
+  const dlg=$('#pgoModal'),titleEl=$('#modalTitle'),msgEl=$('#modalMsg'),field=$('#modalField'),inp=$('#modalInput'),eye=$('#modalEye'),ok=$('#modalOk'),alt=$('#modalAlt'),cancel=$('#modalCancel');
+  function ask({title='提示',message='',input=false,password=false,placeholder='',defaultValue='',confirmText='确定',altText='',cancelText='取消'}={}){
+   if(!dlg||typeof dlg.showModal!=='function'){
+    if(input){const v=window.prompt(message||title,defaultValue);return Promise.resolve(v===null?{choice:'cancel',value:''}:{choice:'ok',value:v})}
+    return Promise.resolve({choice:window.confirm(message||title)?'ok':'cancel',value:''});
+   }
+   return new Promise(resolve=>{
+    let settled=false;
+    const finish=(choice,value='')=>{if(settled)return;settled=true;if(dlg.open)dlg.close();resolve({choice,value})};
+    titleEl.textContent=title;
+    msgEl.textContent=message;msgEl.hidden=!message;
+    field.hidden=!input;
+    inp.type=password?'password':'text';
+    inp.placeholder=placeholder;inp.value=defaultValue;
+    eye.hidden=!password;
+    ok.textContent=confirmText;
+    alt.hidden=!altText;alt.textContent=altText;
+    cancel.hidden=!cancelText;cancel.textContent=cancelText;
+    eye.onclick=()=>{inp.type=inp.type==='password'?'text':'password';inp.focus()};
+    ok.onclick=()=>finish('ok',inp.value);
+    alt.onclick=()=>finish('alt',inp.value);
+    cancel.onclick=()=>finish('cancel','');
+    dlg.oncancel=e=>{e.preventDefault();finish('cancel','')};
+    inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();finish('ok',inp.value)}};
+    dlg.showModal();
+    if(input)setTimeout(()=>inp.focus(),40);
+   });
+  }
+  return {ask};
+ })();
+ window.pgoDialog=pgoDialog;
+
  // --- 1. Backup, Restore & Bidirectional Merge ---
  function mergeData(incoming,mode='merge'){
   if(!incoming||typeof incoming!=='object')throw Error('备份数据格式无效');
@@ -137,8 +171,9 @@
  }
 
  async function exportBackup(){
-  const pass=window.prompt('可选：输入备份加密口令（留空则导出明文 JSON）','');
-  if(pass===null)return;
+  const res=await pgoDialog.ask({title:'导出数据备份',message:'可选：设置口令用 AES-GCM 加密备份文件（留空则导出明文 JSON）。',input:true,password:true,placeholder:'留空不加密，或输入加密口令',confirmText:'导出备份'});
+  if(res.choice!=='ok')return;
+  const pass=res.value;
   const payload=JSON.stringify({format:'pgo-backup-v1',exportedAt:Date.now(),data:JSON.parse(snapshot())},null,2);
   let output=payload;
   if(pass.trim()){
@@ -162,21 +197,20 @@
  async function importBackupText(text){
   let parsed=JSON.parse(text);
   if(parsed?.format==='pgo-backup-enc-v1'){
-   const pass=window.prompt('该备份已加密，请输入解密口令：','');
-   if(!pass)return;
-   try{parsed=await decryptBackup(parsed,pass.trim())}
+   const pw=await pgoDialog.ask({title:'解密备份文件',message:'该备份已使用口令加密，请输入解密口令：',input:true,password:true,placeholder:'输入解密口令',confirmText:'解密'});
+   if(pw.choice!=='ok'||!pw.value)return;
+   try{parsed=await decryptBackup(parsed,pw.value.trim())}
    catch{notify('口令错误或备份文件已损坏');return}
   }
   const data=parsed?.format==='pgo-backup-v1'?parsed.data:parsed;
   if(!data||typeof data!=='object'||(!data.folders&&!data.following&&!data.recent&&!data.prefs)){
    notify('无法识别的 PGo 备份文件');return;
   }
-  const replace=window.confirm('点击「确定」合并到当前数据（保留双方内容）；点击「取消」则询问是否覆盖。')?false:
-   window.confirm('确认用备份完全覆盖当前收藏、关注和历史记录？');
-  if(replace===false){
+  const modePick=await pgoDialog.ask({title:'选择恢复方式',message:'合并恢复会保留双方收藏、关注与历史并自动去重；覆盖恢复将替换当前数据。',confirmText:'合并到当前数据',altText:'覆盖当前数据',cancelText:'取消'});
+  if(modePick.choice==='ok'){
    const res=mergeData(data,'merge');
    notify('已合并恢复 · '+res.folders+' 个收藏夹 / '+res.following+' 关注 / '+res.recent+' 历史');
-  }else if(replace===true){
+  }else if(modePick.choice==='alt'){
    const res=mergeData(data,'replace');
    notify('已覆盖恢复 · '+res.folders+' 个收藏夹 / '+res.following+' 关注 / '+res.recent+' 历史');
   }
@@ -195,21 +229,30 @@
   syncHostRow.hidden=platform.mobile;
   syncClientRow.hidden=!platform.mobile;
  }
- let syncPoll=0;
+ let syncPoll=0,hostCode='';
+ async function packSync(text,code){
+  if(crypto?.subtle&&code)try{return await encryptBackup(text,'pgo-lan:'+code)}catch{}
+  return text;
+ }
+ async function unpackSync(text,code){
+  const obj=JSON.parse(text);
+  if(obj?.format==='pgo-backup-enc-v1')return decryptBackup(obj,'pgo-lan:'+code);
+  return obj;
+ }
  async function pollHostSync(){
   try{
    const res=await platform.sync({op:'status'});
    if(!res?.active){
-    clearInterval(syncPoll);syncPoll=0;
+    clearInterval(syncPoll);syncPoll=0;hostCode='';
     $('#syncStartHost').hidden=false;$('#syncStopHost').hidden=true;
     if(syncStatus&&!syncStatus.textContent.includes('完成'))syncStatus.textContent='同步服务已关闭';
     return;
    }
    if(res.incoming){
-    const remote=JSON.parse(res.incoming);
+    const remote=await unpackSync(res.incoming,hostCode||res.code);
     const merged=mergeData(remote,'merge');
-    await platform.sync({op:'update',snapshot:snapshot()});
-    if(syncStatus)syncStatus.textContent='同步完成！已合并 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
+    await platform.sync({op:'update',snapshot:await packSync(snapshot(),hostCode||res.code)});
+    if(syncStatus)syncStatus.textContent='加密同步完成！已合并 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
     notify('局域网同步完成');
    }
   }catch{}
@@ -218,13 +261,17 @@
   try{
    const res=await platform.sync({op:'start',snapshot:snapshot()});
    if(res?.error){syncStatus.textContent='启动失败：'+res.error;return}
+   hostCode=res.code||'';
+   if(hostCode&&crypto?.subtle){
+    await platform.sync({op:'update',snapshot:await packSync(snapshot(),hostCode)});
+   }
    $('#syncStartHost').hidden=true;$('#syncStopHost').hidden=false;
-   syncStatus.textContent='同步服务已开启（5 分钟内有效）· 地址：'+res.addr+' · 配对码：'+res.code;
+   syncStatus.textContent='同步服务已开启（AES-GCM 加密 · 5 分钟有效）· 地址：'+res.addr+' · 配对码：'+res.code;
    clearInterval(syncPoll);syncPoll=setInterval(pollHostSync,2000);
   }catch{syncStatus.textContent='无法启动局域网同步服务'}
  });
  $('#syncStopHost')?.addEventListener('click',async()=>{
-  clearInterval(syncPoll);syncPoll=0;
+  clearInterval(syncPoll);syncPoll=0;hostCode='';
   try{await platform.sync({op:'stop'})}catch{}
   $('#syncStartHost').hidden=false;$('#syncStopHost').hidden=true;
   syncStatus.textContent='同步服务已关闭';
@@ -232,17 +279,18 @@
  $('#syncConnect')?.addEventListener('click',async()=>{
   const addr=$('#syncAddr').value.trim(),code=$('#syncCode').value.trim();
   if(!addr||!code){syncStatus.textContent='请输入电脑端地址和 6 位配对码';return}
-  syncStatus.textContent='正在与电脑端同步…';
+  syncStatus.textContent='正在与电脑端加密同步…';
   $('#syncConnect').disabled=true;
   try{
-   const res=await platform.sync({op:'push',addr,code,snapshot:snapshot()});
+   const body=await packSync(snapshot(),code);
+   const res=await platform.sync({op:'push',addr,code,snapshot:body});
    if(res?.error){syncStatus.textContent='同步失败：'+res.error;return}
    if(res?.remote){
-    const merged=mergeData(JSON.parse(res.remote),'merge');
-    syncStatus.textContent='双向同步成功！当前共 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
+    const merged=mergeData(await unpackSync(res.remote,code),'merge');
+    syncStatus.textContent='双向加密同步成功！当前共 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
     notify('局域网同步成功');
    }
-  }catch{syncStatus.textContent='连接失败，请确认处于同一 Wi-Fi 且电脑端已开启同步'}
+  }catch{syncStatus.textContent='连接失败或配对码不匹配，请确认同一 Wi-Fi 且电脑端已开启同步'}
   finally{$('#syncConnect').disabled=false}
  });
 
@@ -253,6 +301,7 @@
  function renderLockSettings(){
   const on=lockEnabled();
   if($('#lockToggleBtn'))$('#lockToggleBtn').textContent=on?'关闭应用密码':'设置应用密码';
+  if($('#lockChangeBtn'))$('#lockChangeBtn').hidden=!on;
   if($('#lockNowBtn'))$('#lockNowBtn').hidden=!on;
   if($('#lockAutoRow'))$('#lockAutoRow').hidden=!on;
   if($('#lockTimeout'))$('#lockTimeout').value=String(prefs.lockTimeout??60);
@@ -298,20 +347,37 @@
  $('#lockNowBtn')?.addEventListener('click',()=>{$('#preferences')?.close?.();showLock(false)});
  $('#lockToggleBtn')?.addEventListener('click',async()=>{
   if(lockEnabled()){
-   const cur=window.prompt('请输入当前应用密码以关闭锁屏：','');
-   if(cur===null)return;
-   if(!(await verifyPin(cur))){notify('原密码错误');return}
+   const cur=await pgoDialog.ask({title:'关闭应用密码锁',message:'请输入当前应用密码进行验证：',input:true,password:true,placeholder:'输入当前密码',confirmText:'验证并关闭'});
+   if(cur.choice!=='ok')return;
+   if(!(await verifyPin(cur.value))){notify('原密码错误');return}
    prefs.lockHash='';prefs.lockSalt='';prefs.lockBio=false;
    savePrefs();renderLockSettings();notify('已关闭应用密码锁');
   }else{
-   const first=window.prompt('设置应用密码（4–32 位）：','');
-   if(!first||first.length<4){if(first!==null)notify('密码至少 4 位');return}
-   const second=window.prompt('请再次输入密码确认：','');
-   if(second!==first){notify('两次输入的密码不一致');return}
+   const first=await pgoDialog.ask({title:'设置应用密码',message:'请输入 4–32 位应用锁密码：',input:true,password:true,placeholder:'至少 4 位',confirmText:'下一步'});
+   if(first.choice!=='ok')return;
+   if(!first.value||first.value.length<4){notify('密码至少 4 位');return}
+   const second=await pgoDialog.ask({title:'确认应用密码',message:'请再次输入密码以确认：',input:true,password:true,placeholder:'再次输入密码',confirmText:'开启密码锁'});
+   if(second.choice!=='ok')return;
+   if(second.value!==first.value){notify('两次输入的密码不一致');return}
    const salt=randomHex(16);
-   prefs.lockSalt=salt;prefs.lockHash=await hashPin(first,salt);
+   prefs.lockSalt=salt;prefs.lockHash=await hashPin(first.value,salt);
    savePrefs();renderLockSettings();notify('已开启应用密码锁');
   }
+ });
+ $('#lockChangeBtn')?.addEventListener('click',async()=>{
+  if(!lockEnabled())return;
+  const cur=await pgoDialog.ask({title:'修改应用密码',message:'请输入当前密码：',input:true,password:true,placeholder:'当前密码',confirmText:'下一步'});
+  if(cur.choice!=='ok')return;
+  if(!(await verifyPin(cur.value))){notify('原密码错误');return}
+  const next=await pgoDialog.ask({title:'设置新密码',message:'请输入 4–32 位新密码：',input:true,password:true,placeholder:'新密码',confirmText:'下一步'});
+  if(next.choice!=='ok')return;
+  if(!next.value||next.value.length<4){notify('密码至少 4 位');return}
+  const confirm=await pgoDialog.ask({title:'确认新密码',message:'请再次输入新密码：',input:true,password:true,placeholder:'再次输入新密码',confirmText:'保存新密码'});
+  if(confirm.choice!=='ok')return;
+  if(confirm.value!==next.value){notify('两次输入的密码不一致');return}
+  const salt=randomHex(16);
+  prefs.lockSalt=salt;prefs.lockHash=await hashPin(next.value,salt);
+  savePrefs();renderLockSettings();notify('应用密码已更新');
  });
  $('#bioPref')?.addEventListener('change',e=>{prefs.lockBio=e.target.checked;savePrefs();renderLockSettings()});
  $('#lockTimeout')?.addEventListener('change',e=>{prefs.lockTimeout=Number(e.target.value);savePrefs()});

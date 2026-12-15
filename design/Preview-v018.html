@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PGo v0.18.0 · UI 精修设计稿预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08090b;color:#fff;font:14px "Segoe UI","Microsoft YaHei",sans-serif}
+nav{display:flex;gap:8px;align-items:center;justify-content:center;height:64px;padding:0 16px;overflow:auto;white-space:nowrap}
+button{border:0;border-radius:9px;color:#bdbecc;background:#1a1b21;padding:10px 16px;font:inherit;cursor:pointer}
+button.active{color:#201208;background:#ffad59;font-weight:700}
+main{width:min(96vw,1440px);margin:8px auto 24px;box-shadow:0 0 0 1px #33343d;border-radius:14px;overflow:hidden;background:#101115}
+img{display:block;width:100%;height:auto}
+footer{text-align:center;font-size:13px;color:#9ea2b0;padding-bottom:20px}
+</style>
+<nav></nav><main><img id="view" alt="PGo v0.18.0 UI"></main>
+<footer>PGo v0.18.0 设计稿预览 · ← → 方向键切换页面</footer>
+<script>
+const pages=[
+ ['Windows · 首页浏览与卡片交互','PGo-v018-01-Home-UX.svg'],
+ ['Windows · 数据与安全 + 统一弹窗','PGo-v018-02-Settings-Security.svg'],
+ ['Windows · 多任务并发下载','PGo-v018-03-Downloads-Concurrent.svg'],
+ ['Android · 下拉刷新 / 预览 / 关注动态 / 指纹锁','PGo-v018-04-Android-UX.svg']
+];
+let cur=0;const nav=document.querySelector('nav'),img=document.querySelector('#view');
+pages.forEach(([label],i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(i);nav.append(b)});
+function show(i){
+ cur=(i+pages.length)%pages.length;
+ img.src=pages[cur][1];document.title='PGo v0.18.0 · '+pages[cur][0];
+ [...nav.children].forEach((b,j)=>b.classList.toggle('active',j===cur));
+}
+document.onkeydown=e=>{if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)};
+show(0);
+</script></html>

@@ -240,17 +240,19 @@ main.addEventListener('touchmove',e=>{
  const dy=e.touches[0].clientY-pullStart;
  if(dy<=6){if(pullDist>0)clearPull();return}
  pullDist=Math.min(84,dy*0.45);
+ const wasReady=pullReady;
  pullReady=pullDist>=50;
+ if(pullReady&&!wasReady)navigator.vibrate?.(12);
  pull.style.height=Math.round(pullDist)+'px';
  pull.classList.add('active');
  pull.classList.toggle('ready',pullReady);
- pull.textContent=pullReady?'松手换一批':'下拉刷新';
+ pull.textContent=pullReady?'↑ 松手换一批':'↓ 下拉刷新';
 },{passive:true});
 main.addEventListener('touchend',()=>{
  if(pullStart===null)return;
  const trigger=pullReady;pullStart=null;
  if(trigger){
-  pull.style.height='42px';pull.textContent='正在刷新…';
+  pull.style.height='42px';pull.textContent='↻ 正在刷新…';
   $('#retry').click();
   pullResetTimer=setTimeout(clearPull,900);
  }else clearPull();

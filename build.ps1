@@ -4,6 +4,8 @@ Set-Location $PSScriptRoot
 $page=Get-PGoPage 'Windows'
 node recommend.test.cjs
 if($LASTEXITCODE){throw 'Recommendation tests failed'}
+node manage.test.cjs
+if($LASTEXITCODE){throw 'Data management tests failed'}
 node tests.cjs
 if($LASTEXITCODE){throw 'UI regression tests failed'}
 # Keep stable release names. Stage and test before replacing the previous build.
@@ -17,7 +19,7 @@ try {
  if ($LASTEXITCODE) { throw 'Build failed' }
  $test = Start-Process -FilePath $exe -ArgumentList '--test' -WindowStyle Hidden -Wait -PassThru
  if ($test.ExitCode -ne 0) { throw "Self-test failed ($($test.ExitCode))" }
- $sources = @('shared','windows','android','bundle.ps1','build.ps1','tests.cjs','recommend.test.cjs','ARCHITECTURE.md','build.gradle','settings.gradle','build-android.ps1','build-both.ps1')
+ $sources = @('shared','windows','android','bundle.ps1','build.ps1','tests.cjs','recommend.test.cjs','manage.test.cjs','ARCHITECTURE.md','build.gradle','settings.gradle','build-android.ps1','build-both.ps1')
  Compress-Archive -LiteralPath ($sources + $exe) -DestinationPath $zip
  foreach ($file in @($exe,$zip)) {
   $target = Join-Path $PSScriptRoot ([IO.Path]::GetFileName($file))
