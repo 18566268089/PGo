@@ -1,9 +1,27 @@
 // Session-only batches. Persist only explicit feedback and opt-in playback metrics.
 window.pgoRecs=(()=>{
  const sessions=new Map(),size=24;
- let muted=[],seenRecs=[],priorSeen=new Set(),blocks={authors:[],tags:[],keywords:[]},followSeen={},lastPrivate=false,saveSeenTimer=0;
+ const GENERIC_TAGS=new Set(['hd','hd porn','60fps','4k','babe','amateur','verified amateurs','verified models','exclusive','popular with women','big ass','pawg','big tits','brunette','blonde','pornstar','female friendly','vertical video','compilation','couple','solo','rough']);
+ let muted=[],liked=[],customTags=[],mutedTags=[],seenRecs=[],priorSeen=new Set(),blocks={authors:[],tags:[],keywords:[]},followSeen={},lastPrivate=false,saveSeenTimer=0;
  const keyOf=page=>{try{return new URL(page).searchParams.get('viewkey')||page}catch{return page}};
+ const tagFactor=val=>GENERIC_TAGS.has(canonical(val))?0.22:1;
  const labels=v=>['tags[]','categories[]'].flatMap(kind=>names(v,kind).slice(0,8).map(value=>({kind,value,key:kind+canonical(value)})));
+ function isLiked(page){return !prefs.private&&!!page&&liked.some(x=>x.page===page)}
+ function toggleLike(item){
+  if(prefs.private||!item?.page)return false;
+  const idx=liked.findIndex(x=>x.page===item.page);
+  if(idx>=0){
+   liked.splice(idx,1);
+   sessions.clear();if(typeof persist==='function')persist();
+   return false;
+  }
+  const raw=item.raw||{};
+  const entry={page:item.page,keys:labels(raw).map(t=>t.key),tags:names(raw,'tags[]').slice(0,8),stars:names(raw,'stars[]').slice(0,4),author:owner(raw)?.value||''};
+  liked=[entry,...liked].slice(0,200);
+  muted=muted.filter(m=>m.page!==item.page);
+  sessions.clear();if(typeof persist==='function')persist();
+  return true;
+ }
  function isBlocked(item){
   if(prefs.private||!item)return false;
   const raw=item.raw||{};
@@ -37,31 +55,63 @@ window.pgoRecs=(()=>{
   if(typeof persist==='function')persist();
  }
  function interests(){
-  const saved=new Map(),history=new Map(),related=new Map(),avoided=new Map(),seen=new Set();
+  const saved=new Map(),history=new Map(),related=new Map(),avoided=new Map(),stars=new Map(),seen=new Set();
   function add(map,raw,weight){
    for(const t of labels(raw)){
+    if(mutedTags.includes(t.key)||blocks.tags.includes(canonical(t.value)))continue;
     const prev=map.get(t.key)?.weight||0;
-    map.set(t.key,{...t,weight:prev+weight});
+    map.set(t.key,{...t,weight:prev+weight*tagFactor(t.value)});
    }
   }
+  function addStars(raw,weight){
+   for(const s of names(raw,'stars[]').slice(0,4)){
+    const key='stars[]'+canonical(s);
+    if(blocks.authors.includes(canonical(s))||mutedTags.includes(key))continue;
+    stars.set(key,{kind:'stars[]',value:s,key,weight:(stars.get(key)?.weight||0)+weight});
+   }
+  }
+  // Explicit likes: strongest positive signal (+6)
+  for(const l of liked){
+   seen.add(l.page);
+   for(const v of (l.tags||[])){
+    const key='tags[]'+canonical(v);
+    if(mutedTags.includes(key)||blocks.tags.includes(canonical(v)))continue;
+    const w=6*tagFactor(v);
+    history.set(key,{kind:'tags[]',value:v,key,weight:(history.get(key)?.weight||0)+w});
+   }
+   for(const s of (l.stars||[])){
+    const key='stars[]'+canonical(s);
+    if(!blocks.authors.includes(canonical(s)))stars.set(key,{kind:'stars[]',value:s,key,weight:(stars.get(key)?.weight||0)+6});
+   }
+  }
+  // User-defined custom interest tags (+10)
+  for(const ct of customTags){
+   const key='tags[]'+canonical(ct);
+   if(!blocks.tags.includes(canonical(ct)))related.set(key,{kind:'tags[]',value:ct,key,weight:10});
+  }
+  // Favorites (+4)
   for(const folder of folders)for(const item of folder.items){
    if(seen.has(item.page))continue;
-   seen.add(item.page);add(saved,item.raw,1);
+   seen.add(item.page);add(saved,item.raw,4);addStars(item.raw,4);
   }
+  // Watch history with 30-day decay & bounce penalty
   if(recording)for(const item of recent){
    seen.add(item.page);
    const m=item.watch;
    if(!m)continue;
    const decay=2**(-Math.max(0,Date.now()-item.at)/2592000000);
-   const weight=Math.min(m.ms/60000,4)+3*m.ratio+Math.min(3,m.views)-2*m.skips;
+   const bounced=m.ms<25000&&m.ratio<0.15;
+   const weight=bounced?-1.0:(Math.min(m.ms/60000,4)+(m.ratio>=0.6?5*m.ratio:2*m.ratio)+Math.min(3,m.views)-2.5*m.skips);
    add(history,item.raw,weight*decay);
+   if(weight>2)addStars(item.raw,weight*decay*0.6);
   }
   for(const m of muted)for(const key of m.keys)avoided.set(key,(avoided.get(key)||0)+1);
   for(const t of [...saved.values(),...history.values()]){
-   const weight=(saved.get(t.key)?.weight||0)+(history.get(t.key)?.weight||0)-2*(avoided.get(t.key)||0);
+   const base=related.get(t.key)?.weight||0;
+   const weight=base+(saved.get(t.key)?.weight||0)+(history.get(t.key)?.weight||0)-2*(avoided.get(t.key)||0);
    related.set(t.key,{...t,weight});
   }
-  return {saved,history,related,avoided,seen};
+  return {saved,history,related,avoided,stars,seen};
  }
  function pick(map,used){
   const top=[...map.values()].filter(t=>t.weight>0&&!used.has(t.key)).sort((a,b)=>b.weight-a.weight).slice(0,12);
@@ -74,14 +124,19 @@ window.pgoRecs=(()=>{
   const used=new Set(),jobs=[],p=period?{period}:{};
   const w=prefs.recWeights||{history:7,saved:6,follow:5,related:4,explore:2};
   const qOf=(k,def)=>Number.isFinite(Number(w[k]))?Math.max(0,Math.min(10,Math.round(Number(w[k])))):def;
-  function topic(map,reason,quota){
+  const freshSorts=['weekly','newest','featured','relevance'];
+  function topic(map,reason,quota,salt=0){
    if(quota<=0)return;
-   const filtered=new Map([...map].filter(([key,t])=>(ctx.related.get(key)?.weight||0)>0&&!blocks.tags.includes(canonical(t.value))));
+   const filtered=new Map([...map].filter(([key,t])=>(ctx.related.get(key)?.weight??t.weight??0)>0&&!blocks.tags.includes(canonical(t.value))));
    const tag=pick(filtered,used);
-   if(tag)jobs.push({args:{kind:tag.kind,value:tag.value,sort:'relevance',page:1+index%10,...p},reason:reason+' · '+tag.value,quota});
+   if(tag)jobs.push({args:{kind:tag.kind,value:tag.value,sort:freshSorts[(index+salt)%freshSorts.length],page:1+index%10,...p},reason:reason+' · '+tag.value,quota});
   }
-  topic(ctx.history,'观看兴趣',qOf('history',7));
-  topic(ctx.saved,'收藏相似',qOf('saved',6));
+  const histQ=qOf('history',7);
+  if(histQ>=4){
+   topic(ctx.history,'观看兴趣',Math.ceil(histQ/2),0);
+   topic(ctx.history,'观看兴趣',Math.floor(histQ/2),1);
+  }else topic(ctx.history,'观看兴趣',histQ,0);
+  topic(ctx.saved,'收藏相似',qOf('saved',6),2);
   const followQ=qOf('follow',5);
   const allowedFollow=following.filter(f=>!blocks.authors.includes(canonical(f.value)));
   if(followQ>0&&allowedFollow.length){
@@ -90,7 +145,12 @@ window.pgoRecs=(()=>{
    const args=f.author?{q:f.value}:{kind:'stars[]',value:f.value};
    jobs.push({ref:f.profile?f:null,args:{...args,sort:'newest',page,...p},author:f,reason:'关注 · '+f.value,quota:followQ});
   }
-  topic(ctx.related,'相关主题',qOf('related',4));
+  const relQ=qOf('related',4);
+  if(relQ>0&&ctx.stars?.size&&index%2===0){
+   const star=pick(ctx.stars,used);
+   if(star)jobs.push({args:{kind:'stars[]',value:star.value,sort:'newest',page:1+index%8,...p},reason:'出演者 · '+star.value,quota:relQ});
+   else topic(ctx.related,'相关主题',relQ,3);
+  }else topic(ctx.related,'相关主题',relQ,3);
   const exploreQ=qOf('explore',2);
   if(exploreQ>0||!jobs.length){
    const exploreIndex=index+Math.floor(seenRecs.length/size);
@@ -101,12 +161,24 @@ window.pgoRecs=(()=>{
  function mix(groups,ctx){
   const used=new Set(),out=[],authors=new Map(),tagCounts=new Map();
   let lastAuthor='',lastTag='';
+  const now=Date.now();
   for(const group of groups){
    group.pool=group.items.map(item=>{
     let score=0;
-    const itemLabels=labels(item.raw);
+    const raw=item.raw||{};
+    const itemLabels=labels(raw);
     for(const {key} of itemLabels)score+=(ctx.related.get(key)?.weight||0)-(ctx.avoided.get(key)||0)*3;
-    const author=canonical(owner(item.raw)?.value||'');
+    for(const s of names(raw,'stars[]'))score+=(ctx.stars?.get('stars[]'+canonical(s))?.weight||0)*0.8;
+    // Freshness & quality bonus (prefers recent high-rated videos over stale ones)
+    if(raw.publish_date){
+     const dt=Date.parse(String(raw.publish_date).replace(' ','T'));
+     if(Number.isFinite(dt)){
+      const days=(now-dt)/86400000;
+      if(days<=365)score+=2.5;else if(days<=730)score+=1.0;
+     }
+    }
+    if(Number(raw.rating)>=85)score+=1.5;
+    const author=canonical(owner(raw)?.value||'');
     const primaryTag=itemLabels[0]?.key||'';
     return {item,author,primaryTag,score:score+Math.random()*2};
    }).sort((a,b)=>b.score-a.score);
@@ -248,6 +320,7 @@ window.pgoRecs=(()=>{
   button.onclick=()=>{
    if(prefs.private)return;
    muted=[{page:item.page,keys:labels(item.raw).map(t=>t.key)},...muted.filter(m=>m.page!==item.page)].slice(0,200);
+   liked=liked.filter(l=>l.page!==item.page);
    for(const state of sessions.values())for(const p of state.pages.values())p.all=p.all.filter(i=>i.page!==item.page);
    if(homeCache)homeCache.all=homeCache.all.filter(i=>i.page!==item.page);
    tile.remove();window.desktopUI?.home(homeCache?.all||[]);persist();notify('已隐藏，可在设置中清空不感兴趣记录');
@@ -310,15 +383,28 @@ window.pgoRecs=(()=>{
   if(lastPrivate!==prefs.private){sessions.clear();lastPrivate=prefs.private}
  }
  return {batch,decorate,privacy,reset:()=>{sessions.clear();seenRecs=[];priorSeen.clear()},snapshot:()=>muted,
+  isLiked,toggleLike,likedCount:()=>liked.length,clearLikes:()=>{liked=[];sessions.clear();if(typeof persist==='function')persist()},
+  getProfile:()=>{
+   const ctx=interests();
+   const topTags=[...ctx.related.values()].filter(t=>t.weight>0).sort((a,b)=>b.weight-a.weight).slice(0,14);
+   const topStars=[...ctx.stars.values()].filter(t=>t.weight>0).sort((a,b)=>b.weight-a.weight).slice(0,6);
+   return {topTags,topStars,customTags:[...customTags]};
+  },
+  muteProfileTag:key=>{if(key&&!mutedTags.includes(key)){mutedTags=[key,...mutedTags].slice(0,100);sessions.clear();if(typeof persist==='function')persist()}},
+  addCustomTag:val=>{const s=String(val||'').trim();if(!s||s.length>60||customTags.some(x=>canonical(x)===canonical(s)))return false;customTags=[s,...customTags].slice(0,30);sessions.clear();if(typeof persist==='function')persist();return true},
+  removeCustomTag:val=>{customTags=customTags.filter(x=>x!==val);sessions.clear();if(typeof persist==='function')persist()},
   isBlocked,addBlock,removeBlock,getBlocks:()=>({authors:[...blocks.authors],tags:[...blocks.tags],keywords:[...blocks.keywords]}),
   seenCount:()=>seenRecs.length,checkFollowingUpdates,
-  snapshotV2:()=>({seen:seenRecs.slice(0,500),blocks,followSeen}),
+  snapshotV2:()=>({seen:seenRecs.slice(0,500),blocks,followSeen,liked:liked.slice(0,200),customTags:customTags.slice(0,30),mutedTags:mutedTags.slice(0,100)}),
   restoreV2:data=>{
    seenRecs=Array.isArray(data?.seen)?data.seen.filter(s=>typeof s==='string'&&s.length<=120).slice(0,500):[];
    priorSeen=new Set(seenRecs);
    const cleanList=a=>Array.isArray(a)?[...new Set(a.filter(s=>typeof s==='string'&&s.trim()&&s.length<=80).map(s=>s.trim()))].slice(0,100):[];
    blocks={authors:cleanList(data?.blocks?.authors),tags:cleanList(data?.blocks?.tags),keywords:cleanList(data?.blocks?.keywords)};
    followSeen=data?.followSeen&&typeof data.followSeen==='object'&&!Array.isArray(data.followSeen)?{...data.followSeen}:{};
+   liked=Array.isArray(data?.liked)?data.liked.filter(x=>x&&typeof x.page==='string').slice(0,200):[];
+   customTags=cleanList(data?.customTags).slice(0,30);
+   mutedTags=cleanList(data?.mutedTags).slice(0,100);
   },
   restore:data=>{muted=Array.isArray(data)?data.filter(m=>m?.page&&Array.isArray(m.keys)).slice(0,200):[]}};
 })();

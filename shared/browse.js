@@ -25,6 +25,7 @@ function node(tag,cls,text){
 function attachCardMenu(wrap,item){
  const more=node('button','cardMore','⋯');more.type='button';more.title='更多操作';more.setAttribute('aria-label','更多操作');
  more.onclick=e=>{e?.stopPropagation?.();openCardMenu(item,wrap)};
+ if(window.pgoRecs?.isLiked?.(item.page))wrap.classList.add('liked');
  wrap.append(more);
  return wrap;
 }
@@ -62,8 +63,29 @@ function openCardMenu(item,tile){
 
  const starred=folders.some(f=>contains(f,item));
  const queued=indexOfItem(item)>=0;
+ const likedNow=!!window.pgoRecs?.isLiked?.(item.page);
  const lessBtn=tile?.querySelector?.('.lessLike');
- const quickTitle=node('div','menuSectionTitle','快捷操作');
+ if(!prefs.private&&window.pgoRecs?.toggleLike){
+  const fbTitle=node('div','menuSectionTitle','推荐反馈（实时影响「为你推荐」）');
+  const fbRow=node('div','menuFbRow','');
+  const likeBtn=node('button','menuFbBtn like'+(likedNow?' on':''),'');likeBtn.type='button';
+  likeBtn.append(node('b','',likedNow?'♥ 已喜欢':'♡ 喜欢此类'),node('small','',likedNow?'点击取消喜欢':'权重 +6 · 强正向反馈'));
+  likeBtn.onclick=()=>{
+   dlg.close();
+   const on=window.pgoRecs.toggleLike(item);
+   tile?.classList?.toggle('liked',on);
+   syncButtons();notify(on?'已喜欢 · 将优先推荐同类内容':'已取消喜欢');
+  };
+  fbRow.append(likeBtn);
+  if(lessBtn){
+   const noBtn=node('button','menuFbBtn nope','');noBtn.type='button';
+   noBtn.append(node('b','','✕ 不感兴趣'),node('small','','立即隐藏并降权同类'));
+   noBtn.onclick=()=>{dlg.close();lessBtn.click()};
+   fbRow.append(noBtn);
+  }
+  list.append(fbTitle,fbRow);
+ }
+ const quickTitle=node('div','menuSectionTitle','媒体操作');
  const grid4=node('div','menuGrid4','');
  function makeTile(iconTxt,label,cls,fn){
   const b=node('button','menuTile'+(cls?' '+cls:''),'');b.type='button';
@@ -78,8 +100,8 @@ function openCardMenu(item,tile){
  if(platform.downloads&&item.page){
   grid4.append(makeTile('↓','下载视频','',()=>{$('#dlUrl').value=item.page;showDownloads()}));
  }
- if(!prefs.private&&lessBtn){
-  grid4.append(makeTile('✕','不感兴趣','danger',()=>lessBtn.click()));
+ if(platform.mobile&&window.pgoVertical?.openItem){
+  grid4.append(makeTile('▶','竖屏看','on',()=>window.pgoVertical.openItem(item)));
  }
  list.append(quickTitle,grid4);
 
@@ -523,7 +545,7 @@ $('#findAuthor').onclick=()=>person(true);$('#findStar').onclick=()=>person(fals
 $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#findProfile').onclick()};
 
 $('#diagnose').onclick=async()=>{
- const report=['PGo 0.18.4',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.19.0',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
  try{await navigator.clipboard.writeText(report);notify('诊断信息已复制')}catch{window.prompt('复制诊断信息',report)}
 };
 

@@ -1,4 +1,4 @@
-$('#hostInfo').textContent='PGo '+'0.18.4'+' · '+platform.name;
+$('#hostInfo').textContent='PGo '+'0.19.0'+' · '+platform.name;
 const themes=[
  ['琥珀','#ffad59','#101115','#191b22'],
  ['海盐','#7dcaff','#0b1521','#152639'],
@@ -125,6 +125,30 @@ function renderRecV2Controls(){
    row.append(rng,val);return row;
   }));
  }
+ const pTags=$('#profileTags');
+ if(pTags&&window.pgoRecs?.getProfile){
+  const {topTags,topStars,customTags}=window.pgoRecs.getProfile();
+  const els=[];
+  for(const ct of customTags){
+   const b=node('button','blockChip customTag','★ '+ct+' ×');b.type='button';
+   b.onclick=()=>{window.pgoRecs.removeCustomTag(ct);renderRecV2Controls();notify('已移除自定义兴趣')};
+   els.push(b);
+  }
+  for(const st of topStars){
+   const b=node('button','blockChip','出演 · '+st.value+' ('+st.weight.toFixed(1)+') ×');b.type='button';
+   b.onclick=()=>{window.pgoRecs.muteProfileTag(st.key);renderRecV2Controls();notify('已从兴趣画像移除：'+st.value)};
+   els.push(b);
+  }
+  for(const tg of topTags){
+   const b=node('button','blockChip',tg.value+' ('+tg.weight.toFixed(1)+') ×');b.type='button';
+   b.onclick=()=>{window.pgoRecs.muteProfileTag(tg.key);renderRecV2Controls();notify('已从兴趣画像移除：'+tg.value)};
+   els.push(b);
+  }
+  pTags.replaceChildren(...(els.length?els:[node('small','','暂无兴趣画像，点「喜欢」或收藏视频后自动生成')]));
+ }
+ if($('#clearLikesBtn')&&window.pgoRecs?.likedCount){
+  $('#clearLikesBtn').textContent='清空喜欢 ('+window.pgoRecs.likedCount()+')';
+ }
  const chips=$('#blockChips');
  if(chips&&window.pgoRecs?.getBlocks){
   const b=window.pgoRecs.getBlocks();
@@ -149,6 +173,17 @@ $('#blockAdd').onclick=()=>{
  if(window.pgoRecs?.addBlock?.(kind,val)){
   $('#blockInput').value='';renderRecV2Controls();refreshHome();notify('已添加屏蔽规则');
  }else notify('规则已存在或无效');
+};
+if($('#customTagAdd'))$('#customTagAdd').onclick=()=>{
+ const val=$('#customTagInput').value.trim();
+ if(!val)return;
+ if(window.pgoRecs?.addCustomTag?.(val)){
+  $('#customTagInput').value='';renderRecV2Controls();notify('已添加兴趣主题：'+val);
+ }else notify('该兴趣已存在或无效');
+};
+if($('#clearLikesBtn'))$('#clearLikesBtn').onclick=()=>{
+ if(!window.pgoRecs?.likedCount?.())return;
+ window.pgoRecs.clearLikes();renderRecV2Controls();notify('已清空喜欢记录');
 };
 $('#privacy').onclick=()=>{prefs.private=!prefs.private;savePrefs()};
 $('#density').onclick=()=>{prefs.compact=!prefs.compact;savePrefs()};

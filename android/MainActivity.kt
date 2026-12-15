@@ -180,6 +180,8 @@ class MainActivity: Activity() {
                 if(!r.isForMainFrame && r.method=="GET" && r.url.scheme=="https" && r.url.path=="/cover" &&
                     r.requestHeaders.any{it.key.equals("X-PGo-Cover",true)&&it.value=="1"})
                     return Covers.get(r.url.getQueryParameter("url")?:"",r.url.getQueryParameter("disk")=="1")
+                if(!r.isForMainFrame && r.method=="GET" && r.url.scheme=="https" && r.url.path=="/offlineThumb")
+                    return Downloads.thumbnail(this@MainActivity,r.url.getQueryParameter("token")?:"")
                 if(r.isForMainFrame && r.url.toString()==index)
                     return WebResourceResponse("text/html","utf-8",200,"OK",mapOf("Cache-Control" to "no-store","Referrer-Policy" to "no-referrer","X-Frame-Options" to "DENY"),assets.open("index.html"))
                 return WebResourceResponse("text/plain","utf-8",404,"Not found",emptyMap(),null)

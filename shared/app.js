@@ -19,7 +19,7 @@ function showList(){
 function startPlayback(item){
  $('#downloadVideo').hidden=!platform.downloads||!item?.page;
  $('#cinema').hidden=false;
- currentItem=item;$('#starNow').hidden=!item;if(item)remember(item);playing=true;showRail(item&&section!=='queue');$('#minimize').hidden=false;
+ currentItem=item;$('#starNow').hidden=!item;if($('#likeNow'))$('#likeNow').hidden=!item||prefs.private;if(item)remember(item);playing=true;showRail(item&&section!=='queue');$('#minimize').hidden=false;
  $('#miniName').textContent=item?.title||'本地播放';syncButtons();
 }
 function restoreScroll(y=savedY){
@@ -58,6 +58,12 @@ function syncButtons(){
  $('#count').textContent=queue.length;renderRail();
  $('#save').hidden=!currentItem;
  $('#save').textContent=indexOfItem(currentItem)<0?'＋ 加入队列':'✓ 移出队列';
+ if($('#likeNow')){
+  const likedNow=!!(currentItem&&window.pgoRecs?.isLiked?.(currentItem.page));
+  $('#likeNow').hidden=!currentItem||prefs.private;
+  $('#likeNow').textContent=likedNow?'♥ 已喜欢':'♡ 喜欢';
+  $('#likeNow').classList.toggle('liked',likedNow);
+ }
  $('#previousVideo').hidden=!playing||indexOfItem(currentItem)<1;
  const more=indexOfItem(currentItem)+1<queue.length;
  $('#nextVideo').hidden=$('#miniNext').hidden=!more;
@@ -80,6 +86,11 @@ function renderQueue(){
 }
 $('#queue').onclick=()=>{section='queue';clear('discover');showList();window.scrollTo(0,0)};
 $('#save').onclick=()=>toggleQueue(currentItem);
+if($('#likeNow'))$('#likeNow').onclick=()=>{
+ if(!currentItem||!window.pgoRecs?.toggleLike)return;
+ const on=window.pgoRecs.toggleLike(currentItem);
+ syncButtons();notify(on?'已喜欢 · 将提高此类内容推荐权重':'已取消喜欢');
+};
 $('#previousVideo').onclick=()=>playAt(indexOfItem(currentItem)-1);
 $('#playFirst').onclick=()=>playAt(0);
 $('#miniNext').onclick=$('#nextVideo').onclick=()=>{

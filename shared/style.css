@@ -384,3 +384,19 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .menuBlockBtn b{font-size:13.5px;color:white;font-weight:600}
 .menuBlockBtn.danger b{color:#ff9b82}
 .menuBlockBtn small{font-size:11.5px;color:var(--muted);line-height:1.4}
+.menuFbRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.menuFbBtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;text-align:left;white-space:normal}
+.menuFbBtn.like{background:#2a1820;border-color:#ff6b8b55}
+.menuFbBtn.like.on{background:#3a1827;border-color:#ff6b8b}
+.menuFbBtn.like b{color:#ff6b8b;font-size:13.5px}
+.menuFbBtn.nope{background:#281e21;border-color:#ff9b8244}
+.menuFbBtn.nope b{color:#ff9b82;font-size:13.5px}
+.menuFbBtn small{font-size:11px;color:var(--muted);line-height:1.35}
+#likeNow.liked{color:#ff6b8b;border-color:#ff6b8b;background:#2d1620}
+#profileTags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.customTag{border-color:var(--accent);color:var(--accent)}
+.tile.liked .poster:before{content:'♥';position:absolute;left:5px;bottom:5px;z-index:2;background:#2d1620e0;color:#ff6b8b;width:18px;height:18px;font-size:11px;display:grid;place-items:center;border-radius:6px;pointer-events:none}
+.private .tile.liked .poster:before{content:'隐私模式';inset:0;width:auto;height:auto;border-radius:0;background:var(--panel);color:var(--accent);font-size:14px}
+#dlFileSearch{max-width:210px;padding:7px 10px;font-size:13px}
+.offlineThumb{width:76px;aspect-ratio:16/9;object-fit:cover;border-radius:7px;flex:none;background:var(--bg)}
+.dlSelect{flex:none;width:18px;height:18px}

@@ -5,7 +5,7 @@ const list=prefix=>Array.from({length:32},(_,i)=>video(prefix+i));
 let reply=args=>list(args.sort+args.page);
 const env={
  AbortController,setTimeout,clearTimeout,window:{},node:()=>({}),$:()=>({after(){}}),prefs:{mode:'all'},recording:true,
- names:(v,k)=>k==='tags[]'?v.tags||[]:[],canonical:s=>s.toLowerCase(),owner:v=>({value:v.author}),
+ names:(v,k)=>k==='tags[]'?v.tags||[]:k==='stars[]'?v.stars||[]:[],canonical:s=>s.toLowerCase(),owner:v=>({value:v.author}),
  matches:()=>true,hiddenByPreference:v=>!!v.filtered,normalize:data=>data,readList:args=>reply(args),
  recent:[],folders:[],following:[],DOMException
 };
@@ -87,5 +87,19 @@ const batch=(overrides={})=>api.batch({order:'weekly',n:1,action:'refresh',q:'',
  assert.equal(secondCheck.newCount,1);
  assert(secondCheck.items[0].isNew&&secondCheck.items[0].reason.startsWith('新发布'));
  assert(!secondCheck.items[1].isNew);
- console.log('PASS home rotation, duplicates, empty, navigation, abort, five sources, history, feedback, and Rec 2.0');
+ // Recommendation 3.0 tests: Like signal, generic tag dampening, custom interest tag, profile editing
+ const likeItem={page:'https://www.pornhub.com/view_video.php?viewkey=like01',title:'Liked',raw:{tags:['pawg','niche-art'],stars:['StarX']}};
+ assert.equal(api.toggleLike(likeItem),true);
+ assert.equal(api.isLiked(likeItem.page),true);
+ const prof=api.getProfile();
+ const nicheScore=prof.topTags.find(t=>t.value==='niche-art')?.weight||0;
+ const genericScore=prof.topTags.find(t=>t.value==='pawg')?.weight||0;
+ assert(nicheScore>genericScore*3,'Generic tag pawg is dampened vs niche tag');
+ assert(prof.topStars.some(s=>s.value==='StarX'),'Performer learned from like');
+ assert.equal(api.addCustomTag('cyberpunk'),true);
+ assert(api.getProfile().customTags.includes('cyberpunk'));
+ api.muteProfileTag('tags[]pawg');
+ assert(!api.getProfile().topTags.some(t=>t.value==='pawg'),'Muted profile tag excluded');
+ assert.equal(api.toggleLike(likeItem),false);
+ console.log('PASS home rotation, duplicates, empty, navigation, abort, five sources, history, feedback, Rec 2.0 & Rec 3.0');
 })().catch(e=>{console.error(e);process.exitCode=1});

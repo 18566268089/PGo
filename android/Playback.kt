@@ -83,6 +83,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     }
     private var generation=0
     private var mini=false
+    private var vertical=false
     private var landscape=false
     private var inPip=false
     private var foreground=false
@@ -136,13 +137,30 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             if(mini)js("expand()") else controls(!bar.isShown)
             return true
         }
-        override fun onDoubleTap(e:MotionEvent):Boolean{if(!mini)togglePlay();return true}
+        override fun onDoubleTap(e:MotionEvent):Boolean{
+            if(mini)return false
+            if(vertical){showHint("♥ 已喜欢");handler.postDelayed({showHint("")},900);js("verticalLike()");return true}
+            togglePlay();return true
+        }
+        override fun onFling(e1:MotionEvent?,e2:MotionEvent,vx:Float,vy:Float):Boolean{
+            if(!vertical||mini||landscape||e1==null)return false
+            val dx=e2.x-e1.x;val dy=e2.y-e1.y
+            if(abs(dy)>abs(dx)&&abs(dy)>dp(52)){
+                js(if(dy<0)"verticalSwipe('next')" else "verticalSwipe('prev')")
+                return true
+            }
+            if(abs(dx)>abs(dy)&&dx>dp(60)){
+                js("verticalSwipe('author')")
+                return true
+            }
+            return false
+        }
         override fun onLongPress(e:MotionEvent){
             if(mini||seekTarget>=0||player?.isPlaying!=true)return
             holding=true;player?.setPlaybackSpeed(2f);showHint("2× 快进中")
         }
         override fun onScroll(start:MotionEvent?,e:MotionEvent,dx:Float,dy:Float):Boolean{
-            if(start==null||holding||mini)return false
+            if(start==null||holding||mini||vertical)return false
             val p=player?:return false
             val x=e.x-start.x
             if(!p.isCurrentMediaItemSeekable||p.duration<=0||abs(x)<abs(e.y-start.y))return false
@@ -248,7 +266,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 bounds=FrameLayout.LayoutParams(px("w").coerceAtLeast(1),px("h").coerceAtLeast(1)).apply{
                     leftMargin=px("x");topMargin=px("y")
                 }
-                mini=a.optBoolean("mini");visible=a.optBoolean("visible");layout()
+                mini=a.optBoolean("mini");vertical=a.optBoolean("vertical");visible=a.optBoolean("visible");layout()
             }
             "toggle"->togglePlay()
             "close"->close()
@@ -352,7 +370,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val old=player;player=null;old?.release()
         attempts=0;selected=null;pendingPosition=0L;bufferingAt=0L
         sources=emptyList();playingState=null;visible=false;box.keepScreenOn=false
-        mini=false;holding=false;seeking=false;seekTarget=-1;seek.progress=0;showHint("")
+        mini=false;vertical=false;holding=false;seeking=false;seekTarget=-1;seek.progress=0;showHint("")
         if(landscape)fullscreen(false)
         layout();controls(false)
     }

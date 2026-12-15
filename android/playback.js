@@ -5,7 +5,7 @@
  function layout(){
   raf=0;if(!session)return;
   const r=stage.getBoundingClientRect();
-  const box={x:r.left,y:r.top,w:r.width,h:r.height,viewport:innerWidth,mini,
+  const box={x:r.left,y:r.top,w:r.width,h:r.height,viewport:innerWidth,mini,vertical:!!document.body?.classList?.contains?.('verticalMode'),
     visible:!document.querySelector('dialog[open]')&&r.bottom>0&&r.top<innerHeight&&r.width>0};
   const key=JSON.stringify(box);
   if(key!==previous){previous=key;send('layout',box).catch(()=>{previous=''})}
@@ -57,5 +57,7 @@
  }
  window.pgoVideo={warm:id=>send('warm',{id}).catch(()=>{}),
   running:(token,on)=>{if(session&&token===serial)on?window.pgoWarm?.playing():window.pgoWarm?.pause()},
-  forget:watchLog.forget,open,close,failed,state,progress:watchLog.progress,expand:()=>setMini(false),layout};
+  forget:watchLog.forget,open,close,failed,state,progress:watchLog.progress,expand:()=>setMini(false),layout,
+  verticalSwipe:dir=>window.pgoVertical?.swipe?.(dir),
+  verticalLike:()=>window.pgoVertical?.doubleLike?.()};
 })();

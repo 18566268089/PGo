@@ -134,9 +134,11 @@
    const mMap=new Map(window.pgoRecs.snapshot().map(m=>[m.page,m]));
    for(const m of Array.isArray(incoming.muted)?incoming.muted:[])if(m?.page&&Array.isArray(m.keys)&&!mMap.has(m.page))mMap.set(m.page,m);
    window.pgoRecs.restore([...mMap.values()].slice(0,200));
-   const curV2=window.pgoRecs.snapshotV2?.()||{seen:[],blocks:{authors:[],tags:[],keywords:[]},followSeen:{}};
+   const curV2=window.pgoRecs.snapshotV2?.()||{seen:[],blocks:{authors:[],tags:[],keywords:[]},followSeen:{},liked:[],customTags:[],mutedTags:[]};
    const incV2=incoming.recV2||{};
    const uniq=(a,b,max)=>[...new Set([...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])])].slice(0,max);
+   const likedMap=new Map((curV2.liked||[]).map(x=>[x.page,x]));
+   for(const l of Array.isArray(incV2.liked)?incV2.liked:[])if(l?.page&&!likedMap.has(l.page))likedMap.set(l.page,l);
    window.pgoRecs.restoreV2?.({
     seen:uniq(curV2.seen,incV2.seen,500),
     blocks:{
@@ -144,7 +146,10 @@
      tags:uniq(curV2.blocks?.tags,incV2.blocks?.tags,100),
      keywords:uniq(curV2.blocks?.keywords,incV2.blocks?.keywords,100)
     },
-    followSeen:{...(curV2.followSeen||{}),...(incV2.followSeen||{})}
+    followSeen:{...(curV2.followSeen||{}),...(incV2.followSeen||{})},
+    liked:[...likedMap.values()].slice(0,200),
+    customTags:uniq(curV2.customTags,incV2.customTags,30),
+    mutedTags:uniq(curV2.mutedTags,incV2.mutedTags,100)
    });
   }
   syncButtons();applyPrefs();persist();

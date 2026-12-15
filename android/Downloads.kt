@@ -89,17 +89,21 @@ object Downloads {
                 val file=files.find{it.optString("token")==token}?:return failure("文件不存在")
                 val uri=Uri.parse(file.getString("uri"))
                 if(op=="play"){
-                    c.startActivity(Intent(c,OfflineActivity::class.java).putExtra("uri",uri.toString()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    c.startActivity(Intent(c,OfflineActivity::class.java)
+                        .putExtra("uri",uri.toString())
+                        .putExtra("token",token)
+                        .putExtra("title",file.optString("name"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }else{
-                    if(uri.scheme=="content"){
-                        try{if(!Docs.deleteDocument(c.contentResolver,uri))return failure("删除失败")}
-                        catch(_:java.io.FileNotFoundException){}
-                    }else{
-                        val local=File(root,token+".mp4")
-                        if(local.exists()&&!local.delete())return failure("删除失败")
-                    }
-                    files.remove(file);save()
+                    deleteOne(c,file)
+                    save()
                 }
+            }
+            "deleteMany"->{
+                val tokens=a.optString("tokens").split(",").map{it.trim()}.filter{it.isNotEmpty()}.toSet()
+                val targets=files.filter{it.optString("token") in tokens}
+                for(f in targets)deleteOne(c,f)
+                save()
             }
             "start","probe"->{
                 val id=a.optString("id")
@@ -252,6 +256,44 @@ object Downloads {
         }
     }
     @Synchronized fun timeout(){paused=true;for(s in activeSlots.toList())s.transfer.stop();activeSlots.clear();transfer?.stop();active=null;transfer=null}
+    private fun deleteOne(c:Context,file:JSONObject){
+        val token=file.optString("token")
+        val uri=Uri.parse(file.getString("uri"))
+        if(uri.scheme=="content"){
+            runCatching{Docs.deleteDocument(c.contentResolver,uri)}
+        }else{
+            runCatching{File(root,"$token.mp4").delete()}
+        }
+        runCatching{File(File(c.cacheDir,"offline-thumbs"),"$token.jpg").delete()}
+        c.getSharedPreferences("pgo_offline_pos",0).edit().remove(token).apply()
+        files.remove(file)
+    }
+    fun thumbnail(c:Context,token:String):android.webkit.WebResourceResponse{
+        val empty=android.webkit.WebResourceResponse("text/plain",null,404,"Not Found",emptyMap(),ByteArray(0).inputStream())
+        if(!token.matches(Regex("[a-fA-F0-9-]{8,64}")))return empty
+        val cacheDir=File(c.cacheDir,"offline-thumbs").apply{mkdirs()}
+        val img=File(cacheDir,"$token.jpg")
+        if(img.isFile&&img.length()>0){
+            return android.webkit.WebResourceResponse("image/jpeg",null,200,"OK",mapOf("Cache-Control" to "private, max-age=86400"),img.inputStream())
+        }
+        val uriStr=synchronized(this){init(c);files.find{it.optString("token")==token}?.optString("uri")}?:return empty
+        val retriever=android.media.MediaMetadataRetriever()
+        return try{
+            val uri=Uri.parse(uriStr)
+            if(uri.scheme=="content")retriever.setDataSource(c,uri) else retriever.setDataSource(uri.path)
+            val bmp=retriever.getFrameAtTime(2000000L,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?:retriever.frameAtTime?:return empty
+            val scale=minOf(1f,320f/bmp.width.coerceAtLeast(1))
+            val small=if(scale<1f)android.graphics.Bitmap.createScaledBitmap(bmp,(bmp.width*scale).toInt().coerceAtLeast(1),(bmp.height*scale).toInt().coerceAtLeast(1),true) else bmp
+            val out=java.io.ByteArrayOutputStream()
+            small.compress(android.graphics.Bitmap.CompressFormat.JPEG,78,out)
+            val bytes=out.toByteArray()
+            runCatching{img.writeBytes(bytes)}
+            if(small!==bmp)small.recycle()
+            bmp.recycle()
+            android.webkit.WebResourceResponse("image/jpeg",null,200,"OK",mapOf("Cache-Control" to "private, max-age=86400"),bytes.inputStream())
+        }catch(_:Exception){empty}
+        finally{runCatching{retriever.release()}}
+    }
 }
 
 class DownloadService:Service(){
@@ -283,18 +325,160 @@ class DownloadService:Service(){
     override fun onDestroy(){handler.removeCallbacks(tick);lock?.let{if(it.isHeld)it.release()};super.onDestroy()}
 }
 class OfflineActivity:Activity(){
-    private lateinit var video:VideoView
-    private var position=0
+    private val handler=Handler(Looper.getMainLooper())
+    private var player:androidx.media3.exoplayer.ExoPlayer?=null
+    private lateinit var box:FrameLayout
+    private lateinit var screen:android.view.TextureView
+    private lateinit var bar:LinearLayout
+    private lateinit var topBar:LinearLayout
+    private lateinit var seek:SeekBar
+    private lateinit var clock:TextView
+    private lateinit var toggle:TextView
+    private lateinit var speedBtn:TextView
+    private lateinit var fullBtn:TextView
+    private lateinit var hint:TextView
+    private var token=""
+    private var rate=1f
+    private var ratio=16f/9
+    private var landscape=false
+    private var inPip=false
+    private var seeking=false
+    private var holding=false
+    private var seekTarget=-1L
+    private val hide=Runnable{controls(false)}
+    private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
+    private fun lbl(s:String)=TextView(this).apply{
+        text=s;setTextColor(android.graphics.Color.WHITE);textSize=13f;gravity=android.view.Gravity.CENTER;setPadding(dp(10),dp(6),dp(10),dp(6))
+    }
+    private fun showHint(s:String){hint.text=s;hint.visibility=if(s.isEmpty()||inPip)android.view.View.GONE else android.view.View.VISIBLE}
+    private fun time(ms:Long):String{val s=ms.coerceAtLeast(0)/1000;return "%02d:%02d".format(s/60,s%60)}
+    private fun controls(show:Boolean){
+        val vis=if(show&&!inPip)android.view.View.VISIBLE else android.view.View.GONE
+        bar.visibility=vis;topBar.visibility=vis
+        handler.removeCallbacks(hide)
+        if(show&&!inPip&&!seeking)handler.postDelayed(hide,3500)
+    }
+    private fun resize(){
+        val w=box.width;val h=box.height;if(w<=0||h<=0)return
+        val vw=minOf(w,(h*ratio).toInt());val vh=minOf(h,(w/ratio).toInt())
+        if(screen.width!=vw||screen.height!=vh)screen.layoutParams=FrameLayout.LayoutParams(vw,vh,android.view.Gravity.CENTER)
+    }
+    private fun savePos(){
+        val p=player?:return
+        if(token.isEmpty()||p.duration<=0)return
+        val pos=if(p.playbackState==androidx.media3.common.Player.STATE_ENDED||p.currentPosition>=p.duration-4000)0L else p.currentPosition
+        getSharedPreferences("pgo_offline_pos",0).edit().putLong(token,pos).apply()
+    }
+    private val tick=object:Runnable{
+        override fun run(){
+            val p=player?:return
+            val d=p.duration
+            if(!seeking&&d>0){
+                seek.progress=(1000*p.currentPosition/d).toInt()
+                clock.text=time(p.currentPosition)+" / "+time(d)
+            }
+            toggle.text=if(p.playWhenReady&&p.playbackState!=androidx.media3.common.Player.STATE_ENDED)"暂停" else "播放"
+            box.keepScreenOn=p.isPlaying
+            handler.postDelayed(this,400)
+        }
+    }
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
-        val box=FrameLayout(this)
-        video=VideoView(this)
-        box.addView(video,FrameLayout.LayoutParams(-1,-1,android.view.Gravity.CENTER))
+        token=intent.getStringExtra("token")?:""
+        val title=intent.getStringExtra("title")?:"离线播放"
+        val uriStr=intent.getStringExtra("uri")?:run{finish();return}
+        box=FrameLayout(this).apply{setBackgroundColor(android.graphics.Color.BLACK)}
+        screen=android.view.TextureView(this)
+        hint=lbl("").apply{setBackgroundColor(0xa5101115.toInt());visibility=android.view.View.GONE}
+        topBar=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL;setBackgroundColor(0xb0121319.toInt());setPadding(dp(8),dp(8),dp(8),dp(8))}
+        val back=lbl("‹ 返回").apply{setOnClickListener{finish()}}
+        val titleView=lbl(title).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=android.view.Gravity.START}
+        speedBtn=lbl("1×")
+        val pipBtn=lbl("画中画")
+        topBar.addView(back)
+        topBar.addView(titleView,LinearLayout.LayoutParams(0,-2,1f))
+        topBar.addView(speedBtn)
+        if(packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))topBar.addView(pipBtn)
+        bar=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL;setBackgroundColor(0xb0121319.toInt());setPadding(dp(6),dp(6),dp(6),dp(6))}
+        toggle=lbl("暂停")
+        seek=SeekBar(this).apply{max=1000;progressTintList=android.content.res.ColorStateList.valueOf(0xffffad59.toInt())}
+        clock=lbl("00:00")
+        fullBtn=lbl("横屏")
+        bar.addView(toggle);bar.addView(seek,LinearLayout.LayoutParams(0,-2,1f));bar.addView(clock);bar.addView(fullBtn)
+        box.addView(screen,FrameLayout.LayoutParams(-1,-1,android.view.Gravity.CENTER))
+        box.addView(hint,FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER))
+        box.addView(topBar,FrameLayout.LayoutParams(-1,-2,android.view.Gravity.TOP))
+        box.addView(bar,FrameLayout.LayoutParams(-1,-2,android.view.Gravity.BOTTOM))
+        box.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->resize()}
         setContentView(box)
-        video.setMediaController(MediaController(this).apply{setAnchorView(video)})
-        video.setOnErrorListener{_,_,_->Toast.makeText(this,"无法打开视频，请检查文件和目录权限",Toast.LENGTH_LONG).show();finish();true}
-        video.setVideoURI(Uri.parse(intent.getStringExtra("uri")!!))
+
+        val gestures=android.view.GestureDetector(this,object:android.view.GestureDetector.SimpleOnGestureListener(){
+            override fun onDown(e:android.view.MotionEvent):Boolean{seekTarget=-1;return true}
+            override fun onSingleTapConfirmed(e:android.view.MotionEvent):Boolean{controls(bar.visibility!=android.view.View.VISIBLE);return true}
+            override fun onDoubleTap(e:android.view.MotionEvent):Boolean{player?.let{it.playWhenReady=!it.playWhenReady};return true}
+            override fun onLongPress(e:android.view.MotionEvent){if(player?.isPlaying==true){holding=true;player?.setPlaybackSpeed(2f);showHint("2× 快进中")}}
+            override fun onScroll(s:android.view.MotionEvent?,e:android.view.MotionEvent,dx:Float,dy:Float):Boolean{
+                val p=player?:return false
+                if(s==null||holding||p.duration<=0)return false
+                val x=e.x-s.x
+                if(kotlin.math.abs(x)<kotlin.math.abs(e.y-s.y))return false
+                seekTarget=(p.currentPosition+(x/box.width.coerceAtLeast(1)*minOf(120000L,p.duration)).toLong()).coerceIn(0,p.duration)
+                showHint(time(seekTarget)+" / "+time(p.duration))
+                return true
+            }
+        })
+        box.setOnTouchListener{_,ev->
+            gestures.onTouchEvent(ev)
+            if(ev.actionMasked==android.view.MotionEvent.ACTION_UP||ev.actionMasked==android.view.MotionEvent.ACTION_CANCEL){
+                if(holding)player?.setPlaybackSpeed(rate)
+                if(seekTarget>=0&&ev.actionMasked==android.view.MotionEvent.ACTION_UP)player?.seekTo(seekTarget)
+                holding=false;seekTarget=-1;showHint("")
+            }
+            true
+        }
+        toggle.setOnClickListener{controls(true);player?.let{if(it.playbackState==androidx.media3.common.Player.STATE_ENDED){it.seekTo(0);it.play()}else it.playWhenReady=!it.playWhenReady}}
+        speedBtn.setOnClickListener{
+            controls(true)
+            val rates=listOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
+            AlertDialog.Builder(this).setItems(rates.map{"$it×"}.toTypedArray()){_,i->rate=rates[i];speedBtn.text="$rate×";player?.setPlaybackSpeed(rate)}.show()
+        }
+        fullBtn.setOnClickListener{
+            landscape=!landscape;fullBtn.text=if(landscape)"竖屏" else "横屏"
+            requestedOrientation=if(landscape)android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controls(true)
+        }
+        pipBtn.setOnClickListener{
+            val params=PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16,9)).build()
+            runCatching{enterPictureInPictureMode(params)}
+        }
+        seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onStartTrackingTouch(s:SeekBar){seeking=true;controls(true)}
+            override fun onProgressChanged(s:SeekBar,v:Int,user:Boolean){if(user)clock.text=time((player?.duration?:0)*v/1000)}
+            override fun onStopTrackingTouch(s:SeekBar){player?.let{if(it.duration>0)it.seekTo(it.duration*s.progress/1000)};seeking=false;controls(true)}
+        })
+
+        val saved=if(token.isNotEmpty())getSharedPreferences("pgo_offline_pos",0).getLong(token,0L) else 0L
+        player=androidx.media3.exoplayer.ExoPlayer.Builder(this).build().also{p->
+            p.setVideoTextureView(screen)
+            p.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true)
+            p.setHandleAudioBecomingNoisy(true)
+            p.addListener(object:androidx.media3.common.Player.Listener{
+                override fun onVideoSizeChanged(size:androidx.media3.common.VideoSize){
+                    if(size.width>0&&size.height>0){ratio=size.width*size.pixelWidthHeightRatio/size.height;resize()}
+                }
+                override fun onPlayerError(error:androidx.media3.common.PlaybackException){
+                    Toast.makeText(this@OfflineActivity,"无法打开离线视频，请检查文件和目录权限",Toast.LENGTH_LONG).show();finish()
+                }
+            })
+            p.setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.parse(uriStr)))
+            if(saved>2000)p.seekTo(saved)
+            p.prepare();p.playWhenReady=true
+        }
+        controls(true);handler.post(tick)
     }
-    override fun onPause(){position=video.currentPosition;video.pause();super.onPause()}
-    override fun onResume(){super.onResume();if(position>0)video.seekTo(position);video.start()}
+    override fun onPictureInPictureModeChanged(pip:Boolean,config:android.content.res.Configuration){
+        super.onPictureInPictureModeChanged(pip,config);inPip=pip;controls(!pip)
+    }
+    override fun onPause(){savePos();if(!inPip)player?.pause();super.onPause()}
+    override fun onDestroy(){savePos();handler.removeCallbacksAndMessages(null);player?.release();player=null;super.onDestroy()}
 }
