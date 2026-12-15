@@ -68,7 +68,7 @@ fold.id='fold';$('nav strong').append(fold);
 const count=node('span','dlCount','');$('#downloadCenter').append(count);
 for(const b of nav.querySelectorAll('button:not(#fold)'))b.title=b.firstChild.nextSibling?.textContent||b.textContent;
 $('#probe').before($('#embed'));
-$('nav .version').replaceChildren(node('b','','本地用户'),node('span','','Windows  ·  0.16.0'));
+$('nav .version').replaceChildren(node('b','','本地用户'),node('span','','Windows  ·  0.17.0'));
 const search=$('header form');search.prepend(icon('search'));input.placeholder='搜索视频、作者或粘贴链接';
 const keyHint=node('kbd','','Ctrl + K');search.append(keyHint);
 for(const [id,k] of [['pastSearch','history'],['retry','refresh'],['minimize','mini'],['playerReport','info'],['back','back'],['cinema','wide']]){
@@ -184,6 +184,7 @@ const mode=wrap('modePane','#lookPane + h3','#customOptions + small');
 const historyLast=$('#searchPref').parentElement.nextElementSibling;
 historyLast.id='historyLast';$('#motionPref').parentElement.nextElementSibling.id='privacyHeading';
 const privacy=wrap('privacyPane','#privacyHeading','#historyLast');
+privacy.append($('#dataManagePrefs'));
 const foldPref=node('input','','');foldPref.type='checkbox';foldPref.onchange=()=>fold.click();
 const foldLabel=node('label','','折叠侧边栏');foldLabel.append(foldPref);
 const tray=node('input','','');tray.type='checkbox';tray.onchange=()=>{prefs.tray=tray.checked;savePrefs()};

@@ -179,11 +179,30 @@ class Transfer(val id:String,val report:(String)->Unit){
         val index=if(previous.startsWith(key)&&bytes in 1..part.length())saved.first().toIntOrNull()?:0 else 0
         RandomAccessFile(part,"rw").use{it.setLength(if(index==0)0 else bytes)}
         FileOutputStream(part,true).use{out->
-            for(i in index until segments.size){
-                read(segments[i]){c->copy(c,out){}}
-                state.writeText(key+(i+1)+":"+part.length())
-                report(""+(base+(i+1)*span/segments.size)+"% · "+label+" "+(i+1)+"/"+segments.size)
-            }
+            val pool=java.util.concurrent.Executors.newFixedThreadPool(3)
+            try{
+                var i=index
+                while(i<segments.size){
+                    checkActive()
+                    val end=minOf(segments.size,i+3)
+                    val futures=(i until end).map{idx->
+                        pool.submit<ByteArray>{
+                            val buf=ByteArrayOutputStream()
+                            read(segments[idx]){c->copy(c,buf){}}
+                            buf.toByteArray()
+                        }
+                    }
+                    for((offset,f) in futures.withIndex()){
+                        checkActive()
+                        val data=try{f.get()}catch(e:java.util.concurrent.ExecutionException){throw e.cause?:e}
+                        out.write(data)
+                        val done=i+offset+1
+                        state.writeText(key+done+":"+part.length())
+                        report(""+(base+done*span/segments.size)+"% · "+label+" "+done+"/"+segments.size)
+                    }
+                    i=end
+                }
+            }finally{pool.shutdownNow()}
         }
     }
     private fun track(input:MediaExtractor,prefix:String)=(0 until input.trackCount).firstOrNull{

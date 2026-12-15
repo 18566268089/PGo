@@ -83,6 +83,9 @@ const platform=(()=>{
 
  return Object.freeze({
   playback:mobile?args=>rpc('playback',args):null,
+  biometric:mobile?args=>rpc('biometric',args):null,
+  exportFile:mobile?(name,content)=>rpc('exportFile',{name,content}):null,
+  sync:args=>rpc?rpc('sync',args):json('sync',{method:'POST',headers:{'Content-Type':'application/json','X-PGo-Sync':'1'},body:JSON.stringify(args)}),
   windowAction:desktop?action=>rpc('window',{action}):null,
   name:mobile?'Android · WebView':desktop?'Windows · WebView2':'Windows · Edge 兼容模式',
   mobile,downloads:mobile||desktop?nativeDownloads:downloadHost,

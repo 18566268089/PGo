@@ -1,5 +1,5 @@
 function Get-PGoPage([string]$Platform){
- $files='platform','data','browse','player','app','settings','discovery','profiles','downloads','layout','collection','covers','credits','recommend','watch','warm'
+ $files='platform','data','browse','player','app','settings','discovery','profiles','downloads','layout','collection','covers','credits','recommend','watch','warm','manage'
  $code=($files | ForEach-Object {Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\shared\$_.js"}) -join "`n"
  $style=Get-Content "$PSScriptRoot\shared\style.css" -Raw -Encoding UTF8
  if($Platform -eq 'Windows'){

@@ -126,7 +126,7 @@ object Feed {
                 val html=args.optString("kind") in listOf("profile","weeklyPage","creatorPage")
                 conn.useCaches=false
                 conn.setRequestProperty("Accept",if(html)"text/html" else "application/json, text/plain;q=0.8, */*;q=0.1")
-                conn.setRequestProperty("User-Agent","PGo/0.16.0")
+                conn.setRequestProperty("User-Agent","PGo/0.17.0")
                 val status=conn.responseCode
                 if(status in 300..399 && url.path.endsWith("/videos/upload")){
                     val target=URL(url,conn.getHeaderField("Location") ?: return failure("redirect"))
@@ -169,5 +169,47 @@ object Feed {
             } finally { conn.disconnect() }
         }
         return failure("redirect")
+    }
+}
+
+object LanSync {
+    private val privateIp = Regex("""^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.0\.0\.1)$""")
+    fun push(args: JSONObject): JSONObject {
+        val addr = args.optString("addr").trim()
+        val code = args.optString("code").trim()
+        val snapshot = args.optString("snapshot")
+        val parts = addr.split(":")
+        if (parts.size != 2) return failure("地址格式应为 IP:端口")
+        val host = parts[0]
+        val port = parts[1].toIntOrNull() ?: return failure("端口无效")
+        if (!privateIp.matches(host) || port !in 1024..65535) return failure("仅支持局域网私有 IP 地址")
+        if (!code.matches(Regex("\\d{6}"))) return failure("请输入 6 位数字配对码")
+        val payload = snapshot.toByteArray(Charsets.UTF_8)
+        if (payload.size > 4194304) return failure("同步数据超过 4 MB 限制")
+        val sock = java.net.Socket()
+        try {
+            sock.connect(java.net.InetSocketAddress(host, port), 5000)
+            sock.soTimeout = 10000
+            val out = sock.getOutputStream()
+            val header = "POST /sync HTTP/1.1\r\nHost: $addr\r\nX-PGo-Sync-Code: $code\r\nContent-Type: application/json\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+            out.write(header.toByteArray(Charsets.US_ASCII))
+            out.write(payload)
+            out.flush()
+            val raw = sock.getInputStream().readBytes()
+            val text = String(raw, Charsets.UTF_8)
+            val split = text.indexOf("\r\n\r\n")
+            if (split < 0) return failure("电脑端响应无效")
+            val statusLine = text.substringBefore("\r\n")
+            val body = text.substring(split + 4)
+            if (!statusLine.contains(" 200 ")) {
+                val err = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
+                return failure(err.ifEmpty { "同步被拒绝 ($statusLine)" })
+            }
+            return JSONObject().put("remote", body)
+        } catch (e: Exception) {
+            return failure("无法连接电脑端，请确认同一 Wi-Fi 且防火墙允许访问")
+        } finally {
+            runCatching { sock.close() }
+        }
     }
 }

@@ -57,7 +57,7 @@ sealed class WindowsDownloadEngine : IDownloadEngine {
    temp=Path.Combine(tools,Guid.NewGuid().ToString("N")+".tmp");
    const string url="https://github.com/yt-dlp/yt-dlp/releases/latest/download/";
    using(var wc=new WebClient()){
-    wc.Headers["User-Agent"]="PGo/0.16.0";
+    wc.Headers["User-Agent"]="PGo/0.17.0";
     string sums=wc.DownloadString(url+"SHA2-256SUMS");
     var match=Regex.Match(sums,@"(?im)^([a-f0-9]{64})\s+\*?yt-dlp\.exe\s*$");
     if(!match.Success)throw new InvalidDataException();

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Reflection;
 using System.Text;
 using System.Web;
-[assembly: AssemblyVersion("0.16.0.0")]
+[assembly: AssemblyVersion("0.17.0.0")]
 partial class PGo {
  static string root="/"+Guid.NewGuid().ToString("N")+"/", host, html;
  static bool integration;
@@ -68,7 +68,7 @@ partial class PGo {
    req.Timeout=tags?18000:7000;req.ReadWriteTimeout=tags?20000:8000;if(fresh){req.KeepAlive=false;req.ConnectionGroupName="pgo-retry";}req.AllowAutoRedirect=false;
    req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
    bool profile=!url.StartsWith("https://www.pornhub.com/webmasters/");
-   req.Accept=profile?"text/html":"application/json";req.UserAgent="PGo/0.16.0";
+   req.Accept=profile?"text/html":"application/json";req.UserAgent="PGo/0.17.0";
    using(var res=(HttpWebResponse)req.GetResponse()){
     if(profile&&redirects==0&&(int)res.StatusCode>=300&&(int)res.StatusCode<400){
      Uri next;var original=new Uri(url);
@@ -104,7 +104,7 @@ partial class PGo {
      header.Append((char)b);if(b==10&&header.Length>=4&&header.ToString(header.Length-4,4)=="\r\n\r\n")break;
     }
     var h=header.ToString();var line=h.Split('\r')[0].Split(' ');
-    if(line.Length!=3||(line[0]!="GET"&&!(line[0]=="POST"&&(line[1]==root+"clearCovers"||line[1]==root+"state"||line[1].StartsWith(root+"dl?",StringComparison.Ordinal))))||!line[1].StartsWith(root,StringComparison.Ordinal)||
+    if(line.Length!=3||(line[0]!="GET"&&!(line[0]=="POST"&&(line[1]==root+"clearCovers"||line[1]==root+"state"||line[1]==root+"sync"||line[1].StartsWith(root+"dl?",StringComparison.Ordinal))))||!line[1].StartsWith(root,StringComparison.Ordinal)||
        h.IndexOf("\r\nHost: "+host+"\r\n",StringComparison.OrdinalIgnoreCase)<0)return;
     string path=line[1].Substring(root.Length),body,type="application/json";
     Interlocked.Exchange(ref active,DateTime.UtcNow.Ticks);
@@ -139,6 +139,13 @@ partial class PGo {
     }
     else if(path==""){body=html;type="text/html";}
     else if(path=="clearCovers"&&line[0]=="POST"&&h.IndexOf("\r\nX-PGo-Cover: 1\r\n",StringComparison.OrdinalIgnoreCase)>=0)body=Covers.Clear();
+    else if(path=="sync"&&line[0]=="POST"&&h.IndexOf("\r\nX-PGo-Sync: 1\r\n",StringComparison.OrdinalIgnoreCase)>=0){
+     var lenM=System.Text.RegularExpressions.Regex.Match(h,@"(?im)^Content-Length:\s*(\d+)\r?$");
+     int len=0;if(!lenM.Success||!int.TryParse(lenM.Groups[1].Value,out len)||len<2||len>4500000)return;
+     var buf=new byte[len];for(int p=0;p<len;){int n=s.Read(buf,p,len-p);if(n<=0)return;p+=n;}
+     var reqObj=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=12*1024*1024}.Deserialize<System.Collections.Generic.Dictionary<string,object>>(Encoding.UTF8.GetString(buf));
+     body=SyncServer.Handle(reqObj);
+    }
     else if(path=="state")body=LocalStore.Handle(s,h,line[0]=="POST");
     else if(path=="ping")body="{}";
     else if(path.StartsWith("feed?")){
@@ -162,6 +169,7 @@ partial class PGo {
     if(!OnlineVideo.Test())return 9;
     if(!Covers.Test()||!CoverDisk.Test())return 6;
     if(!Downloads.Test())return 5;
+    if(!SyncServer.Test())return 10;
     if(!LocalStore.Test())return 3;
     if(Api("feed?q=a%26b&page=2&sort=relevance&simple=1")!="https://www.pornhub.com/webmasters/search?page=2&search=a%26b"||
        Api("feed?kind=detail&value=bad%26key")!=null||
@@ -169,7 +177,7 @@ partial class PGo {
        !Api("feed?kind=tags&value=a").EndsWith("tags?list=a")||
        !Api("feed?kind=categories").EndsWith("/categories")||
        !Api("feed?kind=stars%5B%5D&value=A%26B&page=1&sort=relevance").EndsWith("&stars[]=A%26B")||
-       !html.Contains("0.16.0")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
+       !html.Contains("0.17.0")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
        !Api("feed?page=1&sort=weekly").EndsWith("ordering=mostviewed&period=weekly")||
        !Api("feed?page=1&sort=weekly&period=monthly").EndsWith("ordering=mostviewed&period=monthly")||
        !Api("feed?page=1&sort=newest&period=daily").EndsWith("ordering=newest&period=daily")||

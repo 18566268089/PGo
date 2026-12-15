@@ -13,14 +13,27 @@ function jobLabel(job,i){
  return title+' · '+qualityLabel(job.limit);
 }
 function renderJobs(data){
- const waiting=data.pending||[],failed=data.failed||[];
+ const waiting=data.pending||[],failed=data.failed||[],actives=data.actives||[];
  activeToken=data.active?.token||'';lastBusy=data.busy;
- $('#dlActive').textContent=data.active?(data.phase==='probe'?'检测中 · ':'下载中 · ')+jobLabel(data.active,1):'';
- const sig=JSON.stringify([prefs.private,waiting,failed]);
+ if(actives.length>1){
+  $('#dlActive').textContent='正在同时下载 '+actives.length+' 个任务 · '+jobLabel(actives[0],1);
+ }else{
+  $('#dlActive').textContent=data.active?(data.phase==='probe'?'检测中 · ':'下载中 · ')+jobLabel(data.active,1):'';
+ }
+ if(data.concurrency&&$('#dlConcurrency'))$('#dlConcurrency').value=String(data.concurrency);
+ const extraActives=actives.slice(1);
+ const sig=JSON.stringify([prefs.private,extraActives,waiting,failed]);
  if(sig===jobSignature)return;
  jobSignature=sig;
  $('#waitingTitle').textContent='等待下载 · '+waiting.length;
  $('#clearWaiting').disabled=!waiting.length;
+ function activeRow(job,i){
+  const r=node('div','row',''),cancel=node('button','','取消');
+  window.desktopUI?.job(r,job,i);
+  r.append(node('span','','[下载中] '+jobLabel(job,i+2)),node('small','',job.message||'正在下载…'));
+  cancel.onclick=()=>dlRequest('cancel',job);
+  r.append(cancel);return r;
+ }
  function row(job,i){
   const r=node('div','row',''),remove=node('button','','移除');
   window.desktopUI?.job(r,job,i);
@@ -32,7 +45,7 @@ function renderJobs(data){
   }
   remove.onclick=()=>dlRequest('remove',job);r.append(remove);return r;
  }
- $('#waitingList').replaceChildren(...waiting.map(row));
+ $('#waitingList').replaceChildren(...extraActives.map(activeRow),...waiting.map(row));
  $('#failedList').replaceChildren(...(failed.length?[node('h3','','下载失败 · '+failed.length),...failed.map(row)]:[]));
 }
 async function folderRequest(op){
@@ -114,7 +127,7 @@ async function dlRequest(op='status',job=null){
  const args=new URLSearchParams({op});
  $('#dlError').textContent='';
  try{
-  if(op==='cancel'||op==='pause')args.set('token',activeToken);
+  if(op==='cancel'||op==='pause')args.set('token',job?.token||activeToken);
   if(['remove','play','delete'].includes(op))args.set('token',job.token);
   if(op==='start'||op==='probe'){
    const id=job?.id||videoKey($('#dlUrl').value);

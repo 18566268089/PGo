@@ -1,0 +1,344 @@
+// Backup/restore, bidirectional LAN sync, and app lock (PIN + Android biometrics).
+(()=>{
+ const enc=new TextEncoder(),dec=new TextDecoder();
+ const toB64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+ const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+
+ // Pure-JS SHA-256 fallback for insecure HTTP contexts (e.g. Edge loopback mode).
+ function sha256Fallback(str){
+  const bytes=enc.encode(str);
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+  const bitLen=bytes.length*8,padLen=((bytes.length+9+63)&~63),buf=new Uint8Array(padLen);
+  buf.set(bytes);buf[bytes.length]=0x80;
+  const dv=new DataView(buf.buffer);
+  dv.setUint32(padLen-8,Math.floor(bitLen/0x100000000));dv.setUint32(padLen-4,bitLen>>>0);
+  const w=new Uint32Array(64),rotr=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let i=0;i<padLen;i+=64){
+   for(let j=0;j<16;j++)w[j]=dv.getUint32(i+j*4);
+   for(let j=16;j<64;j++){
+    const s0=rotr(w[j-15],7)^rotr(w[j-15],18)^(w[j-15]>>>3);
+    const s1=rotr(w[j-2],17)^rotr(w[j-2],19)^(w[j-2]>>>10);
+    w[j]=(w[j-16]+s0+w[j-7]+s1)>>>0;
+   }
+   let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+   for(let j=0;j<64;j++){
+    const S1=rotr(e,6)^rotr(e,11)^rotr(e,25),ch=(e&f)^(~e&g),t1=(h+S1+ch+K[j]+w[j])>>>0;
+    const S0=rotr(a,2)^rotr(a,13)^rotr(a,22),maj=(a&b)^(a&c)^(b&c),t2=(S0+maj)>>>0;
+    h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;
+   }
+   h0=(h0+a)>>>0;h1=(h1+b)>>>0;h2=(h2+c)>>>0;h3=(h3+d)>>>0;h4=(h4+e)>>>0;h5=(h5+f)>>>0;h6=(h6+g)>>>0;h7=(h7+h)>>>0;
+  }
+  return [h0,h1,h2,h3,h4,h5,h6,h7].map(x=>x.toString(16).padStart(8,'0')).join('');
+ }
+ async function hashPin(pin,salt){
+  const text=salt+':pgo-lock-v1:'+pin;
+  if(typeof crypto!=='undefined'&&crypto.subtle){
+   const digest=await crypto.subtle.digest('SHA-256',enc.encode(text));
+   return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  return sha256Fallback(text);
+ }
+ function randomHex(bytes=16){
+  const arr=new Uint8Array(bytes);
+  if(typeof crypto!=='undefined'&&crypto.getRandomValues)crypto.getRandomValues(arr);
+  else for(let i=0;i<bytes;i++)arr[i]=Math.floor(Math.random()*256);
+  return Array.from(arr,b=>b.toString(16).padStart(2,'0')).join('');
+ }
+
+ // --- 1. Backup, Restore & Bidirectional Merge ---
+ function mergeData(incoming,mode='merge'){
+  if(!incoming||typeof incoming!=='object')throw Error('备份数据格式无效');
+  if(mode==='replace'){
+   restore(incoming);
+   persist();
+   if(!$('#personal').hidden)renderPersonal();
+   return {folders:folders.length,following:following.length,recent:recent.length};
+  }
+  // Merge folders by name, deduplicating items by page URL
+  const incFolders=Array.isArray(incoming.folders)?incoming.folders:[];
+  for(const f of incFolders){
+   if(!f||typeof f.name!=='string'||!f.name.trim())continue;
+   const items=unpack(f.items);
+   let target=folders.find(x=>x.name===f.name);
+   if(!target){target={name:f.name.slice(0,30),cover:f.cover,items:[]};folders.push(target)}
+   const seen=new Set(target.items.map(i=>i.page));
+   for(const it of items)if(!seen.has(it.page)){seen.add(it.page);target.items.push(it)}
+   if(!target.cover&&f.cover)target.cover=f.cover;
+  }
+  // Merge following by personKey
+  const seenPeople=new Set(following.map(personKey));
+  for(const f of Array.isArray(incoming.following)?incoming.following:[]){
+   if(!f?.value)continue;
+   const pk=personKey(f);
+   if(!seenPeople.has(pk)){seenPeople.add(pk);following.push(f)}
+  }
+  // Merge watch history keeping latest timestamp and highest watch metrics
+  const byPage=new Map(recent.map(i=>[i.page,i]));
+  for(const it of unpack(incoming.recent)){
+   const cur=byPage.get(it.page);
+   if(!cur)byPage.set(it.page,it);
+   else{
+    const newer=(it.at||0)>(cur.at||0)?it:cur;
+    const wA=cur.watch||{},wB=it.watch||{};
+    const watch=(wA.ms||wB.ms)?{ms:Math.max(wA.ms||0,wB.ms||0),views:Math.max(wA.views||0,wB.views||0),ratio:Math.max(wA.ratio||0,wB.ratio||0),skips:Math.max(wA.skips||0,wB.skips||0)}:undefined;
+    byPage.set(it.page,{...newer,at:Math.max(cur.at||0,it.at||0),position:newer.position??cur.position,watch});
+   }
+  }
+  recent=[...byPage.values()].sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,200);
+  // Merge queue
+  const qSeen=new Set(queue.map(i=>i.page));
+  for(const it of unpack(incoming.queue))if(!qSeen.has(it.page)){qSeen.add(it.page);queue.push(it)}
+  // Merge searches
+  const sSeen=new Set(searches.map(s=>s.toLowerCase()));
+  for(const s of Array.isArray(incoming.searches)?incoming.searches:[]){
+   if(typeof s==='string'&&s.trim()&&!sSeen.has(s.toLowerCase())){sSeen.add(s.toLowerCase());searches.push(s)}
+  }
+  searches=searches.slice(0,30);
+  // Merge Recommendation 2.0 state (muted, seen, blocks, followSeen)
+  if(window.pgoRecs){
+   const mMap=new Map(window.pgoRecs.snapshot().map(m=>[m.page,m]));
+   for(const m of Array.isArray(incoming.muted)?incoming.muted:[])if(m?.page&&Array.isArray(m.keys)&&!mMap.has(m.page))mMap.set(m.page,m);
+   window.pgoRecs.restore([...mMap.values()].slice(0,200));
+   const curV2=window.pgoRecs.snapshotV2?.()||{seen:[],blocks:{authors:[],tags:[],keywords:[]},followSeen:{}};
+   const incV2=incoming.recV2||{};
+   const uniq=(a,b,max)=>[...new Set([...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])])].slice(0,max);
+   window.pgoRecs.restoreV2?.({
+    seen:uniq(curV2.seen,incV2.seen,500),
+    blocks:{
+     authors:uniq(curV2.blocks?.authors,incV2.blocks?.authors,100),
+     tags:uniq(curV2.blocks?.tags,incV2.blocks?.tags,100),
+     keywords:uniq(curV2.blocks?.keywords,incV2.blocks?.keywords,100)
+    },
+    followSeen:{...(curV2.followSeen||{}),...(incV2.followSeen||{})}
+   });
+  }
+  syncButtons();applyPrefs();persist();
+  if(!$('#personal').hidden)renderPersonal();
+  return {folders:folders.length,following:following.length,recent:recent.length};
+ }
+
+ async function encryptBackup(jsonText,passphrase){
+  if(!crypto?.subtle)throw Error('当前浏览器环境不支持加密导出，请留空口令导出明文 JSON');
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const baseKey=await crypto.subtle.importKey('raw',enc.encode(passphrase),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['encrypt']);
+  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(jsonText));
+  return JSON.stringify({format:'pgo-backup-enc-v1',salt:toB64(salt),iv:toB64(iv),cipher:toB64(cipher)});
+ }
+ async function decryptBackup(obj,passphrase){
+  if(!crypto?.subtle)throw Error('当前浏览器环境不支持解密');
+  const salt=fromB64(obj.salt),iv=fromB64(obj.iv),cipher=fromB64(obj.cipher);
+  const baseKey=await crypto.subtle.importKey('raw',enc.encode(passphrase),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,cipher);
+  return JSON.parse(dec.decode(plain));
+ }
+
+ async function exportBackup(){
+  const pass=window.prompt('可选：输入备份加密口令（留空则导出明文 JSON）','');
+  if(pass===null)return;
+  const payload=JSON.stringify({format:'pgo-backup-v1',exportedAt:Date.now(),data:JSON.parse(snapshot())},null,2);
+  let output=payload;
+  if(pass.trim()){
+   try{output=await encryptBackup(payload,pass.trim())}
+   catch(e){notify(e.message);return}
+  }
+  const stamp=new Date().toISOString().slice(0,10).replace(/-/g,'');
+  const name='PGo-backup-'+stamp+'.json';
+  if(platform.exportFile){
+   const r=await platform.exportFile(name,output);
+   notify(r?.ok?'备份已保存':'导出取消或失败');
+   return;
+  }
+  const blob=new Blob([output],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  notify('已导出备份文件 '+name);
+ }
+
+ async function importBackupText(text){
+  let parsed=JSON.parse(text);
+  if(parsed?.format==='pgo-backup-enc-v1'){
+   const pass=window.prompt('该备份已加密，请输入解密口令：','');
+   if(!pass)return;
+   try{parsed=await decryptBackup(parsed,pass.trim())}
+   catch{notify('口令错误或备份文件已损坏');return}
+  }
+  const data=parsed?.format==='pgo-backup-v1'?parsed.data:parsed;
+  if(!data||typeof data!=='object'||(!data.folders&&!data.following&&!data.recent&&!data.prefs)){
+   notify('无法识别的 PGo 备份文件');return;
+  }
+  const replace=window.confirm('点击「确定」合并到当前数据（保留双方内容）；点击「取消」则询问是否覆盖。')?false:
+   window.confirm('确认用备份完全覆盖当前收藏、关注和历史记录？');
+  if(replace===false){
+   const res=mergeData(data,'merge');
+   notify('已合并恢复 · '+res.folders+' 个收藏夹 / '+res.following+' 关注 / '+res.recent+' 历史');
+  }else if(replace===true){
+   const res=mergeData(data,'replace');
+   notify('已覆盖恢复 · '+res.folders+' 个收藏夹 / '+res.following+' 关注 / '+res.recent+' 历史');
+  }
+ }
+ $('#backupExport')?.addEventListener('click',exportBackup);
+ $('#backupImport')?.addEventListener('click',()=>{const p=$('#pickBackup');if(p){p.value='';p.click()}});
+ $('#pickBackup')?.addEventListener('change',async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  try{await importBackupText(await file.text())}
+  catch{notify('备份文件读取失败')}
+ });
+
+ // --- 2. Windows <-> Android LAN Sync ---
+ const syncHostRow=$('#syncHostRow'),syncClientRow=$('#syncClientRow'),syncStatus=$('#syncStatus');
+ if(syncHostRow&&syncClientRow){
+  syncHostRow.hidden=platform.mobile;
+  syncClientRow.hidden=!platform.mobile;
+ }
+ let syncPoll=0;
+ async function pollHostSync(){
+  try{
+   const res=await platform.sync({op:'status'});
+   if(!res?.active){
+    clearInterval(syncPoll);syncPoll=0;
+    $('#syncStartHost').hidden=false;$('#syncStopHost').hidden=true;
+    if(syncStatus&&!syncStatus.textContent.includes('完成'))syncStatus.textContent='同步服务已关闭';
+    return;
+   }
+   if(res.incoming){
+    const remote=JSON.parse(res.incoming);
+    const merged=mergeData(remote,'merge');
+    await platform.sync({op:'update',snapshot:snapshot()});
+    if(syncStatus)syncStatus.textContent='同步完成！已合并 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
+    notify('局域网同步完成');
+   }
+  }catch{}
+ }
+ $('#syncStartHost')?.addEventListener('click',async()=>{
+  try{
+   const res=await platform.sync({op:'start',snapshot:snapshot()});
+   if(res?.error){syncStatus.textContent='启动失败：'+res.error;return}
+   $('#syncStartHost').hidden=true;$('#syncStopHost').hidden=false;
+   syncStatus.textContent='同步服务已开启（5 分钟内有效）· 地址：'+res.addr+' · 配对码：'+res.code;
+   clearInterval(syncPoll);syncPoll=setInterval(pollHostSync,2000);
+  }catch{syncStatus.textContent='无法启动局域网同步服务'}
+ });
+ $('#syncStopHost')?.addEventListener('click',async()=>{
+  clearInterval(syncPoll);syncPoll=0;
+  try{await platform.sync({op:'stop'})}catch{}
+  $('#syncStartHost').hidden=false;$('#syncStopHost').hidden=true;
+  syncStatus.textContent='同步服务已关闭';
+ });
+ $('#syncConnect')?.addEventListener('click',async()=>{
+  const addr=$('#syncAddr').value.trim(),code=$('#syncCode').value.trim();
+  if(!addr||!code){syncStatus.textContent='请输入电脑端地址和 6 位配对码';return}
+  syncStatus.textContent='正在与电脑端同步…';
+  $('#syncConnect').disabled=true;
+  try{
+   const res=await platform.sync({op:'push',addr,code,snapshot:snapshot()});
+   if(res?.error){syncStatus.textContent='同步失败：'+res.error;return}
+   if(res?.remote){
+    const merged=mergeData(JSON.parse(res.remote),'merge');
+    syncStatus.textContent='双向同步成功！当前共 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
+    notify('局域网同步成功');
+   }
+  }catch{syncStatus.textContent='连接失败，请确认处于同一 Wi-Fi 且电脑端已开启同步'}
+  finally{$('#syncConnect').disabled=false}
+ });
+
+ // --- 3. App Lock (PIN + Android Biometric) ---
+ let bioAvailable=false,unlocked=true,leftAt=0,initialCheckDone=false;
+ const overlay=$('#lockOverlay'),pinInput=$('#lockPinInput'),lockErr=$('#lockErr'),bioBtn=$('#lockBio');
+ function lockEnabled(){return Boolean(prefs.lockHash&&prefs.lockSalt)}
+ function renderLockSettings(){
+  const on=lockEnabled();
+  if($('#lockToggleBtn'))$('#lockToggleBtn').textContent=on?'关闭应用密码':'设置应用密码';
+  if($('#lockNowBtn'))$('#lockNowBtn').hidden=!on;
+  if($('#lockAutoRow'))$('#lockAutoRow').hidden=!on;
+  if($('#lockTimeout'))$('#lockTimeout').value=String(prefs.lockTimeout??60);
+  if($('#bioPrefRow'))$('#bioPrefRow').hidden=!on||!bioAvailable;
+  if($('#bioPref'))$('#bioPref').checked=!!prefs.lockBio;
+  if($('#lockStatusHint'))$('#lockStatusHint').textContent=on?'已开启应用密码锁'+(bioAvailable&&prefs.lockBio?'（含生物识别）':''):'未设置密码锁。开启后启动应用及从后台返回需验证密码。';
+ }
+ function showLock(triggerBio=true){
+  if(!lockEnabled()||!overlay)return;
+  unlocked=false;
+  document.body.classList.add('locked');
+  overlay.hidden=false;lockErr.textContent='';pinInput.value='';
+  bioBtn.hidden=!(bioAvailable&&prefs.lockBio);
+  if(triggerBio&&bioAvailable&&prefs.lockBio)tryBiometric();
+  else setTimeout(()=>pinInput.focus(),60);
+ }
+ function hideLock(){
+  unlocked=true;
+  document.body.classList.remove('locked');
+  if(overlay)overlay.hidden=true;
+  if(pinInput)pinInput.value='';
+  if(lockErr)lockErr.textContent='';
+ }
+ async function verifyPin(input){
+  if(!lockEnabled())return true;
+  return (await hashPin(input,prefs.lockSalt))===prefs.lockHash;
+ }
+ async function tryBiometric(){
+  if(!platform.biometric||!bioAvailable)return;
+  lockErr.textContent='等待指纹 / 生物识别验证…';
+  try{
+   const res=await platform.biometric({op:'auth'});
+   if(res?.ok){hideLock();return}
+   lockErr.textContent=res?.error||'生物识别未通过，请使用密码解锁';
+  }catch{lockErr.textContent='生物识别不可用，请使用密码解锁'}
+ }
+ $('#lockUnlock')?.addEventListener('click',async()=>{
+  if(await verifyPin(pinInput.value))hideLock();
+  else{lockErr.textContent='密码错误，请重试';pinInput.select()}
+ });
+ pinInput?.addEventListener('keydown',e=>{if(e.key==='Enter')$('#lockUnlock').click()});
+ bioBtn?.addEventListener('click',tryBiometric);
+ $('#lockNowBtn')?.addEventListener('click',()=>{$('#preferences')?.close?.();showLock(false)});
+ $('#lockToggleBtn')?.addEventListener('click',async()=>{
+  if(lockEnabled()){
+   const cur=window.prompt('请输入当前应用密码以关闭锁屏：','');
+   if(cur===null)return;
+   if(!(await verifyPin(cur))){notify('原密码错误');return}
+   prefs.lockHash='';prefs.lockSalt='';prefs.lockBio=false;
+   savePrefs();renderLockSettings();notify('已关闭应用密码锁');
+  }else{
+   const first=window.prompt('设置应用密码（4–32 位）：','');
+   if(!first||first.length<4){if(first!==null)notify('密码至少 4 位');return}
+   const second=window.prompt('请再次输入密码确认：','');
+   if(second!==first){notify('两次输入的密码不一致');return}
+   const salt=randomHex(16);
+   prefs.lockSalt=salt;prefs.lockHash=await hashPin(first,salt);
+   savePrefs();renderLockSettings();notify('已开启应用密码锁');
+  }
+ });
+ $('#bioPref')?.addEventListener('change',e=>{prefs.lockBio=e.target.checked;savePrefs();renderLockSettings()});
+ $('#lockTimeout')?.addEventListener('change',e=>{prefs.lockTimeout=Number(e.target.value);savePrefs()});
+ document.addEventListener('visibilitychange',()=>{
+  if(!lockEnabled())return;
+  if(document.hidden){leftAt=Date.now()}
+  else if(unlocked&&leftAt&&prefs.lockTimeout>=0&&(Date.now()-leftAt)>=prefs.lockTimeout*1000){
+   leftAt=0;showLock(true);
+  }
+ });
+ if(platform.biometric){
+  platform.biometric({op:'available'}).then(r=>{bioAvailable=!!r?.available;renderLockSettings()}).catch(()=>{});
+ }
+ window.pgoBackup={mergeData,encryptBackup,decryptBackup,exportBackup,importBackupText};
+ window.pgoLock={
+  hashPin,
+  onPrefsRestored(){
+   renderLockSettings();
+   if(!initialCheckDone&&lockEnabled()){initialCheckDone=true;showLock(true)}
+   else initialCheckDone=true;
+  },
+  onBackground(){if(lockEnabled())leftAt=Date.now()},
+  onForeground(){
+   if(lockEnabled()&&unlocked&&leftAt&&prefs.lockTimeout>=0&&(Date.now()-leftAt)>=prefs.lockTimeout*1000){
+    leftAt=0;showLock(true);
+   }
+  }
+ };
+ renderLockSettings();
+})();

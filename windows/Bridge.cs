@@ -64,6 +64,7 @@ partial class PGo {
      break;
     case "clearCovers":result=Covers.Clear();break;
     case "cover":result=Covers.AsJson((string)args["url"],args.ContainsKey("disk")&&true.Equals(args["disk"]));break;
+    case "sync":result=SyncServer.Handle(args);break;
    }
   }catch{result="{\"error\":\"network\"}";}
   return "{\"id\":"+id+",\"result\":"+result+"}";

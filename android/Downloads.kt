@@ -19,6 +19,9 @@ object Downloads {
     private val queue=mutableListOf<JSONObject>()
     private val files=mutableListOf<JSONObject>()
     private val failed=mutableListOf<JSONObject>()
+    private data class ActiveSlot(val job:JSONObject,val transfer:Transfer,@Volatile var message:String="正在连接…")
+    private val activeSlots=mutableListOf<ActiveSlot>()
+    private var maxConcurrent=2
     private var active:JSONObject?=null
     private var transfer:Transfer?=null
     private var paused=true
@@ -27,7 +30,8 @@ object Downloads {
     private var heights=JSONArray()
     @Volatile var message="就绪"
     @Volatile var working=false
-    private val executor=Executors.newSingleThreadExecutor()
+    private val executor=Executors.newFixedThreadPool(3)
+    private var currentService:DownloadService?=null
     @Synchronized private fun init(c:Context){
         if(rev.isNotEmpty())return
         root=File(c.filesDir,"offline").apply{mkdirs()}
@@ -52,11 +56,20 @@ object Downloads {
     }
     private fun dir(job:JSONObject)=File(root,job.getString("token"))
     private fun status():JSONObject{
-        val waiting=queue.filter{it!==active}
+        val activeJobs=activeSlots.map{it.job}.toSet()
+        val waiting=queue.filter{it !in activeJobs && it!==active}
+        val primary=activeSlots.firstOrNull()?.job?:active
+        val activesArr=JSONArray()
+        for(s in activeSlots){
+            activesArr.put(JSONObject().put("id",s.job.getString("id")).put("limit",s.job.getString("limit"))
+                .put("token",s.job.getString("token")).put("title",s.job.optString("title"))
+                .put("phase","download").put("message",s.message))
+        }
+        val summaryMsg=if(activeSlots.size>1)"同时下载 ${activeSlots.size} 个任务 · ${activeSlots[0].message}" else activeSlots.firstOrNull()?.message?:message
         return JSONObject().put("engine",true).put("canInstall",false).put("folder",folder())
-            .put("busy",active!=null||(!paused&&queue.isNotEmpty())).put("paused",paused&&queue.isNotEmpty()).put("message",message)
-            .put("phase",if(probing)"probe" else if(active!=null)"download" else "idle")
-            .put("active",active).put("pending",JSONArray(waiting)).put("failed",JSONArray(failed))
+            .put("busy",activeSlots.isNotEmpty()||active!=null||(!paused&&queue.isNotEmpty())).put("paused",paused&&queue.isNotEmpty()).put("message",summaryMsg)
+            .put("phase",if(probing)"probe" else if(activeSlots.isNotEmpty()||active!=null)"download" else "idle")
+            .put("active",primary).put("actives",activesArr).put("concurrency",maxConcurrent).put("pending",JSONArray(waiting)).put("failed",JSONArray(failed))
             .put("key",key).put("heights",heights).put("files",JSONArray(files.map{
                 JSONObject().put("name",it.getString("name")).put("size",it.getLong("size")).put("token",it.getString("token"))
             }))
@@ -67,6 +80,10 @@ object Downloads {
         val token=a.optString("token")
         when(op){
             "location","status"->Unit
+            "concurrency"->{
+                val n=a.optString("value").toIntOrNull()
+                if(n!=null&&n in 1..3){maxConcurrent=n;if(!paused&&queue.isNotEmpty())currentService?.let{dispatchNext(it)}}
+            }
             "resetFolder"->setFolder(c,null)
             "play","delete"->{
                 val file=files.find{it.optString("token")==token}?:return failure("文件不存在")
@@ -115,17 +132,32 @@ object Downloads {
                 }
             }
             "pause","cancel"->{
-                val job=active
-                if(job==null||job.optString("token")!=token)return failure("任务已变化，请刷新")
-                if(op=="pause")paused=true
-                transfer?.stop();transfer=null;active=null;probing=false
-                if(op=="cancel"){
-                    queue.remove(job);executor.execute{dir(job).deleteRecursively()}
+                if(op=="pause"){
+                    if(activeSlots.isEmpty()&&active==null)return failure("任务已变化，请刷新")
+                    paused=true
+                    for(s in activeSlots.toList())s.transfer.stop()
+                    activeSlots.clear()
+                    transfer?.stop();transfer=null;active=null;probing=false
+                    message="已暂停";save()
+                }else{
+                    val slot=activeSlots.find{it.job.optString("token")==token}
+                    if(slot!=null){
+                        activeSlots.remove(slot);slot.transfer.stop()
+                        queue.remove(slot.job);executor.execute{dir(slot.job).deleteRecursively()}
+                        message="已取消";save()
+                        currentService?.let{dispatchNext(it)}
+                    }else{
+                        val job=active
+                        if(job==null||job.optString("token")!=token)return failure("任务已变化，请刷新")
+                        transfer?.stop();transfer=null;active=null;probing=false
+                        queue.remove(job);executor.execute{dir(job).deleteRecursively()}
+                        message="已取消";save()
+                    }
                 }
-                message=if(paused)"已暂停" else "已取消";save()
             }
             "remove","clear"->{
-                val remove=if(op=="clear")queue.filter{it!==active} else (queue+failed).filter{it!==active&&it.optString("token")==token}
+                val activeJobs=activeSlots.map{it.job}.toSet()
+                val remove=if(op=="clear")queue.filter{it !in activeJobs && it!==active} else (queue+failed).filter{it !in activeJobs && it!==active&&it.optString("token")==token}
                 queue.removeAll(remove);failed.removeAll(remove);save()
                 executor.execute{remove.forEach{dir(it).deleteRecursively()}}
             }
@@ -151,69 +183,75 @@ object Downloads {
     }
     @Synchronized fun run(service:DownloadService){
         init(service)
-        if(working)return
+        currentService=service
         working=true
-        executor.execute{
-            while(true){
-                val task:Transfer
-                val job:JSONObject
-                synchronized(this){
-                    if(paused||queue.isEmpty()){
-                        working=false;service.finishJobs();return@execute
-                    }
-                    job=queue.first();active=job
-                    task=Transfer(job.getString("id")){message=it}
-                    transfer=task
-                }
-                val temp=dir(job).apply{mkdirs()}
+        dispatchNext(service)
+    }
+    @Synchronized private fun dispatchNext(service:DownloadService){
+        if(paused||queue.isEmpty()){
+            if(activeSlots.isEmpty()){working=false;currentService=null;service.finishJobs()}
+            return
+        }
+        val activeJobs=activeSlots.map{it.job}.toSet()
+        while(!paused&&activeSlots.size<maxConcurrent){
+            val job=queue.firstOrNull{it !in activeJobs && activeSlots.none{s->s.job===it}}?:break
+            lateinit var slot:ActiveSlot
+            val task=Transfer(job.getString("id")){msg->slot.message=msg;message=if(activeSlots.size>1)"同时下载 ${activeSlots.size} 个任务 · $msg" else msg}
+            slot=ActiveSlot(job,task)
+            activeSlots.add(slot)
+            executor.execute{runSlot(service,slot)}
+        }
+    }
+    private fun runSlot(service:DownloadService,slot:ActiveSlot){
+        val job=slot.job;val task=slot.transfer
+        val temp=dir(job).apply{mkdirs()}
+        try{
+            val video=task.download(temp,job.getString("limit"))
+            val folder=job.optString("tree")
+            val name=job.getString("token")+".mp4"
+            val length=video.length()
+            require(length>0){"视频为空"}
+            val uri=if(folder.isEmpty()){
+                val target=File(root,name)
+                check(video.renameTo(target)){"保存失败"}
+                Uri.fromFile(target)
+            }else{
+                slot.message="正在写入所选目录…"
+                val treeUri=Uri.parse(folder)
+                val parent=Docs.buildDocumentUriUsingTree(treeUri,Docs.getTreeDocumentId(treeUri))
+                val resolver=service.contentResolver
+                val dest=Docs.createDocument(resolver,parent,"video/mp4","PGo-"+name)?:error("无法创建文件")
                 try{
-                    val video=task.download(temp,job.getString("limit"))
-                    val folder=job.optString("tree")
-                    val name=job.getString("token")+".mp4"
-                    val length=video.length()
-                    require(length>0){"视频为空"}
-                    val uri=if(folder.isEmpty()){
-                        val target=File(root,name)
-                        check(video.renameTo(target)){"保存失败"}
-                        Uri.fromFile(target)
-                    }else{
-                        message="正在写入所选目录…"
-                        val treeUri=Uri.parse(folder)
-                        val parent=Docs.buildDocumentUriUsingTree(treeUri,Docs.getTreeDocumentId(treeUri))
-                        val resolver=service.contentResolver
-                        val dest=Docs.createDocument(resolver,parent,"video/mp4","PGo-"+name)?:error("无法创建文件")
-                        try{
-                            resolver.openOutputStream(dest,"w")!!.use{out->video.inputStream().use{input->
-                                val buf=ByteArray(131072)
-                                while(true){task.checkActive();val n=input.read(buf);if(n<0)break;out.write(buf,0,n)}
-                            }}
-                        }catch(e:Exception){runCatching{Docs.deleteDocument(resolver,dest)};throw e}
-                        dest
-                    }
-                    synchronized(this){
-                        if(active===job){
-                            files.add(0,JSONObject().put("token",job.getString("token")).put("uri",uri.toString())
-                                .put("name",job.getString("title")).put("size",length))
-                            queue.remove(job);message="下载完成";temp.deleteRecursively()
-                        }else if(uri.scheme=="content")runCatching{Docs.deleteDocument(service.contentResolver,uri)}
-                        else File(root,name).delete()
-                    }
-                }catch(e:Exception){
-                    synchronized(this){
-                        if(active===job){
-                            message=reason(e);queue.remove(job);failed.add(job.put("reason",message))
-                        }
-                    }
-                }finally{
-                    synchronized(this){
-                        if(active===job){active=null;transfer=null}
-                        runCatching{save()}.onFailure{paused=true;message="任务保存失败，请检查可用空间"}
-                    }
+                    resolver.openOutputStream(dest,"w")!!.use{out->video.inputStream().use{input->
+                        val buf=ByteArray(131072)
+                        while(true){task.checkActive();val n=input.read(buf);if(n<0)break;out.write(buf,0,n)}
+                    }}
+                }catch(e:Exception){runCatching{Docs.deleteDocument(resolver,dest)};throw e}
+                dest
+            }
+            synchronized(this){
+                if(activeSlots.contains(slot)){
+                    files.add(0,JSONObject().put("token",job.getString("token")).put("uri",uri.toString())
+                        .put("name",job.getString("title")).put("size",length))
+                    queue.remove(job);message="下载完成";temp.deleteRecursively()
+                }else if(uri.scheme=="content")runCatching{Docs.deleteDocument(service.contentResolver,uri)}
+                else File(root,name).delete()
+            }
+        }catch(e:Exception){
+            synchronized(this){
+                if(activeSlots.contains(slot)){
+                    message=reason(e);queue.remove(job);failed.add(job.put("reason",message))
                 }
+            }
+        }finally{
+            synchronized(this){
+                activeSlots.remove(slot)
+                runCatching{save()}.onFailure{paused=true;message="任务保存失败，请检查可用空间"}
+                dispatchNext(service)
             }
         }
     }
-    @Synchronized fun timeout(){paused=true;transfer?.stop();active=null;transfer=null}
+    @Synchronized fun timeout(){paused=true;for(s in activeSlots.toList())s.transfer.stop();activeSlots.clear();transfer?.stop();active=null;transfer=null}
 }
 
 class DownloadService:Service(){

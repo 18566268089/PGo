@@ -54,25 +54,37 @@ static class Downloads {
   public string id,limit,token,reason,title;
   public Job(string video,string cap){id=video;limit=cap;token=Guid.NewGuid().ToString("N");}
  }
+ sealed class Running {
+  public Job job;
+  public IDownloadEngine engine;
+  public string phase,message,done;
+  public bool pauseRequested;
+ }
  static List<Job> pending=new List<Job>(),failed=new List<Job>();
- static Job activeJob;
+ static List<Running> active=new List<Running>();
+ static Job activeJob {get{return active.Count>0?active[0].job:null;}}
+ static int maxConcurrent=2;
  static void Begin(Job job,bool probe){
-  activeJob=job;
   if(key!=job.id||probe)heights.Clear();
-  key=job.id;quality=job.limit;done="";Busy=true;engine=createEngine();phase=probe?"probe":"start";message=probe?"正在检测清晰度…":"正在连接媒体源…";
-  var runner=engine;
-  ThreadPool.QueueUserWorkItem(o=>runner.Run(probe,job.id,job.limit,folder,Parse,Finish));
+  key=job.id;quality=job.limit;Busy=true;
+  var runner=createEngine();
+  var slot=new Running{job=job,engine=runner,phase=probe?"probe":"start",message=probe?"正在检测清晰度…":"正在连接媒体源…",done=""};
+  active.Add(slot);
+  phase=slot.phase;message=slot.message;
+  ThreadPool.QueueUserWorkItem(o=>runner.Run(probe,job.id,job.limit,folder,line=>Parse(slot,line),(s,t)=>FinishSlot(slot,s,t)));
  }
  static void Advance(bool finished=false){
-  if((Busy&&!finished)||paused||pending.Count==0)return;
-  var next=pending[0];pending.RemoveAt(0);
-  Begin(next,false);
+  if(paused||pending.Count==0)return;
+  if(active.Any(r=>r.phase=="probe"||r.phase=="install"))return;
+  while(pending.Count>0&&active.Count<maxConcurrent){
+   var next=pending[0];pending.RemoveAt(0);
+   Begin(next,false);
+  }
  }
- static string phase="idle", message="就绪", key="", quality="", done="";
+ static string phase="idle", message="就绪", key="", quality="";
  static SortedSet<int> heights=new SortedSet<int>();
  static Func<IDownloadEngine> createEngine=()=>new WindowsDownloadEngine();
- static IDownloadEngine engine;
- static bool paused,pauseRequested;
+ static bool paused;
  static string queueFile=Path.Combine(Path.GetDirectoryName(locationFile),"download-queue.dat");
  static FileStream lease;
  static void Acquire(){
@@ -97,9 +109,9 @@ static class Downloads {
  }
  static void Save(){
   var jobs=new List<Job>(pending);
-  if(phase=="start"&&activeJob!=null)jobs.Insert(0,activeJob);
+  for(int i=active.Count-1;i>=0;i--)if(active[i].phase=="start"&&active[i].job!=null)jobs.Insert(0,active[i].job);
   QueueStore.Save(queueFile,jobs,failed);
-  if(pending.Count==0)paused=false;
+  if(pending.Count==0&&active.Count==0)paused=false;
  }
  static bool ValidInput(string id,string limit){
   return Key.IsMatch(id??"")&&Regex.IsMatch(limit??"",@"\A(best|[1-9][0-9]{1,4})\z");
@@ -118,36 +130,53 @@ static class Downloads {
  static string Json(object value){return new JavaScriptSerializer().Serialize(value);}
  static void Finish(string state,string text){
   lock(gate){
-   bool transfer=phase=="start";
-   if(transfer&&pauseRequested){
-    pauseRequested=false;
-    if(state=="stopped"&&activeJob!=null){
-     pending.Insert(0,activeJob);text="队列已暂停，恢复时将尝试续传。";
+   if(active.Count>0){FinishSlot(active[0],state,text);return;}
+   phase=state;message=text;Busy=false;Release();
+  }
+ }
+ static void FinishSlot(Running slot,string state,string text){
+  lock(gate){
+   if(!active.Remove(slot))return;
+   bool transfer=slot.phase=="start";
+   if(transfer&&slot.pauseRequested){
+    slot.pauseRequested=false;
+    if(state=="stopped"&&slot.job!=null){
+     pending.Insert(0,slot.job);text="队列已暂停，恢复时将尝试续传。";
     }
    }
    if(state=="probed")text=heights.Count>0?"已读取可选清晰度":"未返回分辨率，可尝试最佳质量";
    if(state=="complete"){
-    try{if(!Valid(done))state="error";}catch{state="error";}
+    try{if(!Valid(slot.done))state="error";}catch{state="error";}
     text=state=="complete"?"已保存到下载目录":"没有检测到完整的媒体文件";
    }
-   if(phase=="start"&&state=="error"&&activeJob!=null){
-    activeJob.reason=text;failed.Insert(0,activeJob);
+   if(transfer&&state=="error"&&slot.job!=null){
+    slot.job.reason=text;failed.Insert(0,slot.job);
     if(failed.Count>50)failed.RemoveAt(50);
    }
-   activeJob=null;phase=state;message=text;engine=null;
+   if(active.Count>0){
+    phase=active[0].phase;message=active[0].message;
+   }else{
+    phase=state;message=text;
+   }
    try{
     if(transfer)Save();
-    if(!paused&&pending.Count>0)Advance(true);else Busy=false;
+    if(!paused&&pending.Count>0)Advance(true);
+    Busy=active.Count>0;
    }catch{Busy=false;phase="error";message="队列保存失败，已停止调度，请检查磁盘空间和目录权限。";}
    finally{if(!Busy)Release();}
   }
  }
  static void Parse(string line){
+  lock(gate){if(active.Count>0)Parse(active[0],line);else if(line.StartsWith("FORMATS:")){foreach(Match m in Regex.Matches(line,@"\b\d{2,5}\b"))heights.Add(int.Parse(m.Value));}}
+ }
+ static void Parse(Running slot,string line){
   lock(gate){
    if(line.StartsWith("FORMATS:")){
     foreach(Match m in Regex.Matches(line,@"\b\d{2,5}\b"))heights.Add(int.Parse(m.Value));
-   }else if(line.StartsWith("PROGRESS:"))message=line.Substring(9).Trim();
-   else if(line.StartsWith("FILE:"))done=Path.GetFileName(line.Substring(5).Trim());
+   }else if(line.StartsWith("PROGRESS:")){
+    slot.message=line.Substring(9).Trim();
+    if(active.Count>0&&active[0]==slot)message=slot.message;
+   }else if(line.StartsWith("FILE:"))slot.done=Path.GetFileName(line.Substring(5).Trim());
   }
  }
  public static string Handle(string path){
@@ -169,22 +198,25 @@ static class Downloads {
     var problem=ChooseFolder(op=="resetFolder");if(problem!=null)return Json(new{error=problem});
    }
    lock(gate){
-    var adapter=engine??createEngine();
+    var adapter=active.Count>0?active[0].engine:createEngine();
     string token=q["token"]??"";
     if(op=="location"||op=="choose"||op=="resetFolder")return Json(new{folder,busy=Busy});
-    if(op=="pause"){
-     if(phase!="start"||!Busy||activeJob==null||token!=activeJob.token)return Json(new{error="任务已变化，请刷新"});
-     paused=true;pauseRequested=true;engine.Cancel();
+    if(op=="concurrency"){
+     int n;if(int.TryParse(q["value"],out n)&&n>=1&&n<=3){maxConcurrent=n;if(!paused)Advance();}
+    }else if(op=="pause"){
+     var transfers=active.Where(r=>r.phase=="start").ToList();
+     if(transfers.Count==0)return Json(new{error="任务已变化，请刷新"});
+     paused=true;
+     foreach(var r in transfers){r.pauseRequested=true;r.engine.Cancel();}
     }else if(op=="cancel"){
-     if(Busy&&phase!="install"&&activeJob!=null&&token==activeJob.token){
-      engine.Cancel();
-     }
+     var target=active.FirstOrDefault(r=>r.phase!="install"&&r.job!=null&&r.job.token==token);
+     if(target!=null)target.engine.Cancel();
     }else if(op=="remove"){
      EditQueue(()=>{pending.RemoveAll(j=>j.token==token);failed.RemoveAll(j=>j.token==token);});
     }else if(op=="clear"){
      EditQueue(()=>pending.Clear());
     }else if(op=="resume"){
-     if(Busy||!paused||pending.Count==0)return Json(new{error="当前没有可继续的队列"});
+     if((Busy&&active.Count>=maxConcurrent)||!paused||pending.Count==0)return Json(new{error="当前没有可继续的队列"});
      if(!adapter.Available)return Json(new{error="请先安装 yt-dlp"});
      paused=false;Advance();
     }else if(op=="folder"||op=="tools"){
@@ -202,7 +234,7 @@ static class Downloads {
      if(!String.IsNullOrEmpty(q["title"])&&q["title"].Length<=180)job.title=q["title"];
      if(op=="probe")Begin(job,true);
      else{
-      if((phase=="start"&&key==id&&quality==limit)||pending.Any(j=>j.id==id&&j.limit==limit))return Json(new{error="该视频和清晰度已在下载队列中"});
+      if(active.Any(r=>r.phase=="start"&&r.job!=null&&r.job.id==id&&r.job.limit==limit)||pending.Any(j=>j.id==id&&j.limit==limit))return Json(new{error="该视频和清晰度已在下载队列中"});
       if(pending.Count>=100)return Json(new{error="等待队列已满（100 条）"});
       EditQueue(()=>{failed.RemoveAll(j=>j.id==id&&j.limit==limit);pending.Add(job);});
       Advance();
@@ -211,7 +243,8 @@ static class Downloads {
     var files=Directory.Exists(folder)?new DirectoryInfo(folder).GetFiles("PGo-*").OrderByDescending(f=>f.LastWriteTimeUtc).Where(f=>Valid(f.Name)).Select(f=>new{name=f.Name,size=f.Length}).ToArray():null;
     long free=-1,total=-1;
     try{var drive=new DriveInfo(Path.GetPathRoot(folder));if(drive.DriveType==DriveType.Fixed){free=drive.AvailableFreeSpace;total=drive.TotalSize;}}catch{}
-    return Json(new{free,total,phase,message,busy=Busy,active=activeJob,pending,failed,key,quality,heights=heights.Reverse().ToArray(),files,folder,paused=paused&&pending.Count>0,engine=adapter.Available,ffmpeg=adapter.CanMerge,canInstall=true});
+    var actives=active.Where(r=>r.job!=null).Select(r=>new{id=r.job.id,limit=r.job.limit,token=r.job.token,title=r.job.title,phase=r.phase,message=r.message}).ToArray();
+    return Json(new{free,total,phase,message,busy=Busy,active=activeJob,actives,concurrency=maxConcurrent,pending,failed,key,quality,heights=heights.Reverse().ToArray(),files,folder,paused=paused&&pending.Count>0,engine=adapter.Available,ffmpeg=adapter.CanMerge,canInstall=true});
    }
   }catch(IOException){
    return Json(new{error="读写下载队列或目录失败，请检查磁盘空间及权限。"});
@@ -237,14 +270,16 @@ static class Downloads {
   }
  }
  sealed class TestEngine : IDownloadEngine {
+  Action<string,string> doneCb;
   public bool Available {get{return true;}}
   public bool CanMerge {get{return true;}}
   public string ToolsPath {get{return "";}}
   public void Install(Action<string,string> finish){throw new NotSupportedException();}
-  public void Run(bool probe,string id,string limit,string dir,Action<string> parse,Action<string,string> finish){}
-  public void Cancel(){Finish("stopped","cancelled");}
+  public void Run(bool probe,string id,string limit,string dir,Action<string> parse,Action<string,string> finish){doneCb=finish;}
+  public void Cancel(){if(doneCb!=null)doneCb("stopped","cancelled");else Finish("stopped","cancelled");}
  }
  static bool TestRecovery(){
+  maxConcurrent=1;
   createEngine=()=>new TestEngine();
   var first=new Job("sample01","720");
   var second=new Job("sample02","best");
@@ -265,7 +300,16 @@ static class Downloads {
   if(!Busy||activeJob.token!=second.token)return false;
   Handle("dl?op=clear");
   Handle("dl?op=cancel&token="+second.token);
-  return !Busy&&QueueStore.Load(queueFile).pending.Count==0;
+  if(Busy||QueueStore.Load(queueFile).pending.Count!=0)return false;
+  Handle("dl?op=concurrency&value=2");
+  Handle("dl?op=start&id=conc0001&quality=720");
+  Handle("dl?op=start&id=conc0002&quality=720");
+  if(active.Count!=2||pending.Count!=0)return false;
+  Handle("dl?op=pause&token="+active[0].job.token);
+  if(Busy||active.Count!=0||pending.Count!=2)return false;
+  Handle("dl?op=clear");
+  maxConcurrent=2;
+  return !Busy&&pending.Count==0;
  }
  public static bool Test(){
   queueFile=Path.Combine(Environment.CurrentDirectory,Guid.NewGuid().ToString("N")+".test");

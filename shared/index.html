@@ -1,12 +1,16 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>PGo 0.16.0 · Windows</title>
+<title>PGo 0.17.0 · Windows</title>
 <style>/*STYLE*/</style>
 
-<body class="starting"><nav><strong><i>▶</i> P<b>Go</b></strong><small>发现</small><button id="discover"><svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg>首页推荐</button><button id="forYou"><svg viewBox="0 0 24 24"><path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></svg>为你推荐</button><button id="following"><svg viewBox="0 0 24 24"><path d="M12 21 3 12C-2 4 7 0 12 7c5-7 14-3 9 5Z"/></svg>我的关注</button><button id="browse"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>分类与标签</button><button id="people"><svg viewBox="0 0 24 24"><path d="M16 21v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2 M9 3a4 4 0 1 0 .01 0 M17 4q6 4 0 8 M18 15q4 1 3 6"/></svg>作者与出演者</button><small>我的播放</small><button id="favorites"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5Z"/></svg>收藏夹</button><button id="recent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/></svg>观看历史</button><button id="queue"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 11h11M3 17h7M16 15v7l6-3.5Z"/></svg>播放队列<span id="count">0</span></button><button id="embed"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l2-2a5.66 5.66 0 0 1 8 8l-2 2M14 18l-2 2a5.66 5.66 0 0 1-8-8l2-2"/></svg>链接播放</button><button id="downloadCenter"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/></svg>下载管理</button><button id="local"><svg viewBox="0 0 24 24"><path d="M2 6h8l2 2h10v12H2Z M2 6V4h7l2 2"/></svg>本地视频</button><small>工具</small><button id="probe"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>播放自检</button><button id="settings"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>设置</button><small class="version">Windows　v0.16.0</small></nav><main><header><form><input aria-label="关键词或视频链接" placeholder="搜索视频或粘贴链接" maxlength="2048" autocomplete="off" spellcheck="false"><button class="primary">搜索</button><button type="button" id="reset">重置</button></form><button id="pastSearch">搜索历史</button><button id="privacy" title="切换隐私模式">隐私模式</button>
+<body class="starting"><nav><strong><i>▶</i> P<b>Go</b></strong><small>发现</small><button id="discover"><svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg>首页推荐</button><button id="forYou"><svg viewBox="0 0 24 24"><path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></svg>为你推荐</button><button id="following"><svg viewBox="0 0 24 24"><path d="M12 21 3 12C-2 4 7 0 12 7c5-7 14-3 9 5Z"/></svg>我的关注</button><button id="browse"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>分类与标签</button><button id="people"><svg viewBox="0 0 24 24"><path d="M16 21v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2 M9 3a4 4 0 1 0 .01 0 M17 4q6 4 0 8 M18 15q4 1 3 6"/></svg>作者与出演者</button><small>我的播放</small><button id="favorites"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5Z"/></svg>收藏夹</button><button id="recent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/></svg>观看历史</button><button id="queue"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 11h11M3 17h7M16 15v7l6-3.5Z"/></svg>播放队列<span id="count">0</span></button><button id="embed"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l2-2a5.66 5.66 0 0 1 8 8l-2 2M14 18l-2 2a5.66 5.66 0 0 1-8-8l2-2"/></svg>链接播放</button><button id="downloadCenter"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/></svg>下载管理</button><button id="local"><svg viewBox="0 0 24 24"><path d="M2 6h8l2 2h10v12H2Z M2 6V4h7l2 2"/></svg>本地视频</button><small>工具</small><button id="probe"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>播放自检</button><button id="settings"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>设置</button><small class="version">Windows　v0.17.0</small></nav><main><header><form><input aria-label="关键词或视频链接" placeholder="搜索视频或粘贴链接" maxlength="2048" autocomplete="off" spellcheck="false"><button class="primary">搜索</button><button type="button" id="reset">重置</button></form><button id="pastSearch">搜索历史</button><button id="privacy" title="切换隐私模式">隐私模式</button>
 <a href="https://www.pornhub.com/" target="_blank" rel="noopener noreferrer">官网 ↗</a></header>
 <input hidden type="file" id="pick" accept="video/*">
+<input hidden type="file" id="pickBackup" accept=".json,application/json">
+<div id="lockOverlay" hidden role="dialog" aria-modal="true" aria-label="应用锁">
+<div class="lockCard"><strong><i>▶</i> P<b>Go</b></strong><p id="lockPrompt">输入应用密码解锁</p><input id="lockPinInput" type="password" inputmode="text" autocomplete="off" placeholder="请输入密码" maxlength="32"><div class="row"><button type="button" class="primary" id="lockUnlock">解锁</button><button type="button" id="lockBio" hidden>指纹解锁</button></div><small id="lockErr" role="alert"></small></div>
+</div>
 <section id="library" hidden>
 <div class="row" id="catalog"><button id="cats">全部分类</button><button id="tags">按首字母查标签</button><select id="letter" aria-label="标签首字母"></select></div>
 <div class="row" id="peopleSearch"><input id="authorName" placeholder="名称或官网主页链接" maxlength="512"><button class="primary" id="findProfile">查主页</button><button id="findChannel">查频道</button><button id="findAuthor">关键词</button><button id="findStar">查出演者</button></div>
@@ -33,6 +37,8 @@
 <section id="downloadPrefs"><h3>下载</h3>
 <label>默认清晰度<select id="defaultQuality"><option value="best">最佳可用</option><option value="2160">2160p</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></label>
 <small>所选清晰度为上限，缺少对应规格时选用较低清晰度。</small>
+<label>最大同时下载数<select id="dlConcurrency"><option value="1">1 个任务</option><option value="2">2 个任务</option><option value="3">3 个任务</option></select></label>
+<small>支持多任务并发下载与断点续传；若遇源站限流可调回 1 个任务。</small>
 <div class="row"><b>默认下载目录</b><button id="chooseFolder">选择文件夹</button><button id="resetFolder">恢复默认</button></div>
 <small id="folderValue"></small><small>更改后仅列出新目录的文件，已下载的视频保留在原处。</small>
 </section><h3>主题</h3><div id="themes"></div>
@@ -63,6 +69,21 @@
 <button id="clearCovers">清空封面缓存</button>
 <label>预加载队列下一部<input type="checkbox" id="warmNext"></label>
 <small>播放稳定后提前解析下一部，可能使用移动数据。隐私模式下暂停。</small><label>保存搜索历史<input id="searchPref" type="checkbox"></label><small>最多保留 30 个关键词。隐私模式暂停记录并隐藏搜索历史和关注列表。</small>
+<section id="dataManagePrefs">
+<h3>数据备份与双端同步</h3>
+<div class="row"><button type="button" id="backupExport">导出备份 (JSON)</button><button type="button" id="backupImport">导入恢复</button></div>
+<small>包含收藏夹、关注、观看历史、队列、屏蔽词及外观偏好。导出时可设置口令加密。</small>
+<div id="lanSyncBox">
+<div class="row" id="syncHostRow"><button type="button" class="primary" id="syncStartHost">开启局域网同步</button><button type="button" id="syncStopHost" hidden>关闭同步服务</button></div>
+<div class="row" id="syncClientRow"><input id="syncAddr" placeholder="电脑端地址，如 192.168.1.5:48123" maxlength="64" autocomplete="off"><input id="syncCode" placeholder="6 位配对码" maxlength="12" autocomplete="off"><button type="button" class="primary" id="syncConnect">开始同步</button></div>
+<small id="syncStatus" role="status"></small>
+</div>
+<h3>应用安全锁</h3>
+<div class="row"><button type="button" id="lockToggleBtn">设置应用密码</button><button type="button" id="lockNowBtn" hidden>立即锁定</button></div>
+<label id="bioPrefRow" hidden>启用指纹 / 生物识别解锁<input id="bioPref" type="checkbox"></label>
+<label id="lockAutoRow" hidden>切后台自动锁定<select id="lockTimeout"><option value="0">立即锁定</option><option value="60">1 分钟后</option><option value="300">5 分钟后</option><option value="-1">仅启动时锁定</option></select></label>
+<small id="lockStatusHint">未设置密码锁。开启后启动应用及从后台返回需验证密码。</small>
+</section>
 <div class="row"><button id="resetLook">恢复默认外观</button><small id="prefState" role="status"></small></div>
 </dialog><div id="disk" role="status"></div>
 <dialog id="picker"><div class="row"><h2>收藏到</h2><button id="done">完成</button></div><div id="choices"></div><button id="createHere">＋ 新建收藏夹</button></dialog>

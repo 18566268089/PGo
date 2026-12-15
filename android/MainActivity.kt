@@ -30,6 +30,48 @@ class MainActivity: Activity() {
     private val index="$origin/index.html"
     private var picker: ValueCallback<Array<Uri>>?=null
     private var folderReply:((JSONObject)->Unit)?=null
+    private var exportPending:Pair<String,(JSONObject)->Unit>?=null
+    private fun exportFile(name:String,content:String,reply:(JSONObject)->Unit){
+        if(exportPending!=null){reply(failure("正在导出"));return}
+        exportPending=content to reply
+        try{
+            val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/json").putExtra(Intent.EXTRA_TITLE,name)
+            startActivityForResult(intent,15)
+        }catch(e:Exception){exportPending=null;reply(failure("无法打开保存对话框"))}
+    }
+    private fun biometricAvailable():Boolean{
+        if(android.os.Build.VERSION.SDK_INT<28)return false
+        if(android.os.Build.VERSION.SDK_INT>=29){
+            val bm=getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+            if(bm!=null)return bm.canAuthenticate()==android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+        }
+        return packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT)
+    }
+    private fun biometricAuth(reply:(JSONObject)->Unit){
+        if(!biometricAvailable()){reply(JSONObject().put("ok",false).put("error","设备不支持生物识别"));return}
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            runOnUiThread{
+                try{
+                    val signal=android.os.CancellationSignal()
+                    val prompt=android.hardware.biometrics.BiometricPrompt.Builder(this)
+                        .setTitle("解锁 PGo")
+                        .setSubtitle("请验证指纹或生物识别")
+                        .setNegativeButton("使用密码",mainExecutor){_,_->reply(JSONObject().put("ok",false).put("error","已切换密码解锁"))}
+                        .build()
+                    prompt.authenticate(signal,mainExecutor,object:android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+                        override fun onAuthenticationSucceeded(result:android.hardware.biometrics.BiometricPrompt.AuthenticationResult){
+                            reply(JSONObject().put("ok",true))
+                        }
+                        override fun onAuthenticationError(errorCode:Int,errString:CharSequence){
+                            reply(JSONObject().put("ok",false).put("error",errString.toString()))
+                        }
+                        override fun onAuthenticationFailed(){}
+                    })
+                }catch(e:Exception){reply(JSONObject().put("ok",false).put("error","生物识别启动失败"))}
+            }
+        }
+    }
     private fun chooseFolder(reply:(JSONObject)->Unit){
         if(folderReply!=null){reply(failure("请选择目录"));return}
         folderReply=reply
@@ -57,6 +99,23 @@ class MainActivity: Activity() {
                     channel.postMessage(WebMessage(JSONObject().put("id",id).put("result",result).toString()))
                     return
                 }
+                if(op=="biometric"){
+                    val sub=args.optString("op")
+                    if(sub=="available"){
+                        channel.postMessage(WebMessage(JSONObject().put("id",id).put("result",JSONObject().put("available",biometricAvailable())).toString()))
+                    }else{
+                        biometricAuth{res->
+                            runOnUiThread{if(port===pair[0]&&!isDestroyed)pair[0].postMessage(WebMessage(JSONObject().put("id",id).put("result",res).toString()))}
+                        }
+                    }
+                    return
+                }
+                if(op=="exportFile"){
+                    exportFile(args.optString("name","PGo-backup.json"),args.optString("content")){res->
+                        runOnUiThread{if(port===pair[0]&&!isDestroyed)pair[0].postMessage(WebMessage(JSONObject().put("id",id).put("result",res).toString()))}
+                    }
+                    return
+                }
                 if(op=="download"&&args.optString("op")=="choose"){
                     chooseFolder { result->
                         if(port===pair[0]&&!isDestroyed)pair[0].postMessage(WebMessage(JSONObject().put("id",id).put("result",result).toString()))
@@ -77,6 +136,7 @@ class MainActivity: Activity() {
                             "read"->store.access(null)
                             "save"->store.access(args)
                             "feed"->Feed.load(args)
+                            "sync"->LanSync.push(args)
                             "download"->Downloads.request(this@MainActivity,args)
                             else->failure("input")
                         }
@@ -151,8 +211,12 @@ class MainActivity: Activity() {
             }
             override fun onShowFileChooser(view:WebView,cb:ValueCallback<Array<Uri>>,params:FileChooserParams):Boolean{
                 picker?.onReceiveValue(null);picker=cb
+                val accepts=params.acceptTypes?.joinToString(",")?:""
+                val isJson=accepts.contains("json",true)
                 return try {
-                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE),12)
+                    val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).setType(if(isJson)"*/*" else "video/*").addCategory(Intent.CATEGORY_OPENABLE)
+                    if(isJson)intent.putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/json","text/plain","application/octet-stream"))
+                    startActivityForResult(intent,12)
                     true
                 }catch(e:Exception){picker=null;false}
             }
@@ -176,6 +240,18 @@ class MainActivity: Activity() {
                 runOnUiThread{reply(response)}
             }
         }
+        if(request==15){
+            val pending=exportPending?:return
+            exportPending=null
+            val uri=data?.data?.takeIf{result==RESULT_OK&&it.scheme=="content"}
+            if(uri==null){pending.second(JSONObject().put("ok",false));return}
+            disk.execute{
+                val ok=runCatching{
+                    contentResolver.openOutputStream(uri,"wt")?.use{it.write(pending.first.toByteArray(Charsets.UTF_8))}!=null
+                }.getOrDefault(false)
+                runOnUiThread{pending.second(JSONObject().put("ok",ok))}
+            }
+        }
         if(request==12){
             val uri=data?.data?.takeIf {result==RESULT_OK&&it.scheme=="content"}
             picker?.onReceiveValue(uri?.let{arrayOf(it)});picker=null
@@ -185,7 +261,7 @@ class MainActivity: Activity() {
     override fun onBackPressed(){
         if(playback.back())return
         if(full!=null){web.webChromeClient?.onHideCustomView();return}
-        web.evaluateJavascript("""(()=>{const d=document.querySelector('dialog[open]');if(d){d.close();return true}
+        web.evaluateJavascript("""(()=>{if(document.body.classList.contains('locked'))return false;const d=document.querySelector('dialog[open]');if(d){d.close();return true}
             if(window.mobileBack)return window.mobileBack()
             if(typeof playing!=='undefined'&&playing&&!mini){document.querySelector('#back').click();return true}
             if(typeof section!=='undefined'&&section!=='discover'){document.querySelector('#discover').click();return true}
@@ -194,8 +270,8 @@ class MainActivity: Activity() {
     override fun onPictureInPictureModeChanged(pip:Boolean,config:android.content.res.Configuration){
         super.onPictureInPictureModeChanged(pip,config);playback.pip(pip)
     }
-    override fun onStop(){playback.background();super.onStop()}
-    override fun onStart(){super.onStart();playback.foreground()}
+    override fun onStop(){playback.background();web.evaluateJavascript("window.pgoLock?.onBackground?.()",null);super.onStop()}
+    override fun onStart(){super.onStart();playback.foreground();web.evaluateJavascript("window.pgoLock?.onForeground?.()",null)}
     override fun onPause(){web.onPause();super.onPause()}
     override fun onResume(){super.onResume();web.onResume()}
     override fun onDestroy(){
