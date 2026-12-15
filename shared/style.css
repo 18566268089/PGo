@@ -301,3 +301,14 @@ header a{margin:0}
  .mobile #status{display:none}
  .mobile #stage iframe{border:0}
 }
+body.customCols :is(#grid,#personalGrid,#queueGrid,#loading){grid-template-columns:repeat(var(--cols),minmax(0,1fr))!important}
+#advFilters{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0 4px;gap:8px}
+#advFilters select,#advFilters button{padding:7px 11px;font-size:13px}
+#filterToggle.activeFilter{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
+#colsQuick{padding:8px 10px;font-size:13px}
+#scrollSentinel{text-align:center;color:var(--muted);font-size:13px;padding:20px 0 6px}
+.poster .previewFrame{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;pointer-events:none}
+.poster .previewBar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#0008;z-index:2;pointer-events:none}
+.poster .previewBar i{display:block;height:100%;width:0;background:var(--accent);transition:width .18s linear}
+.poster.previewing:after{opacity:0!important}
+.private .poster :is(.previewFrame,.previewBar){display:none!important}

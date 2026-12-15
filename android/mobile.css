@@ -193,3 +193,13 @@ body:not(.moreInfo) :is(#facets,#detailState,#original),body:not(.moreInfo) #pla
 #grid .tile .lessLike{margin-top:auto;min-height:32px}
 #grid .tile .reason{margin-bottom:5px}
 .private #grid :is(.lessLike,.reason){display:none}
+#pullIndicator{height:0;overflow:hidden;display:grid;place-items:center;color:var(--muted);font-size:13px;transition:height .16s ease}
+#pullIndicator.active{transition:none}
+#pullIndicator.ready{color:var(--accent);font-weight:600}
+.customCols.homeFeed #grid>.tile:first-child{grid-column:auto;grid-row:auto}
+.customCols.homeFeed #grid>.tile:first-child .poster:after{display:none}
+.customCols.homeFeed #grid>.tile:first-child :is(.name,.cardInfo){position:static;color:inherit;font-size:inherit}
+.customCols.homeFeed #grid>.tile:first-child .cardInfo{font-size:12px;color:var(--muted)}
+#advFilters{margin:6px 0 8px;padding:8px 10px}
+#advFilters select,#advFilters button{font-size:13px;padding:6px 9px}
+#colsQuick{font-size:13px;padding:6px 8px}

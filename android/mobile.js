@@ -218,4 +218,38 @@ function configurePlayer(){
 }
 new MutationObserver(configurePlayer).observe(stage,{childList:true});
 new MutationObserver(sync).observe(viewer,{attributes:true,attributeFilter:['class','hidden']});
+const pull=node('div','','');pull.id='pullIndicator';
+$('#mobileTop').after(pull);
+let pullStart=null,pullDist=0,pullReady=false,pullResetTimer=0;
+function clearPull(){
+ pullStart=null;pullDist=0;pullReady=false;
+ pull.style.height='0px';pull.classList.remove('ready','active');pull.textContent='';
+}
+main.addEventListener('touchstart',e=>{
+ if(e.touches.length!==1||scrollY>2||$('#feed').hidden||(playing&&!mini)||document.querySelector('dialog[open]'))return;
+ clearTimeout(pullResetTimer);
+ pullStart=e.touches[0].clientY;pullDist=0;pullReady=false;
+},{passive:true});
+main.addEventListener('touchmove',e=>{
+ if(pullStart===null||e.touches.length!==1)return;
+ if(scrollY>2){clearPull();return}
+ const dy=e.touches[0].clientY-pullStart;
+ if(dy<=6){if(pullDist>0)clearPull();return}
+ pullDist=Math.min(84,dy*0.45);
+ pullReady=pullDist>=50;
+ pull.style.height=Math.round(pullDist)+'px';
+ pull.classList.add('active');
+ pull.classList.toggle('ready',pullReady);
+ pull.textContent=pullReady?'松手换一批':'下拉刷新';
+},{passive:true});
+main.addEventListener('touchend',()=>{
+ if(pullStart===null)return;
+ const trigger=pullReady;pullStart=null;
+ if(trigger){
+  pull.style.height='42px';pull.textContent='正在刷新…';
+  $('#retry').click();
+  pullResetTimer=setTimeout(clearPull,900);
+ }else clearPull();
+},{passive:true});
+main.addEventListener('touchcancel',clearPull,{passive:true});
 })();

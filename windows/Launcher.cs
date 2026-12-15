@@ -41,10 +41,13 @@ partial class PGo {
   int page;
   if(q.Length>200 || !int.TryParse(args["page"],out page)||page<1||page>999||
      !(order=="weekly"||order=="newest"||order=="featured"||order=="relevance"))return null;
+  string period=args["period"]??"";
+  if(period!=""&&!(period=="daily"||period=="weekly"||period=="monthly"||period=="alltime"))return null;
   return api+"search?"+(args["simple"]=="1"?"":"thumbsize=medium&")+"page="+page+
     (kind==""?"":"&"+kind+"="+Uri.EscapeDataString(value))+
     (q==""?"":"&search="+Uri.EscapeDataString(q))+
-    (order=="weekly"?"&ordering=mostviewed&period=weekly":order=="relevance"?"":"&ordering="+order);
+    (order=="weekly"?"&ordering=mostviewed&period="+(period==""?"weekly":period):
+     (order=="relevance"?"":"&ordering="+order)+(period==""?"":"&period="+period));
  }
  static string Feed(string path){
   var url=Api(path);
@@ -168,6 +171,9 @@ partial class PGo {
        !Api("feed?kind=stars%5B%5D&value=A%26B&page=1&sort=relevance").EndsWith("&stars[]=A%26B")||
        !html.Contains("0.15.0")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
        !Api("feed?page=1&sort=weekly").EndsWith("ordering=mostviewed&period=weekly")||
+       !Api("feed?page=1&sort=weekly&period=monthly").EndsWith("ordering=mostviewed&period=monthly")||
+       !Api("feed?page=1&sort=newest&period=daily").EndsWith("ordering=newest&period=daily")||
+       Api("feed?page=1&sort=weekly&period=bad")!=null||
        Api("feed?page=0&sort=weekly")!=null||Api("feed?page=1&sort=other")!=null)return 2;
     return 0;
    }

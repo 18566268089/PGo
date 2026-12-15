@@ -77,10 +77,12 @@ object Feed {
         }
         val q = a.optString("q").trim()
         require(q.length <= 200 && kind in listOf("","tags[]","stars[]","categories[]"))
+        val period = a.optString("period")
+        require(period.isEmpty() || period in listOf("daily","weekly","monthly","alltime"))
         val order = when(val sort = a.optString("sort")) {
-            "weekly" -> "&ordering=mostviewed&period=weekly"
-            "newest","featured" -> "&ordering=$sort"
-            "relevance" -> ""
+            "weekly" -> "&ordering=mostviewed&period=" + period.ifEmpty { "weekly" }
+            "newest","featured" -> "&ordering=$sort" + (if(period.isEmpty()) "" else "&period=$period")
+            "relevance" -> if(period.isEmpty()) "" else "&period=$period"
             else -> error("sort")
         }
         return buildString {

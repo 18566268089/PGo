@@ -111,8 +111,12 @@ search.addEventListener('submit',closePage,true);$('#reset').addEventListener('c
 document.addEventListener('keydown',e=>{
  if(document.querySelector('dialog:modal'))return;
  if(e.ctrlKey&&e.code==='KeyK'){e.preventDefault();input.focus();input.select()}
+ if((e.key==='F5'||(e.ctrlKey&&e.code==='KeyR'))&&!e.target.closest('input,textarea,select,[contenteditable]')&&!lastPage&&!$('#feed').hidden&&(!playing||mini)){
+  e.preventDefault();$('#retry').click();
+ }
  if(e.key==='Escape'&&lastPage){e.preventDefault();closePage()}
 },true);
+new MutationObserver(()=>$('#retry').classList.toggle('spinning',!$('#loading').hidden)).observe($('#loading'),{attributes:true,attributeFilter:['hidden']});
 const hero=box('spotlight'),art=box('heroArt'),heading=node('h1','',''),byline=node('div','byline',''),dots=box('heroDots');
 hero.hidden=true;
 let picks=[],picked;
@@ -189,7 +193,7 @@ const about=box('group',node('h3','','关于 PGo'),$('#hostInfo'),node('p','','�
 const speedDefault=$('#speed').cloneNode(true);speedDefault.id='speedDefault';speedDefault.onchange=()=>{prefs.rate=speedDefault.value;savePrefs()};
 const speedLabel=node('label','','内置播放器默认倍速');speedLabel.append(speedDefault);
 const playback=box('group',node('h3','','播放'),speedLabel,node('small','','在线嵌入视频的倍速和清晰度由网页播放器控制。'));
-look.append($('#compactPref').parentElement,$('#motionPref').parentElement,foldLabel,$('#resetLook'));
+look.append($('#compactPref').parentElement,$('#colsPref').parentElement,$('#infinitePref').parentElement,$('#motionPref').parentElement,foldLabel,$('#resetLook'));
 const panes=[look,mode,playback,$('#downloadPrefs'),privacy,sys,about];
 const prefNav=box('prefNav'),prefContent=box('prefContent'),prefHeading=node('h2','','');
 prefContent.append(prefHeading,...panes);settings.append(box('prefLayout',prefNav,prefContent));

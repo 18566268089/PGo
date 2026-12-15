@@ -13,12 +13,21 @@ const themes=[
 ];
 const modes=['custom','straight','gay','lesbian','transgender','all'];
 const qualityOptions=['best','2160','1440','1080','720','480','360'];
-let prefs={quality:'best',mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,motion:true,private:false};
+const colChoices=platform.mobile?[0,1,2,3]:[0,2,3,4,5,6];
+let prefs={quality:'best',mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,cols:0,infinite:true,motion:true,private:false};
+function fillColSelect(sel){
+ if(!sel)return;
+ sel.replaceChildren(...colChoices.map(n=>{
+  const opt=node('option','',n?n+' 列':'自动列数');opt.value=String(n);return opt;
+ }));
+}
+fillColSelect($('#colsPref'));fillColSelect($('#colsQuick'));
 function coverFor(f){
  return f.items.find(i=>i.page===f.cover&&i.thumb)||f.items.find(i=>i.thumb);
 }
 function restorePrefs(p){
- prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,motion:p?.motion!==false,private:p?.private===true};
+ const cols=Number.isInteger(p?.cols)&&colChoices.includes(p.cols)?p.cols:0;
+ prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,cols,infinite:p?.infinite!==false,motion:p?.motion!==false,private:p?.private===true};
  applyPrefs();refreshHome();
 }
 function applyPrefs(){
@@ -36,6 +45,12 @@ function applyPrefs(){
  window.pgoRecs?.privacy();
  window.desktopUI?.prefs();
  body.classList.toggle('compact',prefs.compact);
+ body.classList.toggle('customCols',prefs.cols>0);
+ if(prefs.cols>0)body.style.setProperty('--cols',String(prefs.cols));
+ else body.style.removeProperty?.('--cols');
+ $('#colsPref').value=$('#colsQuick').value=String(prefs.cols);
+ $('#infinitePref').checked=prefs.infinite!==false;
+ window.pgoInfinite?.sync?.();
  body.classList.toggle('private',prefs.private);
  body.classList.toggle('motion',prefs.motion);
  $('#density').textContent=prefs.compact?'标准布局':'紧凑布局';
@@ -65,7 +80,12 @@ function savePrefs(){
 }
 $('#settings').onclick=()=>{applyPrefs();$('#prefState').textContent=$('#disk').textContent;$('#preferences').showModal();if(platform.downloads)folderRequest('location')};
 $('#closePrefs').onclick=()=>$('#preferences').close();
-$('#resetLook').onclick=()=>{Object.assign(prefs,{theme:0,motion:true,compact:false});savePrefs()};
+$('#resetLook').onclick=()=>{Object.assign(prefs,{theme:0,motion:true,compact:false,cols:0,infinite:true});savePrefs()};
+$('#colsPref').onchange=$('#colsQuick').onchange=e=>{
+ const n=Number(e.target.value);
+ if(colChoices.includes(n)){prefs.cols=n;savePrefs()}
+};
+$('#infinitePref').onchange=e=>{prefs.infinite=e.target.checked;savePrefs()};
 $('#privacy').onclick=()=>{prefs.private=!prefs.private;savePrefs()};
 $('#density').onclick=()=>{prefs.compact=!prefs.compact;savePrefs()};
 for(const k of ['compact','motion','private'])$('#'+k+'Pref').onchange=e=>{prefs[k]=e.target.checked;savePrefs()};

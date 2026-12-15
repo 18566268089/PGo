@@ -198,6 +198,7 @@ async function loadProfile(ref,n,append){
    profileBusy=false;listElapsed=Date.now()-listStarted;$('#loading').hidden=true;
    $('#prev').disabled=page<=1;$('#next').disabled=$('#moreProfiles').disabled=!more;
    $('#page').textContent='第 '+page+' 页';
+   window.pgoInfinite?.sync?.();
   }
  }
 }

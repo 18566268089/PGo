@@ -22,12 +22,17 @@ function startPlayback(item){
  currentItem=item;$('#starNow').hidden=!item;if(item)remember(item);playing=true;showRail(item&&section!=='queue');$('#minimize').hidden=false;
  $('#miniName').textContent=item?.title||'本地播放';syncButtons();
 }
+function restoreScroll(y=savedY){
+ const target=Math.max(0,Number(y)||0);
+ window.scrollTo(0,target);
+ if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>window.scrollTo(0,target));
+}
 function setMini(value){
  if(!playing)return;
  if(value)cinema(false);
  mini=value;$('#viewer').className=mini?'mini':'';
  $('#miniBar').hidden=!mini;
- if(mini){showList();placeMini()}
+ if(mini){showList();placeMini();restoreScroll(savedY)}
  else{
   savedY=scrollY;
   $('#personal').hidden=true;$('#feed').hidden=$('#library').hidden=$('#queuePage').hidden=true;
@@ -36,9 +41,9 @@ function setMini(value){
  }
 }
 function stopPlayback(){
- playing=false;clear('discover');showList();
+ playing=false;clear('discover');showList();restoreScroll(savedY);
 }
-$('#minimize').onclick=()=>{setMini(true);window.scrollTo(0,savedY)};
+$('#minimize').onclick=()=>setMini(true);
 $('#expand').onclick=()=>setMini(false);
 $('#closeMini').onclick=stopPlayback;
 function indexOfItem(item){return queue.findIndex(i=>i.page===item?.page)}

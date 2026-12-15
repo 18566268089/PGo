@@ -41,6 +41,8 @@
 <label>推荐中隐藏女同性内容<input id="hideFF" type="checkbox"></label>
 </div><small>仅影响首页推荐和为你推荐。男同、女同和跨性别会向网站请求相应关键词。异性恋模式排除已识别的其他类型，保留未标注的视频。自定义模式使用上方屏蔽选项。</small>
 <label>紧凑布局<input id="compactPref" type="checkbox"></label>
+<label>每行列数<select id="colsPref"><option value="0">自动</option><option value="1">1 列</option><option value="2">2 列</option><option value="3">3 列</option><option value="4">4 列</option><option value="5">5 列</option><option value="6">6 列</option></select></label>
+<label>无限滚动<input id="infinitePref" type="checkbox"></label>
 <label>界面动效<input id="motionPref" type="checkbox"></label>
 <h3>隐私</h3>
 <label>隐私模式<input id="privatePref" type="checkbox"></label>
@@ -71,8 +73,10 @@
 </section><section id="feed"><section id="profile" hidden><strong id="avatar"></strong><div><h2 id="personName"></h2><small id="stats"></small></div><button id="followPerson">关注</button></section><a id="profileLink" hidden target="_blank" rel="noopener noreferrer">官网个人页 ↗</a><small id="match"></small>
 <div class="row" hidden id="profileActions"><button id="profileUploads">上传作品</button><button id="profileVideos">主页视频</button><button id="starProfile">出演者主页</button><button id="profileStar">出演作品</button><button id="profileSearch">关键词相关</button></div>
 <div class="row" hidden id="authorTabs"><button id="lookupProfile">查主页作品</button><button id="matchedTab">作者匹配</button><button id="relatedTab">相关结果</button><button id="lookupStar">按出演者查找</button></div>
-<div class="row" id="feedTools"><h2 id="heading">推荐</h2><select id="homeMode" aria-label="推荐内容偏好"><option value="custom">自定义筛选</option><option value="straight">异性恋</option><option value="gay">男同</option><option value="lesbian">女同</option><option value="transgender">跨性别</option><option value="all">全部</option></select><select id="sort" aria-label="排序"><option value="relevance">相关度</option><option value="weekly" selected>本周热门</option><option value="newest">最新发布</option><option value="featured">精选</option></select><button id="density">紧凑布局</button><button id="retry">刷新</button><button id="diagnose">复制诊断信息</button></div>
+<div class="row" id="feedTools"><h2 id="heading">推荐</h2><select id="homeMode" aria-label="推荐内容偏好"><option value="custom">自定义筛选</option><option value="straight">异性恋</option><option value="gay">男同</option><option value="lesbian">女同</option><option value="transgender">跨性别</option><option value="all">全部</option></select><select id="sort" aria-label="排序"><option value="relevance">相关度</option><option value="weekly" selected>本周热门</option><option value="newest">最新发布</option><option value="featured">精选</option></select><button id="filterToggle" aria-expanded="false">筛选</button><select id="colsQuick" aria-label="每行列数" title="每行列数"></select><button id="density">紧凑布局</button><button id="retry">刷新</button><button id="diagnose">复制诊断信息</button></div>
+<div class="row" id="advFilters" hidden><select id="filterTime" aria-label="发布时间"><option value="">全部时间</option><option value="daily">今日</option><option value="weekly">本周</option><option value="monthly">本月</option><option value="alltime">全部历史</option></select><select id="filterDuration" aria-label="视频时长"><option value="">全部时长</option><option value="short">5 分钟内</option><option value="medium">5–15 分钟</option><option value="long">15–30 分钟</option><option value="xl">30 分钟以上</option></select><select id="filterQuality" aria-label="清晰度"><option value="">全部清晰度</option><option value="hd">仅高清 (HD)</option></select><button type="button" id="filterReset">清除筛选</button></div>
 <div id="note" role="status"></div><div id="reportPreview" hidden></div><div id="loading" hidden aria-hidden="true"></div><div id="grid"></div>
+<div id="scrollSentinel" hidden></div>
 <div id="pagebar" class="row"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button><button id="moreProfiles" hidden>加载更多</button><a id="web" target="_blank" rel="noopener noreferrer">官网查看 ↗</a></div>
 </section><footer>仅限达到当地法定年龄的用户使用。请在官网完成必要验证。<br>非官方测试版 · 使用独立浏览器配置，可能保留网站 Cookie 和浏览记录。收藏和队列保存在当前设备。观看历史可在历史页开启。</footer>
 <div id="toast" hidden role="status"></div></main>

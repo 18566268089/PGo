@@ -139,7 +139,7 @@ function coverSources(v){
  const urls=new Set(),hosts=new Set();
  let rejected=0;
  function add(value,depth=0){
-  if(!value||depth>3||urls.size>=10)return;
+  if(!value||depth>3||urls.size>=14)return;
   if(Array.isArray(value)){for(const x of value.slice(0,16))add(x,depth+1);return}
   if(typeof value==='object'){
    for(const key of ['src','url','thumb','thumbnail','medium','small','large','default','webp'])add(value[key],depth+1);
@@ -157,7 +157,7 @@ function coverSources(v){
  }
  for(const field of ['default_thumb','thumb','thumbnail','thumbnail_url','thumb_url','thumb_medium','thumb_large','poster','image','thumbs','thumbnails'])add(v[field]);
  const all=[...urls],first=all[0],other=all.find(x=>new URL(x).host!==new URL(first).host);
- return {urls:[...new Set([first,other,...all].filter(Boolean))].slice(0,3),hosts:[...hosts],rejected};
+ return {urls:[...new Set([first,other,...all].filter(Boolean))].slice(0,3),previews:all.slice(0,10),hosts:[...hosts],rejected};
 }
 let lastPlayer='未打开',listStarted=0,listElapsed=null;
 function mountCover(poster,item,priority){

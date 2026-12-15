@@ -37,11 +37,11 @@ window.pgoRecs=(()=>{
   if(tag)used.add(tag.key);
   return tag;
  }
- function plan(ctx,index,q){
-  const used=new Set(),jobs=[];
+ function plan(ctx,index,q,period=''){
+  const used=new Set(),jobs=[],p=period?{period}:{};
   function topic(map,reason,quota){
    const tag=pick(new Map([...map].filter(([key])=>(ctx.related.get(key)?.weight||0)>0)),used);
-   if(tag)jobs.push({args:{kind:tag.kind,value:tag.value,sort:'relevance',page:1+index%10},reason:reason+' · '+tag.value,quota});
+   if(tag)jobs.push({args:{kind:tag.kind,value:tag.value,sort:'relevance',page:1+index%10,...p},reason:reason+' · '+tag.value,quota});
   }
   topic(ctx.history,'观看兴趣',7);
   topic(ctx.saved,'收藏相似',6);
@@ -49,10 +49,10 @@ window.pgoRecs=(()=>{
    const f=following[index%following.length];
    const page=1+Math.floor(index/(following.length*3))%10;
    const args=f.author?{q:f.value}:{kind:'stars[]',value:f.value};
-   jobs.push({ref:f.profile?f:null,args:{...args,sort:'newest',page},author:f,reason:'关注 · '+f.value,quota:5});
+   jobs.push({ref:f.profile?f:null,args:{...args,sort:'newest',page,...p},author:f,reason:'关注 · '+f.value,quota:5});
   }
   topic(ctx.related,'相关主题',4);
-  jobs.push({args:{q,sort:['weekly','newest','featured'][index%3],page:1+Math.floor(index/3)%50},reason:'探索',quota:2});
+  jobs.push({args:{q,sort:['weekly','newest','featured'][index%3],page:1+Math.floor(index/3)%50,...p},reason:'探索',quota:2});
   return jobs;
  }
  function mix(groups,ctx){
@@ -82,8 +82,8 @@ window.pgoRecs=(()=>{
   }
   return out;
  }
- async function batch({order,n,personal,q,action,previous,signal,trace}){
-  const key=JSON.stringify([personal?'personal':order,prefs.mode,prefs.hideMM,prefs.hideFF,prefs.private]);
+ async function batch({order,n,personal,q,period='',action,previous,signal,trace}){
+  const key=JSON.stringify([personal?'personal':order,prefs.mode,prefs.hideMM,prefs.hideFF,prefs.private,period]);
   let state=sessions.get(key);
   if(!state){
    if(sessions.size>=6)sessions.delete(sessions.keys().next().value);
@@ -122,13 +122,14 @@ window.pgoRecs=(()=>{
      if(job.author)items=items.filter(i=>matches(i.raw,job.author));
     }
     received=true;
-    group.items=items.filter(i=>!blocked.has(i.page)&&!ctx?.seen.has(i.page)&&!hiddenByPreference(i.raw));
+    group.items=items.filter(i=>!blocked.has(i.page)&&!ctx?.seen.has(i.page)&&!hiddenByPreference(i.raw)&&!(typeof hiddenByAdvancedFilter==='function'&&hiddenByAdvancedFilter(i)));
    }catch(e){error=e;if(/429|限流|拒绝访问|验证/.test(e.message))limited=true}
    return group;
   }
   let items=[];
+  const p=period?{period}:{};
   if(personal){
-   const jobs=plan(ctx,start,q),groups=[];
+   const jobs=plan(ctx,start,q,period),groups=[];
    // Start the general feed in the first wave so slow interest lookups cannot block it.
    jobs.unshift(jobs.pop());
    for(let i=0;i<jobs.length;i+=3){
@@ -136,19 +137,19 @@ window.pgoRecs=(()=>{
    }
    items=mix(groups,ctx);
    if(items.length<size&&!limited&&!signal.aborted){
-    groups.push(await fetchGroup({args:{q,sort:start%3===1?'weekly':'newest',page:1+start%50},reason:'探索',quota:2}));
+    groups.push(await fetchGroup({args:{q,sort:start%3===1?'weekly':'newest',page:1+start%50,...p},reason:'探索',quota:2}));
     items=mix(groups,ctx);
    }
   }else{
    for(let i=0;i<3&&!items.length&&!limited;i++){
     advance=i+1;
     const page=1+(start+i)%999;
-    const group=await fetchGroup({args:{q,sort:order,page}});
+    const group=await fetchGroup({args:{q,sort:order,page,...p}});
     items=group.items;
     if(!received&&error)break;
    }
    if(!items.length&&order==='weekly'&&received&&!limited){
-    items=(await fetchGroup({args:{q,sort:'newest',page:1+start%50}})).items;
+    items=(await fetchGroup({args:{q,sort:'newest',page:1+start%50,...p}})).items;
     if(items.length)trace.push('切换至最新发布');
    }
   }
