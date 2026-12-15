@@ -1,4 +1,4 @@
-# PGo Windows 0.18.1 / Android 0.18.1
+# PGo Windows 0.18.2 / Android 0.18.2
 
 Windows 专用界面由 windows/desktop.js 和 desktop.css 组合共享控件。窗口按钮通过受限的原生操作控制 WebView2 宿主，可在系统设置中启用关闭到托盘。暂停下载会中断当前引擎任务并将它放回队首。恢复时能否续传取决于引擎和源站。
 

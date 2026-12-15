@@ -83,7 +83,7 @@ window.pgoVideo=(()=>{
     box.append(node('p','','未能直接播放。分段流需要 yt-dlp 和 FFmpeg，可在下载中心检查。'),retry,web);
     stage.replaceChildren(box);
    }
-   v.onerror=failed;s.timer=setTimeout(failed,mode==='mp4'?21000:33000);
+   v.onerror=failed;s.timer=setTimeout(failed,mode==='mp4'?21000:46000);
    if(!v.src)v.src=base+mode+'/'+id;
    else if(v.readyState>=1)v.onloadedmetadata();
   }

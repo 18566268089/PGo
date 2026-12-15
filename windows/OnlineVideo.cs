@@ -16,12 +16,13 @@ static class OnlineVideo {
  internal static void NetworkChanged(){lock(gate)urls.Clear();}
  static bool Allowed(Uri u){
   return u!=null&&u.Scheme=="https"&&u.IsDefaultPort&&u.UserInfo==""&&
-   Regex.IsMatch(u.Host,@"\A(?:[a-z0-9-]+\.)*(?:phncdn|phprcdn|pornhub)\.com\z");
+   Regex.IsMatch(u.Host,@"\A(?:[a-z0-9-]+\.)*(?:(?:phncdn|phprcdn|pornhub)\.com|pornhub\.org)\z",RegexOptions.IgnoreCase);
  }
  static HttpWebResponse Open(Uri u,string page,long start,long end){
-  for(int i=0;i<4&&Allowed(u);i++){
+  for(int i=0;i<5&&Allowed(u);i++){
    var req=(HttpWebRequest)WebRequest.Create(u);
-   req.AllowAutoRedirect=false;req.Timeout=10000;req.ReadWriteTimeout=15000;
+   req.AllowAutoRedirect=false;req.Timeout=12000;req.ReadWriteTimeout=15000;
+   req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
    req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36";
    req.Referer=page;
    if(start>=0){if(end>=start)req.AddRange(start,end);else req.AddRange(start);}
@@ -68,7 +69,7 @@ static class OnlineVideo {
    int h;int.TryParse(Convert.ToString(q).TrimEnd('p'),out h);
    if(u.AbsolutePath.EndsWith(".mp4",StringComparison.OrdinalIgnoreCase)||(nested&&Convert.ToString(format)=="mp4"&&h>0)){
     if(h>height){best=u;height=h;}
-   }else if(!nested&&u.Host=="www.pornhub.com"&&Convert.ToString(format)=="mp4")more=u;
+   }else if(!nested&&(u.Host.Equals("pornhub.com",StringComparison.OrdinalIgnoreCase)||u.Host.EndsWith(".pornhub.com",StringComparison.OrdinalIgnoreCase))&&Convert.ToString(format)=="mp4")more=u;
   }
   if(best==null&&more!=null)return Best(Text(more,page),page,true);
   return best;
@@ -101,15 +102,18 @@ static class OnlineVideo {
  static void Remux(string id,Stream output){
   string engine=WindowsDownloadEngine.Find("yt-dlp.exe"),ff=WindowsDownloadEngine.Find("ffmpeg.exe");
   if(engine==null||ff==null)throw new FileNotFoundException();
-  using(var a=Start(engine,"--ignore-config --no-plugin-dirs --no-playlist --no-cache-dir --quiet --socket-timeout 12 --retries 1 --fragment-retries 1 --downloader native -f b[ext=mp4]/b -o - -- https://www.pornhub.com/view_video.php?viewkey="+id,false)){
+  string ffDir=Path.GetDirectoryName(ff);
+  string ytdlpArgs="--ignore-config --no-plugin-dirs --no-playlist --no-cache-dir --quiet --socket-timeout 15 --retries 2 --fragment-retries 2 --downloader native --ffmpeg-location \""+ffDir+"\" -f \"b[ext=mp4]/b/best\" -o - -- https://www.pornhub.com/view_video.php?viewkey="+id;
+  string ffArgs="-hide_banner -loglevel error -fflags +genpts -protocol_whitelist pipe -i pipe:0 -map 0:v:0 -map 0:a:0? -c copy -bsf:a aac_adtstoasc -movflags frag_keyframe+empty_moov+default_base_moof -f mp4 pipe:1";
+  using(var a=Start(engine,ytdlpArgs,false)){
    try{
-    using(var b=Start(ff,"-hide_banner -loglevel error -protocol_whitelist pipe -i pipe:0 -map 0:v:0 -map 0:a:0 -c copy -movflags frag_keyframe+empty_moov+default_base_moof -f mp4 pipe:1",true)){
+    using(var b=Start(ff,ffArgs,true)){
      try{
       var pump=new Thread(()=>{try{using(var dest=b.StandardInput.BaseStream)a.StandardOutput.BaseStream.CopyTo(dest);}catch{}});
       pump.IsBackground=true;pump.Start();
       var src=b.StandardOutput.BaseStream;
       byte[] block=new byte[32768];int n;
-      using(var timeout=new Timer(_=>{Stop(a);Stop(b);},null,30000,Timeout.Infinite))n=src.Read(block,0,block.Length);
+      using(var timeout=new Timer(_=>{Stop(a);Stop(b);},null,45000,Timeout.Infinite))n=src.Read(block,0,block.Length);
       if(n==0)throw new InvalidDataException();
       Header(output,"200 OK","Accept-Ranges: none\r\n");
       do{output.Write(block,0,n);}while((n=src.Read(block,0,block.Length))>0);
