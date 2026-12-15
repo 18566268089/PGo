@@ -193,7 +193,8 @@ const about=box('group',node('h3','','关于 PGo'),$('#hostInfo'),node('p','','�
 const speedDefault=$('#speed').cloneNode(true);speedDefault.id='speedDefault';speedDefault.onchange=()=>{prefs.rate=speedDefault.value;savePrefs()};
 const speedLabel=node('label','','内置播放器默认倍速');speedLabel.append(speedDefault);
 const playback=box('group',node('h3','','播放'),speedLabel,node('small','','在线嵌入视频的倍速和清晰度由网页播放器控制。'));
-look.append($('#compactPref').parentElement,$('#colsPref').parentElement,$('#infinitePref').parentElement,$('#motionPref').parentElement,foldLabel,$('#resetLook'));
+mode.append($('#recV2Prefs'));
+look.append($('#compactPref').parentElement,$('#colsPref').parentElement,$('#infinitePref').parentElement,$('#previewModePref').parentElement,$('#motionPref').parentElement,foldLabel,$('#resetLook'));
 const panes=[look,mode,playback,$('#downloadPrefs'),privacy,sys,about];
 const prefNav=box('prefNav'),prefContent=box('prefContent'),prefHeading=node('h2','','');
 prefContent.append(prefHeading,...panes);settings.append(box('prefLayout',prefNav,prefContent));

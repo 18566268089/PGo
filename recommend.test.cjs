@@ -46,5 +46,40 @@ const batch=(overrides={})=>api.batch({order:'weekly',n:1,action:'refresh',q:'',
  requested.length=0;env.recording=false;
  await batch({personal:true});
  assert(!requested.some(a=>a.value==='lake'));
- console.log('PASS home rotation, duplicates, empty, navigation, abort, five sources, history and feedback');
+ // Recommendation 2.0 tests: cross-session dedup, blocklist, custom weights, diversity, following updates
+ api.reset();
+ env.recording=true;
+ env.personKey=f=>'author:'+f.value.toLowerCase();
+ env.prefs={mode:'all',recWeights:{history:6,saved:6,follow:6,related:0,explore:6}};
+ const snapBefore=await batch({order:'weekly'});
+ const savedV2=api.snapshotV2();
+ assert(savedV2.seen.length>0,'Cross-session seen recorded');
+ api.reset();
+ api.restoreV2(savedV2);
+ reply=args=>[...snapBefore.all,video('brandnew'+args.page)];
+ const afterRestart=await batch({order:'weekly'});
+ assert(!afterRestart.all.some(i=>snapBefore.all.some(old=>old.page===i.page)),'Cross-session dedup filters old items');
+ assert.equal(afterRestart.all[0].page,'brandnew1');
+ // Blocklist: author, tag, keyword
+ api.addBlock('authors','badcreator');
+ api.addBlock('tags','badtag');
+ api.addBlock('keywords','spamword');
+ assert(api.isBlocked({page:'x1',title:'ok',raw:{author:'BadCreator',tags:['good']}}));
+ assert(api.isBlocked({page:'x2',title:'ok',raw:{author:'good',tags:['BadTag']}}));
+ assert(api.isBlocked({page:'x3',title:'Hello SpamWord world',raw:{author:'good',tags:['good']}}));
+ assert(!api.isBlocked({page:'x4',title:'Clean Video',raw:{author:'good',tags:['good']}}));
+ // Following updates
+ env.following=[{author:true,value:'CreatorA'}];
+ reply=()=>[{page:'https://www.pornhub.com/view_video.php?viewkey=vid001',title:'Old',raw:{author:'CreatorA'}}];
+ const firstCheck=await api.checkFollowingUpdates();
+ assert.equal(firstCheck.checked,1);assert.equal(firstCheck.newCount,0);
+ reply=()=>[
+  {page:'https://www.pornhub.com/view_video.php?viewkey=vid002',title:'Fresh',raw:{author:'CreatorA'}},
+  {page:'https://www.pornhub.com/view_video.php?viewkey=vid001',title:'Old',raw:{author:'CreatorA'}}
+ ];
+ const secondCheck=await api.checkFollowingUpdates();
+ assert.equal(secondCheck.newCount,1);
+ assert(secondCheck.items[0].isNew&&secondCheck.items[0].reason.startsWith('新发布'));
+ assert(!secondCheck.items[1].isNew);
+ console.log('PASS home rotation, duplicates, empty, navigation, abort, five sources, history, feedback, and Rec 2.0');
 })().catch(e=>{console.error(e);process.exitCode=1});

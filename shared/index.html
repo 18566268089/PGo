@@ -40,9 +40,18 @@
 <label>推荐内容偏好<select id="prefMode"><option value="custom">自定义筛选</option><option value="straight">异性恋</option><option value="gay">男同</option><option value="lesbian">女同</option><option value="transgender">跨性别</option><option value="all">全部</option></select></label><div id="customOptions"><label>推荐中隐藏男同性内容<input id="hideMM" type="checkbox"></label>
 <label>推荐中隐藏女同性内容<input id="hideFF" type="checkbox"></label>
 </div><small>仅影响首页推荐和为你推荐。男同、女同和跨性别会向网站请求相应关键词。异性恋模式排除已识别的其他类型，保留未标注的视频。自定义模式使用上方屏蔽选项。</small>
+<div id="recV2Prefs">
+<h4>推荐权重</h4>
+<div class="row" id="weightPresets"><button type="button" data-preset="balanced">均衡</button><button type="button" data-preset="interest">重兴趣</button><button type="button" data-preset="follow">追关注</button><button type="button" data-preset="explore">强探索</button></div>
+<div id="weightSliders"></div>
+<h4>屏蔽作者、标签与关键词</h4>
+<div class="row"><select id="blockKind" aria-label="屏蔽类型"><option value="authors">作者</option><option value="tags">标签</option><option value="keywords">关键词</option></select><input id="blockInput" placeholder="输入名称或关键词" maxlength="80"><button type="button" id="blockAdd">添加屏蔽</button></div>
+<div id="blockChips"></div>
+</div>
 <label>紧凑布局<input id="compactPref" type="checkbox"></label>
 <label>每行列数<select id="colsPref"><option value="0">自动</option><option value="1">1 列</option><option value="2">2 列</option><option value="3">3 列</option><option value="4">4 列</option><option value="5">5 列</option><option value="6">6 列</option></select></label>
 <label>无限滚动<input id="infinitePref" type="checkbox"></label>
+<label>封面动态预览<select id="previewModePref"><option value="auto">自动（优先视频）</option><option value="frames">仅关键帧轮播</option><option value="off">关闭</option></select></label>
 <label>界面动效<input id="motionPref" type="checkbox"></label>
 <h3>隐私</h3>
 <label>隐私模式<input id="privatePref" type="checkbox"></label>

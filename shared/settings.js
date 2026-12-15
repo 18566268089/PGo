@@ -14,7 +14,23 @@ const themes=[
 const modes=['custom','straight','gay','lesbian','transgender','all'];
 const qualityOptions=['best','2160','1440','1080','720','480','360'];
 const colChoices=platform.mobile?[0,1,2,3]:[0,2,3,4,5,6];
-let prefs={quality:'best',mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,cols:0,infinite:true,motion:true,private:false};
+const previewModes=['auto','frames','off'];
+const weightKeys=[['history','观看兴趣',7],['saved','收藏相似',6],['follow','关注作者',5],['related','相关主题',4],['explore','探索发现',2]];
+const weightPresets={
+ balanced:{history:7,saved:6,follow:5,related:4,explore:2},
+ interest:{history:9,saved:7,follow:3,related:4,explore:1},
+ follow:{history:4,saved:4,follow:10,related:2,explore:2},
+ explore:{history:3,saved:3,follow:3,related:4,explore:10}
+};
+function normalizeWeights(w){
+ const out={};
+ for(const [k,,def] of weightKeys){
+  const v=Number(w?.[k]);
+  out[k]=Number.isFinite(v)?Math.max(0,Math.min(10,Math.round(v))):def;
+ }
+ return out;
+}
+let prefs={quality:'best',mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,cols:0,infinite:true,previewMode:'auto',recWeights:normalizeWeights(),motion:true,private:false};
 function fillColSelect(sel){
  if(!sel)return;
  sel.replaceChildren(...colChoices.map(n=>{
@@ -27,7 +43,8 @@ function coverFor(f){
 }
 function restorePrefs(p){
  const cols=Number.isInteger(p?.cols)&&colChoices.includes(p.cols)?p.cols:0;
- prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,cols,infinite:p?.infinite!==false,motion:p?.motion!==false,private:p?.private===true};
+ const previewMode=previewModes.includes(p?.previewMode)?p.previewMode:'auto';
+ prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,cols,infinite:p?.infinite!==false,previewMode,recWeights:normalizeWeights(p?.recWeights),motion:p?.motion!==false,private:p?.private===true};
  applyPrefs();refreshHome();
 }
 function applyPrefs(){
@@ -50,6 +67,8 @@ function applyPrefs(){
  else body.style.removeProperty?.('--cols');
  $('#colsPref').value=$('#colsQuick').value=String(prefs.cols);
  $('#infinitePref').checked=prefs.infinite!==false;
+ $('#previewModePref').value=prefs.previewMode||'auto';
+ renderRecV2Controls();
  window.pgoInfinite?.sync?.();
  body.classList.toggle('private',prefs.private);
  body.classList.toggle('motion',prefs.motion);
@@ -80,12 +99,51 @@ function savePrefs(){
 }
 $('#settings').onclick=()=>{applyPrefs();$('#prefState').textContent=$('#disk').textContent;$('#preferences').showModal();if(platform.downloads)folderRequest('location')};
 $('#closePrefs').onclick=()=>$('#preferences').close();
-$('#resetLook').onclick=()=>{Object.assign(prefs,{theme:0,motion:true,compact:false,cols:0,infinite:true});savePrefs()};
+$('#resetLook').onclick=()=>{Object.assign(prefs,{theme:0,motion:true,compact:false,cols:0,infinite:true,previewMode:'auto'});savePrefs()};
 $('#colsPref').onchange=$('#colsQuick').onchange=e=>{
  const n=Number(e.target.value);
  if(colChoices.includes(n)){prefs.cols=n;savePrefs()}
 };
 $('#infinitePref').onchange=e=>{prefs.infinite=e.target.checked;savePrefs()};
+$('#previewModePref').onchange=e=>{if(previewModes.includes(e.target.value)){prefs.previewMode=e.target.value;savePrefs()}};
+function renderRecV2Controls(){
+ const box=$('#recV2Prefs');if(!box)return;
+ box.hidden=prefs.private;
+ const sliders=$('#weightSliders');
+ if(sliders){
+  sliders.replaceChildren(...weightKeys.map(([k,label])=>{
+   const row=node('label','weightRow',label),val=node('span','',String(prefs.recWeights[k]));
+   const rng=node('input','','');rng.type='range';rng.min='0';rng.max='10';rng.value=String(prefs.recWeights[k]);
+   rng.oninput=()=>{val.textContent=rng.value};
+   rng.onchange=()=>{prefs.recWeights[k]=Number(rng.value);window.pgoRecs?.reset?.();savePrefs()};
+   row.append(rng,val);return row;
+  }));
+ }
+ const chips=$('#blockChips');
+ if(chips&&window.pgoRecs?.getBlocks){
+  const b=window.pgoRecs.getBlocks();
+  const namesMap={authors:'作者',tags:'标签',keywords:'关键词'};
+  const list=['authors','tags','keywords'].flatMap(kind=>b[kind].map(v=>{
+   const btn=node('button','blockChip',namesMap[kind]+' · '+v+' ×');btn.type='button';
+   btn.onclick=()=>{window.pgoRecs.removeBlock(kind,v);renderRecV2Controls();refreshHome()};
+   return btn;
+  }));
+  chips.replaceChildren(...(list.length?list:[node('small','','暂无屏蔽规则')]));
+ }
+}
+$('#weightPresets').onclick=e=>{
+ const p=e.target?.dataset?.preset;
+ if(!p||!weightPresets[p])return;
+ prefs.recWeights={...weightPresets[p]};
+ window.pgoRecs?.reset?.();savePrefs();
+};
+$('#blockAdd').onclick=()=>{
+ const kind=$('#blockKind').value,val=$('#blockInput').value.trim();
+ if(!val)return;
+ if(window.pgoRecs?.addBlock?.(kind,val)){
+  $('#blockInput').value='';renderRecV2Controls();refreshHome();notify('已添加屏蔽规则');
+ }else notify('规则已存在或无效');
+};
 $('#privacy').onclick=()=>{prefs.private=!prefs.private;savePrefs()};
 $('#density').onclick=()=>{prefs.compact=!prefs.compact;savePrefs()};
 for(const k of ['compact','motion','private'])$('#'+k+'Pref').onchange=e=>{prefs[k]=e.target.checked;savePrefs()};

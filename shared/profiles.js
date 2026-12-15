@@ -95,10 +95,11 @@ function parseProfile(html,ref){
      }
     }
     const old=rows.get(url);
+    const mediabook=box.querySelector('[data-mediabook]')?.getAttribute('data-mediabook')||img?.getAttribute('data-mediabook')||a.getAttribute('data-mediabook')||'';
     const author=window.pgoCredits?window.pgoCredits.cardAuthor(box,ref):
       weekly?box.querySelector('.usernameWrap a,.username a,a[href*="/model/"],a[href*="/channels/"]')?.textContent.trim():undefined;
     rows.set(url,{url,title:old?.title||title,author:old?.author||author,duration:old?.duration||box.querySelector('.duration')?.textContent.trim(),
-     thumbs:[...new Set([...(old?.thumbs||[]),...thumbs])]});
+     mediabook:old?.mediabook||mediabook,thumbs:[...new Set([...(old?.thumbs||[]),...thumbs])]});
    }catch{}
   }
  }

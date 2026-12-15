@@ -54,6 +54,7 @@ function isHdVideo(v){
  return /\b(hd|4k|1080p|2160p|60fps|uhd)\b|高清/i.test(meta);
 }
 function hiddenByAdvancedFilter(item){
+ if(window.pgoRecs?.isBlocked?.(item)&&!activeFilter?.profile)return true;
  if(advFilter.duration){
   const sec=parseDurationSec(item.duration);
   if(sec==null)return true;

@@ -20,6 +20,29 @@ function rememberSearch(q){
  searches=[q,...searches.filter(x=>x.toLowerCase()!==q.toLowerCase())].slice(0,30);
  persist();
 }
+async function openFollowingUpdates(){
+ if(prefs.private||!following.length||!window.pgoRecs?.checkFollowingUpdates)return;
+ controller?.abort();window.pgoInfinite?.reset?.();
+ resetProfileUI();homeCache=null;listCache=null;activeFilter=null;query='';personalized=false;
+ section='followingFeed';clear('discover');window.scrollTo(0,0);grid.replaceChildren();
+ highlight('following');
+ $('#homeMode').hidden=true;$('#authorTabs').hidden=true;$('#profile').hidden=true;
+ $('#heading').textContent='关注动态';$('#page').textContent='';$('#prev').disabled=$('#next').disabled=true;
+ $('#loading').hidden=false;note.textContent='正在检查关注作者的最新作品…';
+ const res=await window.pgoRecs.checkFollowingUpdates((done,total)=>{
+  note.textContent='正在检查关注更新（'+done+' / '+total+'）…';
+ });
+ $('#loading').hidden=true;
+ if(section!=='followingFeed')return;
+ grid.replaceChildren(...res.items.map((item,i)=>{
+  const tile=card(item,i<4);
+  if(item.isNew)tile.classList.add('newRelease');
+  return tile;
+ }));
+ syncButtons();
+ note.textContent=res.items.length?'已检查 '+res.checked+' 位关注作者 · 共 '+res.items.length+' 条作品'+(res.newCount?' · 其中 '+res.newCount+' 条新发布':'')+(res.limited?'（触发限流，已暂停后续检查）':''):
+  '暂未获取到关注作者的最新作品'+(res.limited?'（源站限流，请稍后再试）':'');
+}
 function savedDialog(people){
  if(prefs.private)return;
  const dialog=$('#savedList');
@@ -29,7 +52,13 @@ function savedDialog(people){
  $('#enableSearch').hidden=$('#wipeSearch').hidden=people;
  $('#wipeSearch').disabled=!searches.length;
  $('#enableSearch').textContent=saveSearch?'暂停记录':'开启记录';
- $('#listEntries').replaceChildren(...(people?following:searches).map((entry,i)=>{
+ const rows=[];
+ if(people&&following.length&&window.pgoRecs?.checkFollowingUpdates){
+  const checkBtn=node('button','primary','检查关注更新动态');
+  checkBtn.onclick=()=>{dialog.close();openFollowingUpdates()};
+  rows.push(checkBtn);
+ }
+ $('#listEntries').replaceChildren(...rows,...(people?following:searches).map((entry,i)=>{
   const row=node('div','row',''),go=node('button','entry',people?entry.label+' · '+entry.value:entry);
   const remove=node('button','',people?'取消关注':'删除');
   go.onclick=()=>{

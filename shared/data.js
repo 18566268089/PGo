@@ -21,7 +21,7 @@ function normalize(data){
    if(!r.page||seen.has(r.page))continue;
    seen.add(r.page);
    const covers=coverSources(v),thumb=covers.urls[0]||'';
-   items.push({raw:v,covers,page:r.page,title:String(v.title||'未命名视频'),thumb,duration:String(v.duration||''),views:Number(v.views)});
+   items.push({raw:v,covers,page:r.page,title:String(v.title||'未命名视频'),thumb,previewVideo:previewVideoUrl(v),duration:String(v.duration||''),views:Number(v.views)});
   }catch{}
  }
  if(rows.length&&!items.length)throw Error('接口返回的视频链接无法识别。');
@@ -158,6 +158,20 @@ function coverSources(v){
  for(const field of ['default_thumb','thumb','thumbnail','thumbnail_url','thumb_url','thumb_medium','thumb_large','poster','image','thumbs','thumbnails'])add(v[field]);
  const all=[...urls],first=all[0],other=all.find(x=>new URL(x).host!==new URL(first).host);
  return {urls:[...new Set([first,other,...all].filter(Boolean))].slice(0,3),previews:all.slice(0,10),hosts:[...hosts],rejected};
+}
+function previewVideoUrl(v){
+ if(!v||typeof v!=='object')return '';
+ for(const key of ['mediabook','preview_video','previewVideo','preview_url','previewUrl','video_preview','preview']){
+  const raw=v[key];
+  if(typeof raw!=='string'||!raw.trim())continue;
+  try{
+   let s=raw.trim().replace(/&amp;/gi,'&').replace(/^http:/i,'https:');
+   if(s.startsWith('//'))s='https:'+s;
+   const u=new URL(s);
+   if(u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&/(^|\.)(phncdn\.com|pornhub\.com|phprcdn\.com)$/.test(u.hostname)&&/\.(?:webm|mp4)(?:$|\?)/i.test(u.pathname+u.search))return u.href;
+  }catch{}
+ }
+ return '';
 }
 let lastPlayer='未打开',listStarted=0,listElapsed=null;
 function mountCover(poster,item,priority){

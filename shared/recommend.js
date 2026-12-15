@@ -1,8 +1,41 @@
 // Session-only batches. Persist only explicit feedback and opt-in playback metrics.
 window.pgoRecs=(()=>{
  const sessions=new Map(),size=24;
- let muted=[],lastPrivate=false;
+ let muted=[],seenRecs=[],priorSeen=new Set(),blocks={authors:[],tags:[],keywords:[]},followSeen={},lastPrivate=false,saveSeenTimer=0;
+ const keyOf=page=>{try{return new URL(page).searchParams.get('viewkey')||page}catch{return page}};
  const labels=v=>['tags[]','categories[]'].flatMap(kind=>names(v,kind).slice(0,8).map(value=>({kind,value,key:kind+canonical(value)})));
+ function isBlocked(item){
+  if(prefs.private||!item)return false;
+  const raw=item.raw||{};
+  if(blocks.authors.length){
+   const people=[owner(raw)?.value||'',...names(raw,'stars[]')].map(canonical).filter(Boolean);
+   if(people.some(p=>blocks.authors.includes(p)))return true;
+  }
+  if(blocks.tags.length){
+   const ts=[...names(raw,'tags[]'),...names(raw,'categories[]')].map(canonical);
+   if(ts.some(t=>blocks.tags.includes(t)))return true;
+  }
+  if(blocks.keywords.length){
+   const title=String(item.title||raw.title||'').toLowerCase();
+   if(title&&blocks.keywords.some(k=>title.includes(k)))return true;
+  }
+  return false;
+ }
+ function addBlock(kind,raw){
+  if(!['authors','tags','keywords'].includes(kind))return false;
+  const val=kind==='keywords'?String(raw||'').trim().toLowerCase():canonical(String(raw||''));
+  if(!val||val.length>80||blocks[kind].includes(val))return false;
+  blocks[kind]=[val,...blocks[kind]].slice(0,100);
+  sessions.clear();
+  if(typeof persist==='function')persist();
+  return true;
+ }
+ function removeBlock(kind,val){
+  if(!['authors','tags','keywords'].includes(kind))return;
+  blocks[kind]=blocks[kind].filter(x=>x!==val);
+  sessions.clear();
+  if(typeof persist==='function')persist();
+ }
  function interests(){
   const saved=new Map(),history=new Map(),related=new Map(),avoided=new Map(),seen=new Set();
   function add(map,raw,weight){
@@ -39,44 +72,66 @@ window.pgoRecs=(()=>{
  }
  function plan(ctx,index,q,period=''){
   const used=new Set(),jobs=[],p=period?{period}:{};
+  const w=prefs.recWeights||{history:7,saved:6,follow:5,related:4,explore:2};
+  const qOf=(k,def)=>Number.isFinite(Number(w[k]))?Math.max(0,Math.min(10,Math.round(Number(w[k])))):def;
   function topic(map,reason,quota){
-   const tag=pick(new Map([...map].filter(([key])=>(ctx.related.get(key)?.weight||0)>0)),used);
+   if(quota<=0)return;
+   const filtered=new Map([...map].filter(([key,t])=>(ctx.related.get(key)?.weight||0)>0&&!blocks.tags.includes(canonical(t.value))));
+   const tag=pick(filtered,used);
    if(tag)jobs.push({args:{kind:tag.kind,value:tag.value,sort:'relevance',page:1+index%10,...p},reason:reason+' · '+tag.value,quota});
   }
-  topic(ctx.history,'观看兴趣',7);
-  topic(ctx.saved,'收藏相似',6);
-  if(following.length){
-   const f=following[index%following.length];
-   const page=1+Math.floor(index/(following.length*3))%10;
+  topic(ctx.history,'观看兴趣',qOf('history',7));
+  topic(ctx.saved,'收藏相似',qOf('saved',6));
+  const followQ=qOf('follow',5);
+  const allowedFollow=following.filter(f=>!blocks.authors.includes(canonical(f.value)));
+  if(followQ>0&&allowedFollow.length){
+   const f=allowedFollow[index%allowedFollow.length];
+   const page=1+Math.floor(index/(allowedFollow.length*3))%10;
    const args=f.author?{q:f.value}:{kind:'stars[]',value:f.value};
-   jobs.push({ref:f.profile?f:null,args:{...args,sort:'newest',page,...p},author:f,reason:'关注 · '+f.value,quota:5});
+   jobs.push({ref:f.profile?f:null,args:{...args,sort:'newest',page,...p},author:f,reason:'关注 · '+f.value,quota:followQ});
   }
-  topic(ctx.related,'相关主题',4);
-  jobs.push({args:{q,sort:['weekly','newest','featured'][index%3],page:1+Math.floor(index/3)%50,...p},reason:'探索',quota:2});
+  topic(ctx.related,'相关主题',qOf('related',4));
+  const exploreQ=qOf('explore',2);
+  if(exploreQ>0||!jobs.length){
+   const exploreIndex=index+Math.floor(seenRecs.length/size);
+   jobs.push({args:{q,sort:['weekly','newest','featured'][exploreIndex%3],page:1+Math.floor(exploreIndex/3)%50,...p},reason:'探索',quota:exploreQ||2});
+  }
   return jobs;
  }
  function mix(groups,ctx){
-  const used=new Set(),out=[],authors=new Map();
+  const used=new Set(),out=[],authors=new Map(),tagCounts=new Map();
+  let lastAuthor='',lastTag='';
   for(const group of groups){
    group.pool=group.items.map(item=>{
     let score=0;
-    for(const {key} of labels(item.raw))score+=(ctx.related.get(key)?.weight||0)-(ctx.avoided.get(key)||0)*3;
+    const itemLabels=labels(item.raw);
+    for(const {key} of itemLabels)score+=(ctx.related.get(key)?.weight||0)-(ctx.avoided.get(key)||0)*3;
     const author=canonical(owner(item.raw)?.value||'');
-    return {item,author,score:score+Math.random()*2};
+    const primaryTag=itemLabels[0]?.key||'';
+    return {item,author,primaryTag,score:score+Math.random()*2};
    }).sort((a,b)=>b.score-a.score);
    group.taken=0;
   }
-  // Weighted interleaving redistributes slots when a source runs out.
+  // Weighted interleaving with author & tag frequency caps and adjacent de-clustering.
   for(const relaxed of [false,true]){
    while(out.length<size){
     let best=null,choice;
     for(const g of groups){
-     const candidate=g.pool.find(c=>!used.has(c.item.page)&&(relaxed||!c.author||(authors.get(c.author)||0)<5));
+     const candidate=g.pool.find(c=>{
+      if(used.has(c.item.page))return false;
+      if(relaxed)return true;
+      if(c.author&&(authors.get(c.author)||0)>=2)return false;
+      if(c.primaryTag&&(tagCounts.get(c.primaryTag)||0)>=3)return false;
+      if((c.author&&c.author===lastAuthor)||(c.primaryTag&&c.primaryTag===lastTag))return false;
+      return true;
+     })||(!relaxed?g.pool.find(c=>!used.has(c.item.page)&&(!c.author||(authors.get(c.author)||0)<2)&&(!c.primaryTag||(tagCounts.get(c.primaryTag)||0)<3)):null);
      if(candidate&&(!best||(g.taken+1)/g.quota<(best.taken+1)/best.quota)){best=g;choice=candidate}
     }
     if(!best)break;
     best.taken++;used.add(choice.item.page);
     if(choice.author)authors.set(choice.author,(authors.get(choice.author)||0)+1);
+    if(choice.primaryTag)tagCounts.set(choice.primaryTag,(tagCounts.get(choice.primaryTag)||0)+1);
+    lastAuthor=choice.author;lastTag=choice.primaryTag;
     out.push({...choice.item,reason:best.reason});
    }
   }
@@ -92,6 +147,7 @@ window.pgoRecs=(()=>{
   const old=state.pages.get(n);
   if(old&&(action==='prev'||action==='next'))return old;
   const blocked=new Set(state.history.flat());
+  const blockedKeys=prefs.private?new Set():priorSeen;
   for(const i of previous?.all||[])blocked.add(i.page);
   if(!prefs.private)for(const m of muted)blocked.add(m.page);
   const ctx=personal?interests():null;
@@ -122,7 +178,7 @@ window.pgoRecs=(()=>{
      if(job.author)items=items.filter(i=>matches(i.raw,job.author));
     }
     received=true;
-    group.items=items.filter(i=>!blocked.has(i.page)&&!ctx?.seen.has(i.page)&&!hiddenByPreference(i.raw)&&!(typeof hiddenByAdvancedFilter==='function'&&hiddenByAdvancedFilter(i)));
+    group.items=items.filter(i=>!blocked.has(i.page)&&!blockedKeys.has(keyOf(i.page))&&!ctx?.seen.has(i.page)&&!hiddenByPreference(i.raw)&&!isBlocked(i)&&!(typeof hiddenByAdvancedFilter==='function'&&hiddenByAdvancedFilter(i)));
    }catch(e){error=e;if(/429|限流|拒绝访问|验证/.test(e.message))limited=true}
    return group;
   }
@@ -161,6 +217,12 @@ window.pgoRecs=(()=>{
    throw Error('暂时没有符合条件的新视频，请稍后再试');
   }
   state.history.push(items.map(i=>i.page));if(state.history.length>12)state.history.shift();
+  if(!prefs.private){
+   const freshKeys=items.map(i=>keyOf(i.page));
+   seenRecs=[...new Set([...freshKeys,...seenRecs])].slice(0,500);
+   clearTimeout(saveSeenTimer);
+   saveSeenTimer=setTimeout(()=>{if(typeof persist==='function')persist()},1500);
+  }
   const result={all:items,batch:true,personal,n,order,fallback:trace.includes('切换至最新发布')};
   if(action==='refresh'||action==='open')for(const k of state.pages.keys())if(k>n)state.pages.delete(k);
   state.pages.set(n,result);
@@ -184,13 +246,66 @@ window.pgoRecs=(()=>{
  $('#historyHint').after(reset);
  reset.onclick=()=>{
   if(prefs.private||!window.confirm('清空不感兴趣记录？'))return;
-  muted=[];sessions.clear();persist();notify('已清空');
+  muted=[];seenRecs=[];priorSeen.clear();sessions.clear();persist();notify('已清空');
  };
+ async function checkFollowingUpdates(onProgress){
+  if(prefs.private||!following.length)return {items:[],newCount:0,checked:0,limited:false};
+  const targets=following.filter(f=>!blocks.authors.includes(canonical(f.value))).slice(0,8);
+  const out=[],seen=new Set();
+  let checked=0,newCount=0,limited=false;
+  const ctrl=new AbortController();
+  for(let i=0;i<targets.length&&!limited;i+=2){
+   const wave=targets.slice(i,i+2);
+   await Promise.all(wave.map(async f=>{
+    const pk=personKey(f),prevLatest=followSeen[pk]||'';
+    try{
+     let list=[];
+     if(f.profile){
+      const ref=profileRef('https://www.pornhub.com/'+f.profile);
+      if(ref)list=(await getProfilePage(ref,1,ctrl.signal,[])).items;
+     }else{
+      const args=f.author?{q:f.value,sort:'newest',page:1}:{kind:'stars[]',value:f.value,sort:'newest',page:1};
+      const data=await readList(args,ctrl.signal,[]);
+      list=normalize(data).filter(x=>matches(x.raw,f));
+     }
+     checked++;
+     list=list.filter(x=>!isBlocked(x)&&!hiddenByPreference(x.raw)).slice(0,4);
+     if(list.length){
+      const firstKey=keyOf(list[0].page);
+      const prevIdx=prevLatest?list.findIndex(x=>keyOf(x.page)===prevLatest):-1;
+      list.forEach((item,idx)=>{
+       if(seen.has(item.page))return;
+       seen.add(item.page);
+       const isNew=!!prevLatest&&(prevIdx<0?idx===0:idx<prevIdx);
+       if(isNew)newCount++;
+       out.push({...item,isNew,reason:(isNew?'新发布 · ':'关注 · ')+f.value});
+      });
+      followSeen[pk]=firstKey;
+     }
+    }catch(e){if(/429|限流|拒绝访问|验证/.test(e?.message||''))limited=true}
+    onProgress?.(checked,targets.length);
+   }));
+   if(i+2<targets.length&&!limited)await new Promise(r=>setTimeout(r,350));
+  }
+  out.sort((a,b)=>(b.isNew?1:0)-(a.isNew?1:0));
+  if(typeof persist==='function')persist();
+  return {items:out,newCount,checked,limited};
+ }
  function privacy(){
   reset.hidden=prefs.private;
   if(prefs.private||!recording)window.pgoVideo?.forget();
   if(lastPrivate!==prefs.private){sessions.clear();lastPrivate=prefs.private}
  }
- return {batch,decorate,privacy,reset:()=>sessions.clear(),snapshot:()=>muted,
+ return {batch,decorate,privacy,reset:()=>{sessions.clear();seenRecs=[];priorSeen.clear()},snapshot:()=>muted,
+  isBlocked,addBlock,removeBlock,getBlocks:()=>({authors:[...blocks.authors],tags:[...blocks.tags],keywords:[...blocks.keywords]}),
+  seenCount:()=>seenRecs.length,checkFollowingUpdates,
+  snapshotV2:()=>({seen:seenRecs.slice(0,500),blocks,followSeen}),
+  restoreV2:data=>{
+   seenRecs=Array.isArray(data?.seen)?data.seen.filter(s=>typeof s==='string'&&s.length<=120).slice(0,500):[];
+   priorSeen=new Set(seenRecs);
+   const cleanList=a=>Array.isArray(a)?[...new Set(a.filter(s=>typeof s==='string'&&s.trim()&&s.length<=80).map(s=>s.trim()))].slice(0,100):[];
+   blocks={authors:cleanList(data?.blocks?.authors),tags:cleanList(data?.blocks?.tags),keywords:cleanList(data?.blocks?.keywords)};
+   followSeen=data?.followSeen&&typeof data.followSeen==='object'&&!Array.isArray(data.followSeen)?{...data.followSeen}:{};
+  },
   restore:data=>{muted=Array.isArray(data)?data.filter(m=>m?.page&&Array.isArray(m.keys)).slice(0,200):[]}};
 })();

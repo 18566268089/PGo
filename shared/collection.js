@@ -4,7 +4,7 @@ function pack(i){
  return {...signals(i.raw),url:i.page,title:i.title,thumb:i.thumb,thumbs:i.covers?.urls.filter(x=>x!==i.thumb).slice(0,1),duration:i.duration,views:Number.isFinite(i.views)?i.views:undefined,at:i.at,position:i.position,watch:i.watch};
 }
 function snapshot(){
- return JSON.stringify({muted:window.pgoRecs?.snapshot(),prefs,following,searches,saveSearch,folders:folders.map(f=>({name:f.name,cover:f.cover,items:f.items.map(pack)})),recent:recent.map(pack),queue:queue.map(pack),recording});
+ return JSON.stringify({muted:window.pgoRecs?.snapshot(),recV2:window.pgoRecs?.snapshotV2?.(),prefs,following,searches,saveSearch,folders:folders.map(f=>({name:f.name,cover:f.cover,items:f.items.map(pack)})),recent:recent.map(pack),queue:queue.map(pack),recording});
 }
 function unpack(videos=[]){
  return normalize({videos}).map(i=>({...i,at:i.raw.at,position:i.raw.position,watch:i.raw.watch}));
@@ -14,6 +14,7 @@ function restore(data){
  if(list?.length)folders=list;
  following=data.following||[];searches=data.searches||[];saveSearch=data.saveSearch===true;
  window.pgoRecs?.restore(data.muted);
+ window.pgoRecs?.restoreV2?.(data.recV2);
  restorePrefs(data.prefs);
  selected=0;recent=unpack(data.recent);recording=data.recording===true;
  queue.splice(0,queue.length,...unpack(data.queue));syncButtons();

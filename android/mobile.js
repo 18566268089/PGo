@@ -77,6 +77,9 @@ function renderShelf(){
    shelf.append(node('p','',prefs.private?'隐私模式下已隐藏关注列表':'关注作者后，可以从这里查看作品。'),
     prefs.private?button('退出隐私模式',click('privacy')):button('查找作者',click('people')));return;
   }
+  const updatesBtn=button('检查关注作者更新动态',()=>openFollowingUpdates());
+  updatesBtn.className='primary followUpdatesBtn';
+  shelf.append(updatesBtn);
   for(const f of following){
    const row=node('div','person',''),go=button(f.value,()=>{
     if(f.profile)loadProfile({...profileRef('https://www.pornhub.com/'+f.profile),...f},1,false);
@@ -120,13 +123,13 @@ function sync(){
  tabs.hidden=watch||!home;shelf.hidden=watch||!own;
  if(!watch)$('#feed').hidden=own||personal||catalogOpen;
  if(watch&&currentItem)$('#starNow').textContent=folders.some(f=>contains(f,currentItem))?'★ 已收藏':'☆ 收藏';
- const index=section==='following'?2:personal||section==='mine'?3:catalogOpen||['browse','people'].includes(section)?1:0;
+ const index=section==='following'||section==='followingFeed'?2:personal||section==='mine'?3:catalogOpen||['browse','people'].includes(section)?1:0;
  [...dock.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
  brand.hidden=!home;heading.hidden=home;history.hidden=!home;privacy.hidden=!home;
  privacy.setAttribute('aria-pressed',String(prefs.private));
  settings.hidden=section!=='mine';past.hidden=header.hidden||home||prefs.private;
  back.hidden=home||own||catalogOpen;
- heading.textContent=({mine:'我的',following:'我的关注',queue:'播放队列',favorites:'收藏夹',recent:'观看历史'})[section]||
+ heading.textContent=({mine:'我的',following:'我的关注',followingFeed:'关注动态',queue:'播放队列',favorites:'收藏夹',recent:'观看历史'})[section]||
  (catalogOpen?'发现':section==='people'?'作者主页':query?'搜索结果':'分类');
  tabButtons[1].disabled=prefs.private;
  tabButtons.forEach((b,i)=>b.classList.toggle('chosen',i===(personalized?1:sort.value==='newest'?3:sort.value==='featured'?0:2)));
@@ -138,6 +141,7 @@ function sync(){
 }
 window.mobileBack=()=>{
  if(playing&&!mini){$('#minimize').click();return true}
+ if(section==='followingFeed'){panel('following');return true}
  if(['recent','queue','favorites'].includes(section)){panel('mine');return true}
  if(section!=='discover'||query||activeFilter||page>1){$('#discover').click();return true}
  if(mini){stopPlayback();return true}
