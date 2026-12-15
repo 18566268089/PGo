@@ -60,6 +60,12 @@ const batch=(overrides={})=>api.batch({order:'weekly',n:1,action:'refresh',q:'',
  const afterRestart=await batch({order:'weekly'});
  assert(!afterRestart.all.some(i=>snapBefore.all.some(old=>old.page===i.page)),'Cross-session dedup filters old items');
  assert.equal(afterRestart.all[0].page,'brandnew1');
+ // When ALL returned videos are already in priorSeen, gracefully fall back instead of blank error
+ api.reset();
+ api.restoreV2(savedV2);
+ reply=()=>snapBefore.all;
+ const fallbackBatch=await batch({order:'weekly'});
+ assert(fallbackBatch.all.length>0,'Gracefully falls back when all items were previously seen');
  // Blocklist: author, tag, keyword
  api.addBlock('authors','badcreator');
  api.addBlock('tags','badtag');

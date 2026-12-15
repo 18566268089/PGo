@@ -153,6 +153,7 @@ window.pgoRecs=(()=>{
   const ctx=personal?interests():null;
   const start=state.cursor;
   let error,limited=false,received=false,advance=1;
+  const seenFallback=[];
   const deadline=Date.now()+24000;
   async function fetchGroup(job){
    if(!personal)return readGroup(job,signal);
@@ -178,7 +179,15 @@ window.pgoRecs=(()=>{
      if(job.author)items=items.filter(i=>matches(i.raw,job.author));
     }
     received=true;
-    group.items=items.filter(i=>!blocked.has(i.page)&&!blockedKeys.has(keyOf(i.page))&&!ctx?.seen.has(i.page)&&!hiddenByPreference(i.raw)&&!isBlocked(i)&&!(typeof hiddenByAdvancedFilter==='function'&&hiddenByAdvancedFilter(i)));
+    const eligible=items.filter(i=>!blocked.has(i.page)&&!ctx?.seen.has(i.page)&&!hiddenByPreference(i.raw)&&!isBlocked(i)&&!(typeof hiddenByAdvancedFilter==='function'&&hiddenByAdvancedFilter(i)));
+    const fresh=eligible.filter(i=>!blockedKeys.has(keyOf(i.page)));
+    if(!fresh.length&&eligible.length&&seenFallback.length<size){
+     for(const it of eligible){
+      if(!seenFallback.some(x=>x.page===it.page))seenFallback.push(it);
+      if(seenFallback.length>=size)break;
+     }
+    }
+    group.items=fresh;
    }catch(e){error=e;if(/429|限流|拒绝访问|验证/.test(e.message))limited=true}
    return group;
   }
@@ -208,6 +217,10 @@ window.pgoRecs=(()=>{
     items=(await fetchGroup({args:{q,sort:'newest',page:1+start%50,...p}})).items;
     if(items.length)trace.push('切换至最新发布');
    }
+  }
+  if(!items.length&&seenFallback.length){
+   items=seenFallback.slice(0,size);
+   trace.push('已放宽历史去重');
   }
   if(signal.aborted)throw new DOMException('请求超时','AbortError');
   if(!items.length&&!received&&error)throw error;

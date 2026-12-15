@@ -395,7 +395,7 @@ window.pgoInfinite=(()=>{
  }
  function sync(){
   if(!sentinel)return;
-  const active=prefs.infinite!==false&&!$('#feed').hidden&&!$('#next').disabled&&page<999&&!(activeFilter?.author&&!activeFilter?.profile);
+  const active=prefs.infinite!==false&&!$('#feed').hidden&&!$('#next').disabled&&page<999&&grid.children.length>0&&!(activeFilter?.author&&!activeFilter?.profile);
   if(grid.children.length>=MAX_ITEMS&&active){
    sentinel.hidden=false;sentinel.textContent='已加载 '+grid.children.length+' 个视频，可点击下方「下一页」继续';
    return;
@@ -523,7 +523,7 @@ $('#findAuthor').onclick=()=>person(true);$('#findStar').onclick=()=>person(fals
 $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#findProfile').onclick()};
 
 $('#diagnose').onclick=async()=>{
- const report=['PGo 0.18.3',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.18.4',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
  try{await navigator.clipboard.writeText(report);notify('诊断信息已复制')}catch{window.prompt('复制诊断信息',report)}
 };
 
