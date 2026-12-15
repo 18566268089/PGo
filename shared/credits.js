@@ -125,6 +125,7 @@ window.pgoCredits=(()=>{
   render(f);$('#detailState').textContent=info+' · '+diagnostic;
   if(!f)return;
   currentItem.raw={...currentItem.raw,uploader:pack(f)};
+  window.pgoVertical?.onMetaUpdated?.(currentItem);
   refreshSaved(currentItem);
   const idx=indexOfItem(currentItem);
   if(idx>=0){queue[idx]=currentItem;renderRail();if(section==='queue')renderQueue()}

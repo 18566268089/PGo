@@ -26,12 +26,12 @@
  setToggleIcon(true);
  $('#miniNext').before(toggle);toggle.hidden=true;
  toggle.onclick=()=>send('toggle');
- function close(){
+ function close(keepWarm){
   if(!session)return;
-  window.pgoWarm?.stop();session=null;toggle.hidden=true;previous='';send('close').catch(()=>{});
+  window.pgoWarm?.stop();session=null;toggle.hidden=true;previous='';send('close',keepWarm?{keepWarm:true}:{}).catch(()=>{});
  }
  function open(r){
-  close();serial++;session=r;lastPlayer='原生解析中';
+  close(true);serial++;session=r;lastPlayer='原生解析中';
   stage.replaceChildren(node('small','','正在解析视频…'));msg.textContent=lastPlayer;
   const token=serial;
   const position=watchLog.begin(token,r.page);
@@ -56,8 +56,11 @@
   toggle.hidden=false;setToggleIcon(on);
  }
  window.pgoVideo={warm:id=>send('warm',{id}).catch(()=>{}),
+  preload:ids=>send('preload',{ids}).catch(()=>{}),
   running:(token,on)=>{if(session&&token===serial)on?window.pgoWarm?.playing():window.pgoWarm?.pause()},
   forget:watchLog.forget,open,close,failed,state,progress:watchLog.progress,expand:()=>setMini(false),layout,
+  vmeta:meta=>send('vmeta',meta).catch(()=>{}),
+  verticalAction:act=>window.pgoVertical?.action?.(act),
   verticalSwipe:dir=>window.pgoVertical?.swipe?.(dir),
   verticalLike:()=>window.pgoVertical?.doubleLike?.()};
 })();

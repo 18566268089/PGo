@@ -67,6 +67,7 @@ async function details(r,summary){
  if(!v){status.textContent=info;rel.textContent='暂无可匹配的数据';return}
  $('#title').textContent=v.title||'视频详情';
  currentItem=normalize({videos:[{...v,url:r.page}]})[0]||currentItem;
+ window.pgoVertical?.onMetaUpdated?.(currentItem);
  $('#miniName').textContent=currentItem.title;refreshSaved(currentItem);
  const position=indexOfItem(currentItem);
  if(position>=0){queue[position]=currentItem;renderRail();if(section==='queue')renderQueue()}

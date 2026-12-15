@@ -4,13 +4,17 @@ import android.app.*
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.*
+import android.text.TextUtils
 import android.util.Rational
 import android.view.*
 import android.webkit.WebView
 import android.widget.*
 import androidx.media3.common.*
 import androidx.media3.datasource.*
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.*
 import java.net.URL
@@ -21,6 +25,7 @@ import kotlin.math.*
 class Playback(private val host:Activity,frame:FrameLayout,private val web:WebView) {
     private val handler=Handler(Looper.getMainLooper())
     private val worker=Executors.newFixedThreadPool(2)
+    private val preloadWorker=Executors.newSingleThreadExecutor()
     private val box=FrameLayout(host).apply{setBackgroundColor(Color.BLACK);visibility=View.GONE}
     private val screen=TextureView(host)
     private val bar=LinearLayout(host).apply{gravity=Gravity.CENTER_VERTICAL;setBackgroundColor(0xb0121319.toInt())}
@@ -38,30 +43,119 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private val speed=label("1×")
     private val full=label("全屏")
     private val pipButton=label("画中画")
+    private val vRail=LinearLayout(host).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;visibility=View.GONE}
+    private fun circleBg(color:Int,stroke:Int=0)=android.graphics.drawable.GradientDrawable().apply{
+        shape=android.graphics.drawable.GradientDrawable.OVAL;setColor(color)
+        if(stroke!=0)setStroke(dp(1),stroke)
+    }
+    private fun vBtn(text:String,bg:Int=0x88141620.toInt(),fg:Int=Color.WHITE)=TextView(host).apply{
+        this.text=text;setTextColor(fg);textSize=17f;gravity=Gravity.CENTER;background=circleBg(bg)
+    }
+    private val vAvatar=vBtn("P",0xd8ffad59.toInt(),0xff181410.toInt())
+    private val vLike=vBtn("♡")
+    private val vStar=vBtn("☆")
+    private val vNope=vBtn("✕",0x88141620.toInt(),0xffff9b82.toInt())
+    private val vDown=vBtn("↓")
+    private val vInfoBox=LinearLayout(host).apply{
+        orientation=LinearLayout.VERTICAL;visibility=View.GONE
+        background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(0x0007080c,0x5807080c.toInt(),0x8c07080c.toInt()))
+        setPadding(dp(14),dp(14),dp(68),dp(6))
+    }
+    private val vAuthorText=TextView(host).apply{
+        setTextColor(0xd8ffffff.toInt());textSize=15f;setTypeface(null,Typeface.BOLD)
+        maxLines=1;ellipsize=TextUtils.TruncateAt.END
+    }
+    private val vTitleText=TextView(host).apply{
+        setTextColor(0xb8eceef5.toInt());textSize=13f;maxLines=2;ellipsize=TextUtils.TruncateAt.END
+        setPadding(0,dp(3),0,0)
+    }
+    private val vTagsText=TextView(host).apply{
+        setTextColor(0xb8ffad59.toInt());textSize=11.5f;maxLines=1;ellipsize=TextUtils.TruncateAt.END
+        setPadding(0,dp(3),0,0)
+    }
+    private val vHintText=TextView(host).apply{
+        text="↑↓ 切视频 · ← 左滑作者主页 · 双击喜欢"
+        setTextColor(0x88cfd3e0.toInt());textSize=10.5f;maxLines=1
+        setPadding(0,dp(2),0,0)
+    }
+    private class WarmEntry(val id:String,val task:Transfer,val sources:List<Source>,val time:Long)
     private var serial=0
     private var player:ExoPlayer?=null
     private var task:Transfer?=null
     private var sources=listOf<Source>()
-    private var warming:Transfer?=null
-    private var warmed=listOf<Source>()
-    private var warmTime=0L
+    private val warmPool=LinkedHashMap<String,WarmEntry>()
+    private var prePlayer:ExoPlayer?=null
+    private var preId=""
+    private var preSource:Source?=null
+    private var preloadSeq=0
     private var limitHeight=Int.MAX_VALUE
     private var attempts=0
     private var selected:Source?=null
     private var pendingPosition=0L
     private var bufferingAt=0L
+    private fun releasePrePlayer(){
+        val old=prePlayer;prePlayer=null;preId="";preSource=null;old?.release()
+    }
+    private fun clearPreload(){
+        preloadSeq++;releasePrePlayer()
+        for(e in warmPool.values)e.task.stop()
+        warmPool.clear()
+    }
     private fun warm(id:String){
-        warming?.stop();warming=null;warmed=emptyList()
-        if(!id.matches(Regex("[a-zA-Z0-9_-]{4,100}")))return
-        val next=Transfer(id){}
-        warming=next
-        worker.execute{
-            val choices=runCatching{next.sources()}.getOrNull()?:return@execute
-            handler.post{if(warming===next){warmed=choices;warmTime=SystemClock.elapsedRealtime()}}
+        preload(if(id.isEmpty())emptyList() else listOf(id))
+    }
+    private fun preload(ids:List<String>){
+        val currentId=task?.id?:""
+        val targets=ids.filter{it.matches(Regex("[a-zA-Z0-9_-]{4,100}"))&&it!=currentId}.distinct().take(3)
+        val seq=++preloadSeq
+        if(targets.isEmpty()){clearPreload();return}
+        if(preId.isNotEmpty()&&preId!=targets.first())releasePrePlayer()
+        val now=SystemClock.elapsedRealtime()
+        val targetSet=targets.toSet()
+        val it=warmPool.entries.iterator()
+        while(it.hasNext()){
+            val entry=it.next()
+            if(entry.key !in targetSet||now-entry.value.time>120000){entry.value.task.stop();it.remove()}
+        }
+        val firstId=targets.first()
+        for(id in targets){
+            val existing=warmPool[id]
+            if(existing!=null&&now-existing.time<120000){
+                if(id==firstId&&preId!=id)prebufferNext(seq,existing)
+                continue
+            }
+            preloadWorker.execute{
+                if(seq!=preloadSeq)return@execute
+                val t=Transfer(id){}
+                val choices=runCatching{t.sources()}.getOrNull()
+                if(choices.isNullOrEmpty()){t.stop();return@execute}
+                handler.post{
+                    if(seq!=preloadSeq||task?.id==id){t.stop();return@post}
+                    val entry=WarmEntry(id,t,choices,SystemClock.elapsedRealtime())
+                    warmPool.put(id,entry)?.task?.stop()
+                    if(id==firstId&&preId!=id)prebufferNext(seq,entry)
+                }
+            }
         }
     }
+    private fun prebufferNext(seq:Int,entry:WarmEntry){
+        if(seq!=preloadSeq||task?.id==entry.id||preId==entry.id)return
+        val src=runCatching{entry.task.playable(entry.sources,limitHeight)}.getOrNull()?:return
+        releasePrePlayer()
+        val loadControl=DefaultLoadControl.Builder().setBufferDurationsMs(2500,6000,800,1200).build()
+        val p=runCatching{ExoPlayer.Builder(host).setLoadControl(loadControl).build()}.getOrNull()?:return
+        prePlayer=p;preId=entry.id;preSource=src
+        p.volume=0f
+        p.addListener(object:Player.Listener{
+            override fun onPlayerError(error:PlaybackException){if(prePlayer===p)releasePrePlayer()}
+        })
+        runCatching{
+            p.setMediaSource(buildMediaSource(entry.task,src))
+            p.prepare();p.playWhenReady=false
+        }.onFailure{releasePrePlayer()}
+    }
     fun networkChanged(){
-        warm("")
+        clearPreload()
         if(player?.playbackState==Player.STATE_BUFFERING&&!switched){
             sources=emptyList();recover()
         }
@@ -114,8 +208,10 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     }
     private fun controls(show:Boolean){
         val display=show&&!mini&&!inPip
-        bar.visibility=if(display)View.VISIBLE else View.GONE
-        options.visibility=bar.visibility
+        val vDocked=vertical&&!mini&&!inPip&&!landscape&&task!=null
+        bar.setBackgroundColor(if(vDocked)0x6608090e.toInt() else 0xb0121319.toInt())
+        bar.visibility=if(vDocked||display)View.VISIBLE else View.GONE
+        options.visibility=if(display)View.VISIBLE else View.GONE
         handler.removeCallbacks(hide)
         if(display&&!seeking)handler.postDelayed(hide,3500)
     }
@@ -134,7 +230,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private val gestures=GestureDetector(host,object:GestureDetector.SimpleOnGestureListener(){
         override fun onDown(e:MotionEvent):Boolean{seekTarget=-1;return true}
         override fun onSingleTapConfirmed(e:MotionEvent):Boolean{
-            if(mini)js("expand()") else controls(!bar.isShown)
+            if(mini)js("expand()") else if(vertical&&!landscape)controls(!options.isShown) else controls(!bar.isShown)
             return true
         }
         override fun onDoubleTap(e:MotionEvent):Boolean{
@@ -149,7 +245,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 js(if(dy<0)"verticalSwipe('next')" else "verticalSwipe('prev')")
                 return true
             }
-            if(abs(dx)>abs(dy)&&dx>dp(60)){
+            if(abs(dx)>abs(dy)&&dx<-dp(60)){
                 js("verticalSwipe('author')")
                 return true
             }
@@ -178,6 +274,17 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         if(host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))options.addView(pipButton)
         box.addView(bar,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         box.addView(options,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END))
+        vInfoBox.addView(vAuthorText);vInfoBox.addView(vTitleText);vInfoBox.addView(vTagsText);vInfoBox.addView(vHintText)
+        box.addView(vInfoBox,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply{bottomMargin=dp(42)})
+        vAuthorText.setOnClickListener{js("verticalAction('author')")}
+        val vlp=LinearLayout.LayoutParams(dp(42),dp(42)).apply{topMargin=dp(10)}
+        for(b in listOf(vAvatar,vLike,vStar,vNope,vDown))vRail.addView(b,LinearLayout.LayoutParams(vlp))
+        box.addView(vRail,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.BOTTOM).apply{rightMargin=dp(10);bottomMargin=dp(52)})
+        vAvatar.setOnClickListener{js("verticalAction('author')")}
+        vLike.setOnClickListener{js("verticalAction('like')")}
+        vStar.setOnClickListener{js("verticalAction('star')")}
+        vNope.setOnClickListener{js("verticalAction('nope')")}
+        vDown.setOnClickListener{js("verticalAction('download')")}
         box.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->resize()}
         box.setOnTouchListener{_,event->
             gestures.onTouchEvent(event)
@@ -229,7 +336,11 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val fill=inPip||landscape
         box.visibility=if(task!=null&&(fill||visible))View.VISIBLE else View.GONE
         box.layoutParams=if(fill)FrameLayout.LayoutParams(-1,-1) else bounds
-        if(mini||inPip){controls(false);showHint("")}
+        val showVert=vertical&&!mini&&!fill&&task!=null
+        vRail.visibility=if(showVert)View.VISIBLE else View.GONE
+        vInfoBox.visibility=if(showVert)View.VISIBLE else View.GONE
+        if(showVert){bar.setBackgroundColor(0x6608090e.toInt());bar.visibility=View.VISIBLE}
+        else if(mini||inPip){controls(false);showHint("")}
     }
     private fun fullscreen(on:Boolean){
         landscape=on;full.text=if(on)"退出" else "全屏"
@@ -248,16 +359,28 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         if(a.getString("action")=="open"){
             val id=a.getString("id")
             require(id.matches(Regex("[a-zA-Z0-9_-]{4,100}")))
-            val hot=warming?.id==id&&warmed.isNotEmpty()&&SystemClock.elapsedRealtime()-warmTime<90000
-            close();played=0;covered=0;startedAt=0;serial=token
-            if(hot){
-                task=warming;sources=warmed;warming=null;warmed=emptyList()
-            }else{warm("");task=Transfer(id){}}
+            val hitPre=if(preId==id&&prePlayer!=null&&preSource!=null)Triple(prePlayer!!,preSource!!,true) else null
+            if(hitPre!=null){prePlayer=null;preId="";preSource=null}
+            val hitWarm=warmPool.remove(id)?.takeIf{SystemClock.elapsedRealtime()-it.time<120000&&it.sources.isNotEmpty()}
+            close(keepWarm=true);played=0;covered=0;startedAt=0;serial=token
             val pos=a.optLong("position",0L).coerceAtLeast(0)
+            if(hitPre!=null&&hitWarm!=null){
+                task=hitWarm.task;sources=hitWarm.sources;selected=hitPre.second
+                adoptPrePlayer(hitPre.first,hitPre.second,pos,true);return
+            }
+            hitPre?.first?.release()
+            if(hitWarm!=null){
+                task=hitWarm.task;sources=hitWarm.sources
+            }else{task=Transfer(id){}}
             resolve(Int.MAX_VALUE,pos,true);return
         }
         if(token!=serial)return
         if(a.optString("action")=="warm"){if(task!=null||a.optString("id").isEmpty())warm(a.optString("id"));return}
+        if(a.optString("action")=="preload"){
+            val arr=a.optJSONArray("ids")
+            val list=if(arr!=null)(0 until arr.length()).mapNotNull{arr.optString(it).takeIf{s->s.isNotEmpty()}} else emptyList()
+            preload(list);return
+        }
         if(task==null)return
         when(a.optString("action")){
             "layout"->{
@@ -268,8 +391,27 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 }
                 mini=a.optBoolean("mini");vertical=a.optBoolean("vertical");visible=a.optBoolean("visible");layout()
             }
+            "vmeta"->{
+                val initial=a.optString("author","P").ifBlank{"P"}.take(1)
+                val liked=a.optBoolean("liked")
+                val starred=a.optBoolean("starred")
+                val priv=a.optBoolean("private")
+                vAvatar.text=initial
+                vAuthorText.text=a.optString("authorLine","")
+                vTitleText.text=a.optString("title","")
+                val tags=a.optString("tags","")
+                vTagsText.text=tags
+                vTagsText.visibility=if(tags.isEmpty())View.GONE else View.VISIBLE
+                vLike.visibility=if(priv)View.GONE else View.VISIBLE
+                vNope.visibility=if(priv)View.GONE else View.VISIBLE
+                vLike.text=if(liked)"♥" else "♡"
+                vLike.setTextColor(if(liked)0xffff6b8b.toInt() else Color.WHITE)
+                vLike.background=circleBg(if(liked)0xb8341724.toInt() else 0x88141620.toInt(),if(liked)0xffff6b8b.toInt() else 0)
+                vStar.text=if(starred)"★" else "☆"
+                vStar.setTextColor(if(starred)0xffffad59.toInt() else Color.WHITE)
+            }
             "toggle"->togglePlay()
-            "close"->close()
+            "close"->close(keepWarm=a.optBoolean("keepWarm",false))
         }
     }
     private fun resolve(limit:Int,pos:Long,play:Boolean){
@@ -296,7 +438,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             }}
         }
     }
-    private fun prepare(t:Transfer,src:Source,pos:Long,play:Boolean){
+    private fun buildMediaSource(t:Transfer,src:Source):MediaSource{
         val http=DefaultHttpDataSource.Factory().setConnectTimeoutMs(8000).setReadTimeoutMs(12000).setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
             .setDefaultRequestProperties(mapOf("Referer" to "https://www.pornhub.com/view_video.php?viewkey="+t.id))
         val factory=DefaultMediaSourceFactory(ResolvingDataSource.Factory(http){spec->
@@ -306,28 +448,42 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         fun media(url:URL)=factory.createMediaSource(MediaItem.Builder().setUri(url.toString())
             .setMimeType(if(src.hls)MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4).build())
         val video=media(src.url)
-        val source=src.audio?.let{MergingMediaSource(true,video,media(it))}?:video
-        val p=player?:ExoPlayer.Builder(host).build().also{
-            player=it;it.setVideoTextureView(screen)
-            it.setAudioAttributes(AudioAttributes.DEFAULT,true)
-            it.setHandleAudioBecomingNoisy(true)
-            it.addListener(object:Player.Listener{
-                override fun onIsPlayingChanged(isPlaying:Boolean){
-                    if(player!==it)return
-                    js("running($serial,$isPlaying)")
-                    sample()
-                    startedAt=if(isPlaying)SystemClock.elapsedRealtime() else 0L
-                }
-                override fun onPlayerError(error:PlaybackException){if(player===it)recover()}
-                override fun onVideoSizeChanged(size:VideoSize){
-                    if(size.height>0&&size.width>0){ratio=size.width*size.pixelWidthHeightRatio/size.height;resize()}
-                }
-                override fun onPlaybackStateChanged(state:Int){if(state==Player.STATE_ENDED){save();controls(true)}}
-            })
-        }
+        return src.audio?.let{MergingMediaSource(true,video,media(it))}?:video
+    }
+    private fun attachPlayer(it:ExoPlayer){
+        player=it;it.setVideoTextureView(screen);it.volume=1f
+        it.setAudioAttributes(AudioAttributes.DEFAULT,true)
+        it.setHandleAudioBecomingNoisy(true)
+        it.addListener(object:Player.Listener{
+            override fun onIsPlayingChanged(isPlaying:Boolean){
+                if(player!==it)return
+                js("running($serial,$isPlaying)")
+                sample()
+                startedAt=if(isPlaying)SystemClock.elapsedRealtime() else 0L
+            }
+            override fun onPlayerError(error:PlaybackException){if(player===it)recover()}
+            override fun onVideoSizeChanged(size:VideoSize){
+                if(size.height>0&&size.width>0){ratio=size.width*size.pixelWidthHeightRatio/size.height;resize()}
+            }
+            override fun onPlaybackStateChanged(state:Int){if(state==Player.STATE_ENDED){save();controls(true)}}
+        })
+    }
+    private fun adoptPrePlayer(p:ExoPlayer,src:Source,pos:Long,play:Boolean){
+        attachPlayer(p)
+        val sz=p.videoSize
+        if(sz.height>0&&sz.width>0){ratio=sz.width*sz.pixelWidthHeightRatio/sz.height;resize()}
+        quality.text=if(src.height>0)"${src.height}p" else "默认"
+        if(pos>0)p.seekTo(pos)
+        p.setPlaybackSpeed(rate)
+        p.playWhenReady=play&&(foreground||inPip)
+        switched=false;showHint("");controls(false);layout();handler.removeCallbacks(tick);handler.post(tick)
+    }
+    private fun prepare(t:Transfer,src:Source,pos:Long,play:Boolean){
+        val source=buildMediaSource(t,src)
+        val p=player?:ExoPlayer.Builder(host).build().also{attachPlayer(it)}
         quality.text=if(src.height>0)"${src.height}p" else "默认"
         p.setMediaSource(source,pos);p.setPlaybackSpeed(rate);p.prepare();p.playWhenReady=play&&(foreground||inPip)
-        switched=false;controls(true);handler.removeCallbacks(tick);handler.post(tick)
+        switched=false;controls(!vertical);handler.removeCallbacks(tick);handler.post(tick)
     }
     private var playingState:Boolean?=null
     private val tick=object:Runnable{
@@ -364,8 +520,9 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         if(played>0)js("progress($serial,$position,$played,$covered,${p.duration},$closing)")
     }
     private fun failed(){val token=serial;close();js("failed($token)")}
-    private fun close(){
+    private fun close(keepWarm:Boolean=false){
         generation++;task?.stop();task=null;save(true)
+        if(!keepWarm)clearPreload()
         handler.removeCallbacks(tick);handler.removeCallbacks(hide)
         val old=player;player=null;old?.release()
         attempts=0;selected=null;pendingPosition=0L;bufferingAt=0L
@@ -376,5 +533,5 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     }
     fun foreground(){foreground=true}
     fun background(){foreground=false;save();player?.pause()}
-    fun destroy(){warm("");close();worker.shutdownNow();handler.removeCallbacksAndMessages(null)}
+    fun destroy(){clearPreload();close();worker.shutdownNow();preloadWorker.shutdownNow();handler.removeCallbacksAndMessages(null)}
 }
