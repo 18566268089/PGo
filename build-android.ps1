@@ -1,0 +1,84 @@
+param(
+ [string]$Sdk=$env:PGO_ANDROID_SDK,
+ [string]$Gradle=$env:PGO_GRADLE,
+ [string]$JavaHome="$env:USERPROFILE\AppData\Local\AndroidTools\jdk-21",
+ [switch]$Online
+)
+$ErrorActionPreference='Stop'
+Set-Location $PSScriptRoot
+. .\bundle.ps1
+$tools=Join-Path (Split-Path $PSScriptRoot -Parent) 'BiliVideo\.tools'
+if(!$Sdk){$Sdk=if(Test-Path "$tools\android-sdk\platforms\android-36"){"$tools\android-sdk"}else{$env:ANDROID_HOME}}
+$env:JAVA_HOME=$JavaHome
+$env:ANDROID_HOME=$env:ANDROID_SDK_ROOT=$Sdk
+if(!$Gradle){
+ $Gradle=(Get-Item "$tools\gradle-home\wrapper\dists\gradle-9.5.0-all\*\gradle-9.5.0\bin\gradle.bat" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+ if(!$Gradle){$Gradle='gradle'}
+}
+if(Test-Path "$tools\gradle-home\caches\modules-2"){$env:GRADLE_RO_DEP_CACHE="$tools\gradle-home\caches"}
+if(Test-Path 'D:\workspace'){
+ $env:GRADLE_USER_HOME='D:\workspace\PGoGradle'
+ $env:ANDROID_USER_HOME='D:\workspace\PGoAndroid'
+}
+$bt="$Sdk\build-tools\36.0.0"
+$java="$JavaHome\bin\java.exe"
+$assets=New-Item -Path "$PSScriptRoot\build\generated\pgo" -ItemType Directory -Force
+[IO.File]::WriteAllText("$assets\index.html",(Get-PGoPage 'Android'),[Text.UTF8Encoding]::new($false))
+$options=@('--max-workers=4','-Pandroid.useAndroidX=true','-Dorg.gradle.jvmargs=-Xmx3g','assembleRelease','-x','lintVitalRelease')
+if(!$Online){$options+='--offline'}
+& $Gradle @options
+if($LASTEXITCODE){throw 'Android Gradle build failed'}
+$unsigned="$PSScriptRoot\build\outputs\apk\release\PGo-release-unsigned.apk"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip=[IO.Compression.ZipFile]::OpenRead($unsigned)
+try{
+ $reader=[IO.StreamReader]::new($zip.GetEntry('assets/index.html').Open())
+ try{if($reader.ReadToEnd() -cne (Get-PGoPage 'Android')){throw 'Unexpected WebView assets'}}finally{$reader.Dispose()}
+ $classes=foreach($entry in $zip.Entries){
+  if($entry.Name -match '^classes\d*\.dex$'){
+   $reader=[IO.StreamReader]::new($entry.Open(),[Text.Encoding]::ASCII)
+   try{$reader.ReadToEnd()}finally{$reader.Dispose()}
+  }
+ }
+ foreach($class in @('app/pgo/mobile/MainActivity','app/pgo/mobile/Playback','androidx/media3/exoplayer/ExoPlayer','androidx/media3/exoplayer/hls/HlsMediaSource')){
+  if(!($classes -match "L$class;")){throw "Missing class $class"}
+ }
+}finally{$zip.Dispose()}
+
+$stage=New-Item -ItemType Directory -Path (Join-Path $PSScriptRoot ([guid]::NewGuid().ToString('N')))
+$work=$stage.FullName
+function Invoke-PGoBuildTool($exe){
+ & $exe @args
+ if($LASTEXITCODE){throw "$exe exited with $LASTEXITCODE"}
+}
+try{
+ $key="$PSScriptRoot\.pgo-debug.jks"
+ if(!(Test-Path -LiteralPath $key)){
+  Invoke-PGoBuildTool "$JavaHome\bin\keytool.exe" -genkeypair -keystore $key -storepass android -keypass android -alias androiddebugkey -dname 'CN=Android Debug,O=Android,C=US' -validity 10000 -keyalg RSA -keysize 2048
+ }
+ Invoke-PGoBuildTool $java -jar "$bt\lib\apksigner.jar" sign --ks $key --ks-pass pass:android --out "$work\PGo.apk" $unsigned
+ Invoke-PGoBuildTool $java -jar "$bt\lib\apksigner.jar" verify --verbose "$work\PGo.apk"
+ $badging=Invoke-PGoBuildTool "$bt\aapt.exe" dump badging "$work\PGo.apk"
+ $badging | Select-String 'package:|sdkVersion:|launchable-activity:'
+ $packageLine=$badging | Where-Object { $_ -like 'package:*' } | Select-Object -First 1
+ if($packageLine -notmatch "^package: name='app\.pgo\.mobile' .*versionName='(\d+(?:\.\d+)+)'"){
+  throw 'Unexpected APK package or version name'
+ }
+ $name="PGo-v$($Matches[1]).apk"
+ $target=Join-Path $PSScriptRoot $name
+ if([IO.File]::Exists($target)){
+  [IO.File]::Replace("$work\PGo.apk",$target,"$work\previous.apk")
+ }else{
+  [IO.File]::Move("$work\PGo.apk",$target)
+ }
+ Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter 'PGo*.apk' |
+  Where-Object { $_.Name -ne $name -and $_.Name -match '^PGo(?:-v\d+(?:\.\d+)+)?\.apk$' } |
+  ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+ Write-Host "APK: $target"
+}finally{
+ $resolved=(Resolve-Path -LiteralPath $work).Path
+ if((Split-Path $resolved -Parent) -eq $PSScriptRoot -and (Split-Path $resolved -Leaf) -match '^[a-f0-9]{32}$' -and !($stage.Attributes -band [IO.FileAttributes]::ReparsePoint)){
+  Remove-Item -LiteralPath $resolved -Recurse -Force
+ }
+}
+

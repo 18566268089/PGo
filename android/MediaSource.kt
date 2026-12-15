@@ -1,0 +1,232 @@
+package app.pgo.mobile
+
+import java.io.*
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import org.json.JSONArray
+import org.json.JSONTokener
+import android.media.*
+
+class Transfer(val id:String,val report:(String)->Unit){
+    @Volatile var stopped=false
+    @Volatile private var connection:HttpsURLConnection?=null
+    fun stop(){ stopped=true; val c=connection; if(c!=null)Thread{c.disconnect()}.start() }
+    fun checkActive(){if(stopped)throw InterruptedIOException()}
+    private val page="https://www.pornhub.com/view_video.php?viewkey="+id
+    fun allowed(u:URL):Boolean {
+        val host=u.host.lowercase()
+        return u.protocol=="https" && u.port in listOf(-1,443) && u.userInfo==null &&
+            listOf("pornhub.com","phncdn.com","phprcdn.com","pornhub.org").any{host==it||host.endsWith("."+it)}
+    }
+    private fun <T> read(start:URL,offset:Long=0,validator:String="",use:(HttpsURLConnection)->T):T {
+        var u=start
+        repeat(5){
+            checkActive()
+            require(allowed(u)){"不支持此媒体域名"}
+            val c=u.openConnection() as HttpsURLConnection
+            connection=c
+            try{
+                c.instanceFollowRedirects=false
+                c.connectTimeout=12000;c.readTimeout=20000
+                c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
+                c.setRequestProperty("Accept-Encoding","identity")
+                c.setRequestProperty("Referer",page)
+                if(offset>0){
+                    c.setRequestProperty("Range","bytes="+offset+"-")
+                    c.setRequestProperty("If-Range",validator)
+                }
+                val status=c.responseCode
+                if(status in listOf(301,302,303,307,308)){
+                    u=URL(u,c.getHeaderField("Location")?:error("缺少跳转地址"));return@repeat
+                }
+                if(status!=200 && !(offset>0&&status==206))error("媒体请求失败 HTTP "+status)
+                return use(c)
+            }finally{connection=null;c.disconnect()}
+        }
+        error("来源跳转次数过多")
+    }
+    private fun text(u:URL)=read(u){c->body(c)}
+    private fun body(c:HttpsURLConnection):String {
+        val result=StringBuilder()
+        c.inputStream.bufferedReader().use{r->
+            val buf=CharArray(16384)
+            while(true){
+                checkActive()
+                val n=r.read(buf);if(n<0)break
+                require(result.length+n<=8000000){"来源信息过大"}
+                result.append(buf,0,n)
+            }
+        }
+        return result.toString()
+    }
+    private val hls=Hls { u->read(u){c->
+        val lines=body(c).removePrefix("\uFEFF").trim().lines().map{it.trim()}.filter{it.isNotEmpty()}
+        require(lines.firstOrNull()=="#EXTM3U"){"播放列表无效"}
+        require(lines.none{it.startsWith("#EXT-X-KEY:")&&it.substringAfter(":").split(",").none{field->field=="METHOD=NONE"}||it.startsWith("#EXT-X-SESSION-KEY")}){"不支持加密视频"}
+        require(lines.none{it.startsWith("#EXT-X-BYTERANGE")||it.startsWith("#EXT-X-I-FRAMES-ONLY")}){"不支持此分片格式"}
+        Manifest(c.url,lines)
+    }}
+    fun sources():List<Source>{
+        report("正在读取可用清晰度…")
+        val list=mutableListOf<Source>()
+        val visited=mutableSetOf<String>()
+        fun definitions(rows:JSONArray,depth:Int=0){
+            for(i in 0 until minOf(rows.length(),60)){
+                val row=rows.optJSONObject(i)?:continue
+                val raw=row.optString("videoUrl").replace("&amp;","&")
+                val u=runCatching{URL(raw)}.getOrNull()?:continue
+                if(!allowed(u)||!visited.add(raw))continue
+                val height=row.optString("quality").removeSuffix("p").toIntOrNull()?:0
+                when{
+                    u.path.endsWith(".m3u8",true)||row.optString("format")=="hls" -> list.add(Source(u,height,true))
+                    u.path.endsWith(".mp4",true)||depth>0&&row.optString("format")=="mp4"&&height>0 ->list.add(Source(u,height,false))
+                    depth==0&&row.optString("format")=="mp4"&&u.host.endsWith(".pornhub.com") -> {
+                        val nested=runCatching{JSONArray(text(u))}.getOrNull()
+                        if(nested!=null)definitions(nested,1)
+                    }
+                    height>0&&row.optString("format")=="mp4" ->list.add(Source(u,height,false))
+                }
+            }
+        }
+        for(address in listOf(page,"https://www.pornhub.com/embed/"+id)){
+            val html=try{text(URL(address))}catch(e:Exception){if(address==page)continue else throw e}
+            for(match in Regex("""["']mediaDefinitions["']\s*:\s*(?=\[)""").findAll(html).take(1)){
+                val json=runCatching{JSONTokener(html.substring(match.range.last+1)).nextValue() as JSONArray}.getOrNull()
+                if(json!=null)definitions(json)
+            }
+            if(list.isNotEmpty())break
+        }
+        checkActive()
+        require(list.isNotEmpty()){"未找到公开可下载的视频，可能需要验证或源站未提供支持的格式"}
+        return hls.choices(list)
+    }
+    fun playable(choices:List<Source>,height:Int)=hls.resolve(choices,height)
+    private fun copy(c:HttpsURLConnection,out:OutputStream,progress:(Long)->Unit){
+        require(c.contentType?.lowercase()?.let{it.contains("html")||it.contains("json")}!=true){"来源未返回视频"}
+        var count=0L
+        c.inputStream.use{stream->
+            val buf=ByteArray(128*1024)
+            while(true){
+                checkActive()
+                val n=stream.read(buf);if(n<0)break
+                out.write(buf,0,n);count+=n;progress(count)
+            }
+        }
+        require(count>0&&(c.contentLengthLong<0||count==c.contentLengthLong)){"下载不完整，请重试"}
+    }
+    fun download(dir:File,limit:String):File{
+        val options=sources()
+        val max=limit.toIntOrNull()?:Int.MAX_VALUE
+        val src=hls.resolve(options,max)
+        val part=File(dir,"video.part")
+        val state=File(dir,"progress")
+        val prefix=src.height.toString()+":"+src.hls+":"
+        val previous=if(state.exists())state.readText() else ""
+        if(!previous.startsWith(prefix))part.delete()
+        if(!src.hls){
+            val old=previous.removePrefix(prefix)
+            val validator=if(previous.startsWith(prefix))old.substringBefore('\n') else ""
+            val total=old.substringAfter('\n',"").toLongOrNull()?:-1
+            val offset=if(validator.isNotBlank()&&part.length() in 1L until total)part.length() else 0L
+            read(src.url,offset,validator){c->
+                val start=if(c.responseCode==206)offset else 0L
+                if(start>0&&c.getHeaderField("Content-Range")!="bytes "+start+"-"+(total-1)+"/"+total){
+                    state.delete();error("服务器返回的续传位置有误，请重新下载")
+                }
+                val size=c.contentLengthLong
+                val tag=c.getHeaderField("ETag")?.takeIf{it.startsWith('"')}?:c.getHeaderField("Last-Modified").orEmpty()
+                FileOutputStream(part,start>0).use{out->
+                    state.writeText(prefix+tag+"\n"+(size+start))
+                    copy(c,out){n->report(if(size>0)""+((n+start)*100/(start+size))+"%" else ""+n/1048576+" MB")}
+                }
+                if(start>0)require(part.length()==total){"视频不完整，请重试"}
+            }
+        }else{
+            fetchTrack(src.url,part,state,prefix,0,if(src.audio==null)99 else 85,"视频")
+            src.audio?.let{fetchTrack(it,File(dir,"audio.part"),File(dir,"audio.progress"),"audio:",85,14,"音频")}
+        }
+        checkActive()
+        val output=File(dir,"complete.mp4")
+        report("正在检查媒体轨道…")
+        val video=MediaExtractor()
+        var audio:MediaExtractor?=null
+        try{
+            video.setDataSource(part.path)
+            val videoTrack=track(video,"video/")
+            require(videoTrack>=0){"没有可播放的视频轨道"}
+            if(src.hls){
+                if(src.audio!=null){
+                    audio=MediaExtractor()
+                    audio.setDataSource(File(dir,"audio.part").path)
+                }
+                val sound=audio?:video
+                val audioTrack=track(sound,"audio/")
+                require(audio==null||audioTrack>=0){"独立音轨未包含可播放的音频"}
+                report("正在合并音视频…")
+                mux(output,video,videoTrack,sound,audioTrack)
+            }else require(part.renameTo(output)){"无法保存文件"}
+        }finally{video.release();audio?.release()}
+        return output
+    }
+    private fun fetchTrack(url:URL,part:File,state:File,prefix:String,base:Int,span:Int,label:String){
+        val previous=if(state.exists())state.readText() else ""
+        val segments=hls.segments(url)
+        val fingerprint=java.security.MessageDigest.getInstance("SHA-256")
+        for(segment in segments)fingerprint.update((segment.host+segment.path+"\n").toByteArray())
+        val key=prefix+segments.size+":"+java.util.Base64.getEncoder().encodeToString(fingerprint.digest())+":"
+        val saved=previous.removePrefix(key).split(":")
+        val bytes=saved.getOrNull(1)?.toLongOrNull()?:0L
+        val index=if(previous.startsWith(key)&&bytes in 1..part.length())saved.first().toIntOrNull()?:0 else 0
+        RandomAccessFile(part,"rw").use{it.setLength(if(index==0)0 else bytes)}
+        FileOutputStream(part,true).use{out->
+            for(i in index until segments.size){
+                read(segments[i]){c->copy(c,out){}}
+                state.writeText(key+(i+1)+":"+part.length())
+                report(""+(base+(i+1)*span/segments.size)+"% · "+label+" "+(i+1)+"/"+segments.size)
+            }
+        }
+    }
+    private fun track(input:MediaExtractor,prefix:String)=(0 until input.trackCount).firstOrNull{
+        input.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith(prefix)==true
+    }?:-1
+
+    private fun mux(output:File,video:MediaExtractor,vi:Int,sound:MediaExtractor,ai:Int){
+        val mux=MediaMuxer(output.path,MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try{
+            fun add(input:MediaExtractor,index:Int):Int {
+                val target=mux.addTrack(input.getTrackFormat(index))
+                input.selectTrack(index)
+                return target
+            }
+            val videoId=add(video,vi)
+            val audioId=if(ai>=0)add(sound,ai) else -1
+            mux.start()
+            val buffer=java.nio.ByteBuffer.allocateDirect(8*1024*1024)
+            val info=MediaCodec.BufferInfo()
+            // A shared extractor already interleaves samples on a common clock.
+            val separate=video!==sound
+            val videoStart=video.sampleTime
+            val audioStart=if(separate)sound.sampleTime else videoStart
+            var wroteVideo=false
+            var wroteAudio=false
+            while(true){
+                checkActive()
+                val vt=if(video.sampleTrackIndex<0)Long.MAX_VALUE else video.sampleTime-videoStart
+                val at=if(!separate||sound.sampleTrackIndex<0)Long.MAX_VALUE else sound.sampleTime-audioStart
+                if(vt==Long.MAX_VALUE&&at==Long.MAX_VALUE)break
+                val input=if(vt<=at)video else sound
+                val isVideo=input===video&&input.sampleTrackIndex==vi
+                buffer.clear()
+                val n=input.readSampleData(buffer,0)
+                require(n>=0){"读取媒体分片失败"}
+                require(input.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED==0){"不支持加密视频"}
+                info.set(0,n,minOf(vt,at).coerceAtLeast(0),input.sampleFlags and 1)
+                mux.writeSampleData(if(isVideo)videoId else audioId,buffer,info)
+                if(isVideo)wroteVideo=true else wroteAudio=true
+                input.advance()
+            }
+            require(wroteVideo&&(ai<0||wroteAudio)){"音视频轨道不完整"}
+            mux.stop()
+        }finally{mux.release()}
+    }
+}

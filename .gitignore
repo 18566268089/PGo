@@ -1,0 +1,17 @@
+# Build & cache directories
+.gradle/
+.kotlin/
+build/
+PGo-Windows/
+
+# Compiled binaries & release artifacts
+PGo.exe
+PGo*.apk
+PGo-Windows.zip
+*.bak
+*.tmp
+
+# Signing keys
+.pgo-debug.jks
+*.jks
+*.keystore

@@ -1,0 +1,98 @@
+$('#hostInfo').textContent='PGo '+'0.15.0'+' · '+platform.name;
+const themes=[
+ ['琥珀','#ffad59','#101115','#191b22'],
+ ['海盐','#7dcaff','#0b1521','#152639'],
+ ['薄荷','#68e2bd','#0b1817','#152b28'],
+ ['紫藤','#bfabff','#161320','#252037'],
+ ['蔷薇','#ff9cb7','#1c1219','#311f2a'],
+ ['青瓷','#99d8dc','#10191c','#1c2b31'],
+ ['青柠','#bedc78','#14190f','#222c1d'],
+ ['珊瑚','#ff927c','#1b1412','#31201b'],
+ ['月光','#c8d2ea','#13161d','#222833'],
+ ['曜黑','#f3f3f3','#030303','#151515']
+];
+const modes=['custom','straight','gay','lesbian','transgender','all'];
+const qualityOptions=['best','2160','1440','1080','720','480','360'];
+let prefs={quality:'best',mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,motion:true,private:false};
+function coverFor(f){
+ return f.items.find(i=>i.page===f.cover&&i.thumb)||f.items.find(i=>i.thumb);
+}
+function restorePrefs(p){
+ prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,motion:p?.motion!==false,private:p?.private===true};
+ applyPrefs();refreshHome();
+}
+function applyPrefs(){
+ $('#defaultQuality').value=prefs.quality;
+ for(const k of ['hideMM','hideFF'])$('#'+k).checked=prefs[k];
+ $('#prefMode').value=$('#homeMode').value=prefs.mode;
+ $('#customOptions').hidden=prefs.mode!=='custom';
+ const body=document.body,[,accent,bg,panel]=themes[prefs.theme];
+ for(const [prop,value] of Object.entries({accent,bg,panel}))body.style.setProperty('--'+prop,value);
+ for(const key of ['diskCovers','warmNext']){
+  $('#'+key).disabled=prefs.private;
+  $('#'+key).checked=!prefs.private&&prefs[key]!==false;
+ }
+ window.pgoWarm?.sync();
+ window.pgoRecs?.privacy();
+ window.desktopUI?.prefs();
+ body.classList.toggle('compact',prefs.compact);
+ body.classList.toggle('private',prefs.private);
+ body.classList.toggle('motion',prefs.motion);
+ $('#density').textContent=prefs.compact?'标准布局':'紧凑布局';
+ $('#privacy').textContent=prefs.private?'退出隐私':'隐私模式';
+ $('#privacy').setAttribute('aria-pressed',String(prefs.private));
+ for(const key of ['compact','private','motion'])$('#'+key+'Pref').checked=prefs[key];
+ $('#searchPref').disabled=$('#following').disabled=$('#pastSearch').disabled=$('#forYou').disabled=prefs.private;
+ $('#searchPref').checked=saveSearch&&!prefs.private;
+ $('#historyPref').disabled=prefs.private;
+ $('#historyPref').checked=recording&&!prefs.private;
+ $('#historyHint').textContent=prefs.private?'退出隐私模式后恢复之前的记录设置。':window.pgoRecs?'保留最近 200 条，记录原生播放时长、观看比例和重复播放。为你推荐会用兴趣标签向来源站点查询视频。':'只保存最近 200 个打开过的在线视频页面。';
+ $('#themes').replaceChildren(...themes.map(([name,color,bg,panel],i)=>{
+  const b=node('button','swatch',name);
+  window.desktopUI?.swatch(b,bg,panel);
+  b.style.background='linear-gradient(120deg,'+bg+','+panel+')';
+  b.style.setProperty('--sample',color);b.setAttribute('aria-pressed',String(i===prefs.theme));
+  b.onclick=()=>{prefs.theme=i;savePrefs()};return b;
+ }));
+}
+function savePrefs(){
+ if(prefs.private&&personalized)load('',1,'weekly');
+ if(activeFilter?.author||activeFilter?.kind==='stars[]')updateFollowButton(activeFilter);
+ applyPrefs();
+ $('#prefState').textContent=revision?'保存中…':'本次修改不会保存';
+ if(!$('#personal').hidden)renderPersonal();
+ persist();
+}
+$('#settings').onclick=()=>{applyPrefs();$('#prefState').textContent=$('#disk').textContent;$('#preferences').showModal();if(platform.downloads)folderRequest('location')};
+$('#closePrefs').onclick=()=>$('#preferences').close();
+$('#resetLook').onclick=()=>{Object.assign(prefs,{theme:0,motion:true,compact:false});savePrefs()};
+$('#privacy').onclick=()=>{prefs.private=!prefs.private;savePrefs()};
+$('#density').onclick=()=>{prefs.compact=!prefs.compact;savePrefs()};
+for(const k of ['compact','motion','private'])$('#'+k+'Pref').onchange=e=>{prefs[k]=e.target.checked;savePrefs()};
+$('#historyPref').onchange=e=>{if(!prefs.private){recording=e.target.checked;savePrefs()}};
+
+function changeMode(mode){
+ if(!modes.includes(mode)||mode===prefs.mode)return;
+ prefs.mode=mode;
+ savePrefs();
+ if(!query&&!activeFilter){
+  if(!$('#feed').hidden&&['discover','forYou'].includes(section))load('',1,sort.value,null,personalized);
+  else homeNeedsReload=true;
+ }
+}
+$('#prefMode').onchange=$('#homeMode').onchange=e=>changeMode(e.target.value);
+for(const key of ['hideMM','hideFF'])$('#'+key).onchange=e=>{
+ prefs[key]=e.target.checked;savePrefs();refreshHome();
+};
+
+$('#defaultQuality').onchange=e=>{if(qualityOptions.includes(e.target.value)){prefs.quality=e.target.value;savePrefs()}};
+
+for(const key of ['diskCovers','warmNext'])$('#'+key).onchange=e=>{prefs[key]=e.target.checked;savePrefs()};
+$('#clearCovers').onclick=async()=>{
+ const b=$('#clearCovers');b.disabled=true;
+ try{
+  const r=await platform.clearCovers();
+  b.textContent=r.ok?'已清空封面缓存':'清理未完成，点击重试';
+ }catch{b.textContent='清理失败，点击重试'}
+ finally{b.disabled=false;setTimeout(()=>b.textContent='清空封面缓存',3000)}
+};

@@ -1,0 +1,54 @@
+// The native player occupies the WebView's stage; only send position and video IDs.
+(()=>{
+ let serial=0,session,raf=0,previous='';
+ const send=(action,extra={})=>platform.playback({action,serial,...extra});
+ function layout(){
+  raf=0;if(!session)return;
+  const r=stage.getBoundingClientRect();
+  const box={x:r.left,y:r.top,w:r.width,h:r.height,viewport:innerWidth,mini,
+    visible:!document.querySelector('dialog[open]')&&r.bottom>0&&r.top<innerHeight&&r.width>0};
+  const key=JSON.stringify(box);
+  if(key!==previous){previous=key;send('layout',box).catch(()=>{previous=''})}
+ }
+ function schedule(){if(session&&!raf)raf=requestAnimationFrame(layout)}
+ window.addEventListener('scroll',schedule,{passive:true});
+ window.addEventListener('resize',schedule);
+ document.addEventListener('visibilitychange',schedule);
+ new ResizeObserver(schedule).observe(stage);
+ new MutationObserver(schedule).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','class','hidden']});
+ const toggle=node('button','','暂停');
+ $('#miniNext').before(toggle);toggle.hidden=true;
+ toggle.onclick=()=>send('toggle');
+ function close(){
+  if(!session)return;
+  window.pgoWarm?.stop();session=null;toggle.hidden=true;previous='';send('close').catch(()=>{});
+ }
+ function open(r){
+  close();serial++;session=r;lastPlayer='原生解析中';
+  stage.replaceChildren(node('small','','正在解析视频…'));msg.textContent=lastPlayer;
+  const token=serial;
+  const position=watchLog.begin(token,r.page);
+  send('open',{id:videoKey(r.page),position}).then(result=>{
+   if(result.error)failed(token);
+  }).catch(()=>failed(token));
+  layout();
+ }
+ function failed(token){
+  if(!session||token!==serial)return;
+  const r=session;close();
+  lastPlayer='原生播放失败';msg.textContent=lastPlayer;
+  const box=node('div','playbackError','');
+  box.append(node('div','','原生播放失败，请重试或选择网页播放。'));
+  const retry=node('button','primary','重试'),web=node('button','','网页播放（可能有广告）');
+  retry.onclick=()=>open(r);web.onclick=()=>{stage.replaceChildren();webPlayer(r)};
+  box.append(retry,web);stage.replaceChildren(box);
+ }
+ function state(token,on){
+  if(!session||token!==serial)return;
+  lastPlayer='Media3';msg.textContent='原生播放 · Media3';
+  toggle.hidden=false;toggle.textContent=on?'暂停':'播放';
+ }
+ window.pgoVideo={warm:id=>send('warm',{id}).catch(()=>{}),
+  running:(token,on)=>{if(session&&token===serial)on?window.pgoWarm?.playing():window.pgoWarm?.pause()},
+  forget:watchLog.forget,open,close,failed,state,progress:watchLog.progress,expand:()=>setMini(false),layout};
+})();

@@ -1,0 +1,16 @@
+pluginManagement {
+    repositories {
+        google(); mavenCentral(); gradlePluginPortal()
+        maven { url = 'https://maven.aliyun.com/repository/google' }
+        maven { url = 'https://maven.aliyun.com/repository/central' }
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        maven { url = 'https://maven.aliyun.com/repository/google' }
+        maven { url = 'https://maven.aliyun.com/repository/central' }
+        google(); mavenCentral()
+    }
+}
+rootProject.name = 'PGo'
+

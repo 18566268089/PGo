@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PGo · Windows 设计预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#08090b;color:white;font:14px "Segoe UI","Microsoft YaHei",sans-serif}nav{display:flex;gap:8px;align-items:center;justify-content:center;height:64px;white-space:nowrap;overflow:auto}button{border:0;border-radius:9px;color:#bdbecc;background:#1a1b21;padding:10px 16px;font:inherit;cursor:pointer}button.active{color:#201208;background:#ffad59;font-weight:bold}main{position:relative;width:min(97vw,1440px,calc((100vh - 108px)*1.5));margin:auto;box-shadow:0 0 0 1px #33343d;border-radius:12px;overflow:hidden}img{display:block;width:100%}main button{position:absolute;background:transparent;border-radius:7px;padding:0}main button:is(:hover,:focus-visible){outline:2px solid #ffad59;outline-offset:-2px;background:#ffad5914}footer{text-align:center;font-size:13px;color:#aaaebe;line-height:40px}@media(max-width:740px){nav{justify-content:flex-start}button{padding:8px}main{width:98vw}}
+</style><nav></nav><main><img id="view" alt="PGo"></main><footer>Windows 设计预览　·　← → 切换页面　·　点击高亮区域跳转</footer>
+<script>
+const names=["\u9996\u9875\u63a8\u8350", "\u89c6\u9891\u64ad\u653e", "\u4f5c\u8005\u4e3b\u9875", "\u4e0b\u8f7d\u7ba1\u7406", "\u8bbe\u7f6e"],files=["PGo-01-Home.svg", "PGo-02-Player.svg", "PGo-03-Creator.svg", "PGo-04-Downloads.svg", "PGo-05-Settings.svg"],view=document.querySelector('img'),nav=document.querySelector('nav');
+let page=0;
+const zones=[[[238,98,1168,256,1],[238,444,1168,470,1]],[[238,102,172,58,0],[238,666,425,85,2],[948,584,112,38,3]],[[238,475,1168,468,1]],[[1244,839,138,38,4],[258,265,251,141,1]],[]];
+names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>show(i);nav.append(b)});
+function show(i){
+ page=(i+5)%5;view.src=files[page];view.alt=names[page];document.title='PGo · '+names[page];
+ Array.from(nav.children).forEach((b,j)=>b.classList.toggle('active',page===j));
+ document.querySelectorAll('main button').forEach(b=>b.remove());
+ for(const [x,y,w,h,j] of [[13,113,180,42,0],[13,301,180,42,2],[13,542,180,42,3],[13,689,180,42,1],[13,783,180,42,4],...zones[page]]){
+ if(page===j)continue;
+ const b=document.createElement('button');b.title=names[j];b.setAttribute('aria-label',names[j]);b.onclick=()=>show(j);
+ Object.assign(b.style,{left:x/14.4+'%',top:y/9.6+'%',width:w/14.4+'%',height:h/9.6+'%'});view.parentNode.append(b);
+ }}
+document.onkeydown=e=>{if(e.key==='ArrowRight')show(page+1);if(e.key==='ArrowLeft')show(page-1)};show(0);
+</script></html>

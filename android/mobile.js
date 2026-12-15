@@ -1,0 +1,221 @@
+(()=>{
+const body=document.body, main=$('main'), header=$('header');
+const click=id=>()=>$('#'+id).click();
+function button(text,action,icon){
+ const b=node('button','',text);b.type='button';b.onclick=action;
+ if(icon)b.prepend($('#'+icon+' svg').cloneNode(true));
+ return b;
+}
+function block(id,before){
+ const box=node('div','', '');box.id=id;before.before(box);return box;
+}
+const dock=block('dock',main),top=block('mobileTop',header),tabs=block('mobileTabs',$('#feed')),
+ shelf=block('shelf',$('#personal')), extra=block('suggestions',$('#catalogState'));
+const brand=node('strong','','PGo'),logo=node('i','','▶');brand.prepend(logo);
+const heading=node('strong','',''),back=button('‹',()=>window.mobileBack());
+back.setAttribute('aria-label','返回');
+const history=button('',click('recent'),'recent'),privacy=button('',click('privacy'),'probe'),
+ settings=button('',click('settings'),'settings'),past=button('',click('pastSearch'),'recent');
+privacy.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3l18 18M9 5Q17 3 22 12l-3 4M15 19Q7 21 2 12l3-4M10 10a3 3 0 0 0 4 4"/></svg>';
+[history,privacy,settings,past].forEach((b,i)=>b.setAttribute('aria-label',['观看历史','隐私模式','设置','搜索历史'][i]));
+top.append(back,brand,heading,history,past,privacy,settings);
+const form=$('form'),submit=$('form button');
+submit.classList.remove('primary');
+submit.replaceChildren($('#discover svg').cloneNode(true));
+submit.firstChild.innerHTML='<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>';
+submit.setAttribute('aria-label','搜索或播放');
+form.prepend(submit);
+const link=button('',()=>{if(input.value.trim())form.requestSubmit();else input.focus()},'embed');link.setAttribute('aria-label','输入或打开链接');form.append(link);
+form.addEventListener('submit',()=>input.blur());
+const destinations=['discover','browse','following','mine'];
+function panel(id){
+ section=id;clear('discover');showList();window.scrollTo(0,0);
+}
+['首页','发现','关注','我的'].forEach((label,i)=>{
+ const id=destinations[i];
+ dock.append(button(label,i<2?click(id):()=>panel(id),['discover','browse','following','people'][i]));
+});
+const tabButtons=['推荐','为你推荐','热门','最新'].map((s,i)=>button(s,()=>{
+ input.value='';load('',1,['featured','weekly','weekly','newest'][i],null,i===1);
+}));
+tabs.append(...tabButtons,button('',click('settings'),'settings'));
+tabs.lastChild.setAttribute('aria-label','筛选偏好');
+const categoryTabs=block('categoryTabs',$('#catalog'));
+let category=0;
+['分类','标签','作者与出演者'].forEach((s,i)=>categoryTabs.append(button(s,()=>$('#'+['cats','tags','people'][i]).click())));
+for(const [i,id] of ['cats','tags','people'].entries()){
+ $('#'+id).addEventListener('click',()=>{category=i;sync()});
+}
+$('#browse').addEventListener('click',()=>{category=0;sync()});
+function title(parent,text,more,action){
+ const h=node('h2','',text);if(more)h.append(button(more+' ›',action));parent.append(h);
+}
+function suggestions(){
+ extra.replaceChildren();if(prefs.private)return;
+ const items=homeCache?.all.filter(i=>!hiddenByPreference(i.raw))||[];
+ const topics=[...new Set(items.flatMap(i=>names(i.raw,'tags[]')))].slice(0,6);
+ const authors=new Map();
+ for(const i of items){const f=owner(i.raw);if(f)authors.set(f.value,f)}
+ if(topics.length){
+  title(extra,'热门标签');
+  const list=node('div','topics','');
+  topics.forEach((s,i)=>list.append(button((i+1)+'   '+s,()=>selectFilter({kind:'tags[]',value:s,label:'标签'}))));
+  extra.append(list);
+ }
+ if(authors.size){
+  title(extra,'推荐作者');const list=node('div','authors','');
+  for(const [name,f] of [...authors].slice(0,6)){
+   const b=button(name,()=>selectFilter(f));b.prepend(node('b','',Array.from(name)[0]));list.append(b);
+  }
+  extra.append(list);
+ }
+}
+function renderShelf(){
+ shelf.replaceChildren();
+ if(section==='following'){
+  if(prefs.private||!following.length){
+   shelf.append(node('p','',prefs.private?'隐私模式下已隐藏关注列表':'关注作者后，可以从这里查看作品。'),
+    prefs.private?button('退出隐私模式',click('privacy')):button('查找作者',click('people')));return;
+  }
+  for(const f of following){
+   const row=node('div','person',''),go=button(f.value,()=>{
+    if(f.profile)loadProfile({...profileRef('https://www.pornhub.com/'+f.profile),...f},1,false);
+    else selectFilter(f);
+   });
+   go.prepend(window.pgoCredits.avatar(f));
+   row.append(go,button('取消关注',()=>{toggleFollow(f);renderShelf()}));shelf.append(row);
+  }
+  return;
+ }
+ const links=node('div','quick','');
+ ['recent','queue','local','embed'].forEach((id,i)=>links.append(button(['观看历史','播放队列','本地视频','链接播放'][i],i===3?()=>{
+  $('#discover').click();input.focus();
+ }:click(id),id)));
+ const downloads=button('下载管理',click('downloadCenter'),'downloadCenter');
+ downloads.className='offlineEntry';
+ shelf.append(links,downloads);title(shelf,'收藏夹','管理',click('favorites'));
+ const strip=node('div','folderStrip','');
+ folders.forEach((f,i)=>{
+  const b=button(f.name,()=>{selected=i;$('#favorites').click()});
+  const poster=node('div','poster',''),item=coverFor(f)||f.items[0];
+  if(item&&!prefs.private)mountCover(poster,item);
+  else poster.append($('#favorites svg').cloneNode(true));
+  poster.append(node('span','',f.items.length+' 部'));b.prepend(poster);strip.append(b);
+ });
+ shelf.append(strip);title(shelf,'最近观看','全部历史',click('recent'));
+ if(!prefs.private&&recent.length){
+  const list=node('div','historyList','');list.append(...recent.slice(0,5).map(i=>card(i)));shelf.append(list);
+ }else shelf.append(node('small','',prefs.private?'隐私模式下已隐藏历史':recording?'暂无观看记录':'观看历史已暂停，可在设置中开启。'));
+}
+// Shared navigation sets the section before updating the visible panels.
+const oldHighlight=highlight;
+highlight=id=>{oldHighlight(id);queueMicrotask(sync)};
+function sync(){
+ const watch=playing&&!mini,own=['mine','following'].includes(section),catalogOpen=!$('#library').hidden&&!watch;
+ const home=['discover','forYou'].includes(section)&&!query&&!activeFilter;
+ const personal=['queue','favorites','recent'].includes(section);
+ body.classList.toggle('watching',watch);body.classList.toggle('docked',mini);
+ body.classList.toggle('homeFeed',home);body.classList.toggle('catalogOpen',catalogOpen);
+ dock.hidden=top.hidden=watch;header.hidden=watch||own||personal;
+ tabs.hidden=watch||!home;shelf.hidden=watch||!own;
+ if(!watch)$('#feed').hidden=own||personal||catalogOpen;
+ if(watch&&currentItem)$('#starNow').textContent=folders.some(f=>contains(f,currentItem))?'★ 已收藏':'☆ 收藏';
+ const index=section==='following'?2:personal||section==='mine'?3:catalogOpen||['browse','people'].includes(section)?1:0;
+ [...dock.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
+ brand.hidden=!home;heading.hidden=home;history.hidden=!home;privacy.hidden=!home;
+ privacy.setAttribute('aria-pressed',String(prefs.private));
+ settings.hidden=section!=='mine';past.hidden=header.hidden||home||prefs.private;
+ back.hidden=home||own||catalogOpen;
+ heading.textContent=({mine:'我的',following:'我的关注',queue:'播放队列',favorites:'收藏夹',recent:'观看历史'})[section]||
+ (catalogOpen?'发现':section==='people'?'作者主页':query?'搜索结果':'分类');
+ tabButtons[1].disabled=prefs.private;
+ tabButtons.forEach((b,i)=>b.classList.toggle('chosen',i===(personalized?1:sort.value==='newest'?3:sort.value==='featured'?0:2)));
+ if(!shelf.hidden)renderShelf();
+ if(catalogOpen){
+  [...categoryTabs.children].forEach((b,i)=>b.classList.toggle('chosen',i===category));
+  $('#catalog').hidden=category!==1; suggestions();
+ }
+}
+window.mobileBack=()=>{
+ if(playing&&!mini){$('#minimize').click();return true}
+ if(['recent','queue','favorites'].includes(section)){panel('mine');return true}
+ if(section!=='discover'||query||activeFilter||page>1){$('#discover').click();return true}
+ if(mini){stopPlayback();return true}
+ return false;
+};
+$('#preferences').append(button('播放自检',()=>{$('#preferences').close();probe()}),button('管理搜索历史',()=>{
+ if(prefs.private)return notify('请先退出隐私模式');
+ $('#preferences').close();savedDialog(false);
+}));
+$('#preferences').addEventListener('close',sync);
+$('#privacy').addEventListener('click',sync);
+$('#picker').addEventListener('close',sync);
+const authorRow=block('creatorRow',$('#facets'));
+const detailsToggle=button('⌄',()=>{
+ const show=!body.classList.contains('moreInfo');
+ body.classList.toggle('moreInfo',show);
+ detailsToggle.textContent=show?'⌃':'⌄';
+ detailsToggle.setAttribute('aria-expanded',String(show));
+});
+detailsToggle.id='showDetails';detailsToggle.setAttribute('aria-label','视频信息和标签');
+$('#title').before(detailsToggle);
+const copy=button('复制链接',async()=>{
+ try{await navigator.clipboard.writeText(currentItem.page);notify('已复制链接')}
+ catch{window.prompt('复制视频链接',currentItem.page)}
+});
+copy.id='copyLink';
+$('#downloadVideo').textContent='↓ 下载';
+const pauseDownload=button('暂停',()=>dlRequest('pause'));
+pauseDownload.id='dlPause';pauseDownload.hidden=true;
+$('#dlCancel').before(pauseDownload);
+$('#dlFolder').textContent='下载设置';
+$('#dlFolder').onclick=()=>{downloadDialog.close();$('#settings').click()};
+$('#dlHelp').textContent='支持后台下载。暂停后能否续传取决于视频来源。';
+$('#downloads #dlBox').previousElementSibling.textContent='仅下载有权保存的视频。隐私模式不会隐藏磁盘文件。';
+$('#downloadPrefs small:last-child').textContent='新目录仅用于新任务。应用内文件会随卸载删除，选定目录中的文件会保留。';
+$('#dlInstall').hidden=$('#dlTools').hidden=true;
+$('#dlQuality').setAttribute('aria-label','下载清晰度上限');
+$('#dlUrl').setAttribute('autocomplete','off');
+$('#dlUrl').setAttribute('autocapitalize','off');
+$('#dlUrl').setAttribute('spellcheck','false');
+$('#save').after(copy);
+$('#details').before($('#playerbar'));
+$('#minimize').textContent='收起';$('#back').textContent='关闭';
+$('#expand').textContent='展开';handle.onpointerdown=handle.onpointermove=handle.ondblclick=null;
+handle.onclick=click('expand');
+stage.addEventListener('click',()=>{if(mini)setMini(false)});
+handle.setAttribute('role','button');handle.tabIndex=0;handle.title='展开播放';
+handle.onkeydown=e=>{if(e.key==='Enter')setMini(false)};
+const miniToggle=button('暂停',click('toggle'));$('#miniNext').before(miniToggle);
+function configurePlayer(){
+ body.classList.remove('moreInfo');detailsToggle.textContent='⌄';detailsToggle.setAttribute('aria-expanded','false');
+ const v=stage.querySelector('video');
+ miniToggle.hidden=!v;copy.hidden=!currentItem;
+ if(!v)return;
+ const update=()=>miniToggle.textContent=v.paused?'播放':'暂停';
+ v.onplay=v.onpause=update;update();
+ let hold,rate,last=0,start;
+ function reset(){
+  clearTimeout(hold);
+  if(rate!=null){v.playbackRate=rate;rate=null;$('#toast').hidden=true}
+  start=null;
+ }
+ v.oncontextmenu=e=>e.preventDefault();
+ v.onpointerdown=e=>{
+  reset();if(mini||!e.isPrimary||e.offsetY>v.clientHeight-46)return;
+  start=[e.clientX,e.clientY];v.setPointerCapture(e.pointerId);
+  hold=setTimeout(()=>{rate=v.playbackRate;v.playbackRate=2;notify('2× 快进中')},450);
+ };
+ v.onpointermove=e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>12)reset()};
+ v.onpointerup=()=>{
+  if(start&&rate==null){
+   const now=Date.now();
+   if(now-last<320){$('#toggle').click();last=0}else last=now;
+  }else last=0;
+  reset();
+ };
+ v.onpointercancel=v.onlostpointercapture=reset;
+}
+new MutationObserver(configurePlayer).observe(stage,{childList:true});
+new MutationObserver(sync).observe(viewer,{attributes:true,attributeFilter:['class','hidden']});
+})();

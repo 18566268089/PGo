@@ -1,0 +1,31 @@
+const watchLog=(()=>{
+ const saved=new Map();
+ function progress(token,value,played,covered,duration,closing){
+  if(!recording||prefs.private||!Number.isSafeInteger(value)||value<0)return;
+  const entry=saved.get(token);
+  if(!entry)return;
+  const item=recent.find(i=>i.page===entry.page);
+  if(!item)return;
+  if(item.position===value&&entry.played===played&&!closing)return;
+  item.position=value;
+  if(played>0&&duration>0){
+   const m=item.watch||={ms:0,views:0,ratio:0,skips:0};
+   m.ms+=Math.max(0,played-entry.played);
+   const ratio=Math.min(1,covered/duration);
+   m.ratio=Math.max(m.ratio,ratio);
+   if(!entry.counted&&(played>=15000||ratio>=0.7)){m.views++;entry.counted=true}
+   if(closing&&played<8000&&ratio<0.2)m.skips++;
+   entry.played=played;
+  }
+  if(closing)saved.delete(token);
+  persist();
+ }
+
+ function begin(token,page){
+  saved.delete(token-2);
+  if(!recording||prefs.private)return 0;
+  saved.set(token,{page,played:0});
+  return recent.find(i=>i.page===page)?.position||0;
+ }
+ return {begin,progress,forget:()=>saved.clear()};
+})();

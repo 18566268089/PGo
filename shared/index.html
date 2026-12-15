@@ -1,0 +1,79 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>PGo 0.15.0 · Windows</title>
+<style>/*STYLE*/</style>
+
+<body class="starting"><nav><strong><i>▶</i> P<b>Go</b></strong><small>发现</small><button id="discover"><svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg>首页推荐</button><button id="forYou"><svg viewBox="0 0 24 24"><path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></svg>为你推荐</button><button id="following"><svg viewBox="0 0 24 24"><path d="M12 21 3 12C-2 4 7 0 12 7c5-7 14-3 9 5Z"/></svg>我的关注</button><button id="browse"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>分类与标签</button><button id="people"><svg viewBox="0 0 24 24"><path d="M16 21v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2 M9 3a4 4 0 1 0 .01 0 M17 4q6 4 0 8 M18 15q4 1 3 6"/></svg>作者与出演者</button><small>我的播放</small><button id="favorites"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5Z"/></svg>收藏夹</button><button id="recent"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/></svg>观看历史</button><button id="queue"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 11h11M3 17h7M16 15v7l6-3.5Z"/></svg>播放队列<span id="count">0</span></button><button id="embed"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l2-2a5.66 5.66 0 0 1 8 8l-2 2M14 18l-2 2a5.66 5.66 0 0 1-8-8l2-2"/></svg>链接播放</button><button id="downloadCenter"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/></svg>下载管理</button><button id="local"><svg viewBox="0 0 24 24"><path d="M2 6h8l2 2h10v12H2Z M2 6V4h7l2 2"/></svg>本地视频</button><small>工具</small><button id="probe"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>播放自检</button><button id="settings"><svg viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>设置</button><small class="version">Windows　v0.15.0</small></nav><main><header><form><input aria-label="关键词或视频链接" placeholder="搜索视频或粘贴链接" maxlength="2048" autocomplete="off" spellcheck="false"><button class="primary">搜索</button><button type="button" id="reset">重置</button></form><button id="pastSearch">搜索历史</button><button id="privacy" title="切换隐私模式">隐私模式</button>
+<a href="https://www.pornhub.com/" target="_blank" rel="noopener noreferrer">官网 ↗</a></header>
+<input hidden type="file" id="pick" accept="video/*">
+<section id="library" hidden>
+<div class="row" id="catalog"><button id="cats">全部分类</button><button id="tags">按首字母查标签</button><select id="letter" aria-label="标签首字母"></select></div>
+<div class="row" id="peopleSearch"><input id="authorName" placeholder="名称或官网主页链接" maxlength="512"><button class="primary" id="findProfile">查主页</button><button id="findChannel">查频道</button><button id="findAuthor">关键词</button><button id="findStar">查出演者</button></div>
+<small id="catalogState" role="status"></small><div id="chips"></div>
+</section>
+<dialog id="downloads" aria-labelledby="dlTitle">
+<div class="row"><h2 id="dlTitle">下载管理</h2><button id="dlClose">关闭</button></div>
+<div id="dlEngine"></div><div class="row"><button id="dlInstall">安装引擎</button><button id="dlTools">引擎目录</button><button id="dlRefresh">刷新检测</button></div>
+<small id="dlHelp">从 GitHub 官方发布页安装并核对 SHA-256。也可将 yt-dlp.exe 放入引擎目录。合并分离音视频还需要 ffmpeg.exe 和 ffprobe.exe。</small>
+<h3>添加下载任务</h3>
+<input id="dlUrl" placeholder="粘贴有权下载的视频详情页链接" aria-label="视频地址" maxlength="2048" autocomplete="off" spellcheck="false">
+<div class="row"><button id="dlProbe">检测清晰度</button><select id="dlQuality" aria-label="清晰度上限"><option value="best">最佳可用</option></select><button class="primary" id="dlStart">加入下载队列</button><button id="dlCancel" disabled>取消当前</button></div>
+<small>仅下载你拥有或已获授权的内容。文件保存在本机，隐私模式不会隐藏磁盘文件。按顺序逐个下载，关闭面板后仍继续。未完成和失败任务由当前账户加密保存，重启后可手动继续。</small>
+<section id="dlBox"><small id="dlActive"></small><div id="dlMessage" role="status">就绪</div><progress id="dlBar" max="100" hidden></progress><small id="dlError" role="alert"></small></section>
+<div class="row"><h3 id="waitingTitle">等待下载</h3><button class="primary" id="dlResume" hidden>继续队列</button><button id="clearWaiting">清空等待</button></div>
+<div id="waitingList"></div><div id="failedList"></div>
+<div class="row"><h3>已下载</h3><button id="dlFolder">打开目录</button></div><small id="dlPath"></small><div id="dlFiles"></div>
+</dialog>
+<dialog id="savedList" aria-labelledby="listHeading"><div class="row"><h2 id="listHeading"></h2><button id="listClose">完成</button></div>
+<small id="listHint"></small><div id="listEntries"></div><div class="row"><button id="enableSearch"></button><button id="wipeSearch">清空搜索记录</button></div></dialog>
+<dialog id="preferences" aria-labelledby="prefTitle">
+<div class="row"><h2 id="prefTitle">设置</h2><button id="closePrefs">完成</button></div>
+<small id="hostInfo"></small>
+<section id="downloadPrefs"><h3>下载</h3>
+<label>默认清晰度<select id="defaultQuality"><option value="best">最佳可用</option><option value="2160">2160p</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select></label>
+<small>所选清晰度为上限，缺少对应规格时选用较低清晰度。</small>
+<div class="row"><b>默认下载目录</b><button id="chooseFolder">选择文件夹</button><button id="resetFolder">恢复默认</button></div>
+<small id="folderValue"></small><small>更改后仅列出新目录的文件，已下载的视频保留在原处。</small>
+</section><h3>主题</h3><div id="themes"></div>
+<h3>浏览</h3>
+<label>推荐内容偏好<select id="prefMode"><option value="custom">自定义筛选</option><option value="straight">异性恋</option><option value="gay">男同</option><option value="lesbian">女同</option><option value="transgender">跨性别</option><option value="all">全部</option></select></label><div id="customOptions"><label>推荐中隐藏男同性内容<input id="hideMM" type="checkbox"></label>
+<label>推荐中隐藏女同性内容<input id="hideFF" type="checkbox"></label>
+</div><small>仅影响首页推荐和为你推荐。男同、女同和跨性别会向网站请求相应关键词。异性恋模式排除已识别的其他类型，保留未标注的视频。自定义模式使用上方屏蔽选项。</small>
+<label>紧凑布局<input id="compactPref" type="checkbox"></label>
+<label>界面动效<input id="motionPref" type="checkbox"></label>
+<h3>隐私</h3>
+<label>隐私模式<input id="privatePref" type="checkbox"></label>
+<small>暂停 PGo 观看历史，隐藏列表封面和视频标题。播放画面、详情和搜索词仍可见。手动收藏、队列及内嵌浏览器的网站数据仍会保留。</small>
+<label>记录观看历史<input id="historyPref" type="checkbox"></label>
+<small id="historyHint"></small>
+<label>加密缓存封面<input type="checkbox" id="diskCovers"></label>
+<small>最多 64 MB，保留 7 天。隐私模式下不读写磁盘封面。</small>
+<button id="clearCovers">清空封面缓存</button>
+<label>预加载队列下一部<input type="checkbox" id="warmNext"></label>
+<small>播放稳定后提前解析下一部，可能使用移动数据。隐私模式下暂停。</small><label>保存搜索历史<input id="searchPref" type="checkbox"></label><small>最多保留 30 个关键词。隐私模式暂停记录并隐藏搜索历史和关注列表。</small>
+<div class="row"><button id="resetLook">恢复默认外观</button><small id="prefState" role="status"></small></div>
+</dialog><div id="disk" role="status"></div>
+<dialog id="picker"><div class="row"><h2>收藏到</h2><button id="done">完成</button></div><div id="choices"></div><button id="createHere">＋ 新建收藏夹</button></dialog>
+<section hidden id="personal">
+<div class="row"><h2 id="personalTitle"></h2><button id="createFolder">＋ 新建</button><button id="renameFolder">重命名</button><button id="deleteFolder">删除收藏夹</button><button id="record"></button><button id="wipe">清空历史</button></div>
+<div class="row" id="folders"></div><small id="description"></small><div id="personalGrid"></div></section>
+<section hidden id="queuePage"><div class="row"><h2>播放队列</h2><button id="playFirst">从头播放</button><button id="emptyQueue">清空队列</button></div><p id="queueHint"></p><div id="queueGrid"></div></section>
+<section hidden id="viewer"><div class="row" id="miniBar" hidden><button id="expand">展开 ↗</button><span id="miniName" title="拖动移动，双击复位"></span><button id="miniSize" title="切换迷你窗口大小" aria-label="切换迷你窗口大小">⤢</button><button id="miniNext">下一部</button><button id="closeMini" aria-label="关闭迷你播放器">×</button></div>
+<div id="watchMain"><section hidden id="stage"><div id="intro"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" stroke="#ffac54" fill="#372a22"/><path d="M26 20L45 32L26 44Z" fill="#ffac54"/></svg>
+<h2>粘贴视频链接开始播放</h2><p>输入关键词搜索，或粘贴详情页链接直接播放。</p><button id="demo">运行播放自检</button></div></section>
+<div class="row" id="playerbar" hidden><button hidden class="primary" id="downloadVideo">↓ 下载视频</button><button id="back">返回列表</button><button id="minimize" title="M 切换到迷你播放器">迷你播放</button><button id="starNow">☆ 收藏</button><button id="save">＋ 队列</button><button id="cinema" title="T 切换影院模式，Esc 退出" hidden>影院模式</button><button id="previousVideo" hidden>上一部</button><button id="nextVideo">下一部</button><button id="playerReport">复制诊断信息</button><span role="status" id="status">就绪　·　尚未连接网站</span><a hidden target="_blank" rel="noopener noreferrer" id="original">打开原页 ↗</a></div>
+<section hidden id="controls"><div class="row"><button id="toggle">播放 / 暂停</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="进度"><span id="clock"></span><select id="speed" aria-label="倍速"><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option></select><button id="pip">画中画</button><button id="full">全屏</button></div><small id="mediaState"></small></section>
+<section id="details" hidden><h2 id="title"></h2><small id="meta"></small><small id="detailState" role="status"></small><div id="facets"></div></section></div>
+<aside id="watchRail" hidden><div id="railTabs"><button id="showRelated">相关推荐</button><button id="showQueue">播放队列</button></div>
+<div id="relatedPanel"><small id="relatedState"></small><div id="related"></div></div>
+<div id="upNext" hidden><small id="queueState"></small><div id="queueRail"></div></div></aside>
+</section><section id="feed"><section id="profile" hidden><strong id="avatar"></strong><div><h2 id="personName"></h2><small id="stats"></small></div><button id="followPerson">关注</button></section><a id="profileLink" hidden target="_blank" rel="noopener noreferrer">官网个人页 ↗</a><small id="match"></small>
+<div class="row" hidden id="profileActions"><button id="profileUploads">上传作品</button><button id="profileVideos">主页视频</button><button id="starProfile">出演者主页</button><button id="profileStar">出演作品</button><button id="profileSearch">关键词相关</button></div>
+<div class="row" hidden id="authorTabs"><button id="lookupProfile">查主页作品</button><button id="matchedTab">作者匹配</button><button id="relatedTab">相关结果</button><button id="lookupStar">按出演者查找</button></div>
+<div class="row" id="feedTools"><h2 id="heading">推荐</h2><select id="homeMode" aria-label="推荐内容偏好"><option value="custom">自定义筛选</option><option value="straight">异性恋</option><option value="gay">男同</option><option value="lesbian">女同</option><option value="transgender">跨性别</option><option value="all">全部</option></select><select id="sort" aria-label="排序"><option value="relevance">相关度</option><option value="weekly" selected>本周热门</option><option value="newest">最新发布</option><option value="featured">精选</option></select><button id="density">紧凑布局</button><button id="retry">刷新</button><button id="diagnose">复制诊断信息</button></div>
+<div id="note" role="status"></div><div id="reportPreview" hidden></div><div id="loading" hidden aria-hidden="true"></div><div id="grid"></div>
+<div id="pagebar" class="row"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button><button id="moreProfiles" hidden>加载更多</button><a id="web" target="_blank" rel="noopener noreferrer">官网查看 ↗</a></div>
+</section><footer>仅限达到当地法定年龄的用户使用。请在官网完成必要验证。<br>非官方测试版 · 使用独立浏览器配置，可能保留网站 Cookie 和浏览记录。收藏和队列保存在当前设备。观看历史可在历史页开启。</footer>
+<div id="toast" hidden role="status"></div></main>
+<script>/*CODE*/</script></html>

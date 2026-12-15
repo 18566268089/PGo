@@ -1,0 +1,103 @@
+let following=[],searches=[],saveSearch=false,personalized=false,wide=false;
+const canonical=s=>s.trim().toLowerCase().replace(/[ _-]+/g,' ');
+function personKey(f){return f.profile?'profile:'+f.profile:(f.author?'author:':'star:')+canonical(f.value)}
+function updateFollowButton(f){
+ const button=$('#followPerson');
+ button.hidden=prefs.private;
+ button.textContent=following.some(x=>personKey(x)===personKey(f))?'取消关注':'＋ 关注';
+}
+function toggleFollow(f){
+ if(prefs.private||!(f?.author||f?.kind==='stars[]'))return;
+ const n=following.findIndex(x=>personKey(x)===personKey(f));
+ if(n<0)following.unshift({profile:f.profile,tab:f.tab,value:f.value,label:f.label,avatar:f.avatar,author:!!f.author,kind:f.author?'':'stars[]'});
+ else following.splice(n,1);
+ if(activeFilter?.author||activeFilter?.kind==='stars[]')updateFollowButton(activeFilter);
+ persist();
+}
+$('#followPerson').onclick=()=>toggleFollow(activeFilter);
+function rememberSearch(q){
+ if(prefs.private||!saveSearch||!q||q.length>200)return;
+ searches=[q,...searches.filter(x=>x.toLowerCase()!==q.toLowerCase())].slice(0,30);
+ persist();
+}
+function savedDialog(people){
+ if(prefs.private)return;
+ const dialog=$('#savedList');
+ $('#listHeading').textContent=people?'我的关注':'搜索历史';
+ $('#listHint').textContent=people?'主页关注按账号地址保存，关键词和出演者关注按名称保存。':
+ saveSearch?'最近 30 个关键词，点击重新搜索。':'记录已暂停。已保存的关键词可单独删除或清空。';
+ $('#enableSearch').hidden=$('#wipeSearch').hidden=people;
+ $('#wipeSearch').disabled=!searches.length;
+ $('#enableSearch').textContent=saveSearch?'暂停记录':'开启记录';
+ $('#listEntries').replaceChildren(...(people?following:searches).map((entry,i)=>{
+  const row=node('div','row',''),go=node('button','entry',people?entry.label+' · '+entry.value:entry);
+  const remove=node('button','',people?'取消关注':'删除');
+  go.onclick=()=>{
+   dialog.close();
+   if(people&&entry.profile){openProfile('https://www.pornhub.com/'+entry.profile,'model',entry.tab);return}
+   if(people){input.value='';load(entry.author?entry.value:'',1,'newest',entry)}
+   else{input.value=entry;openInput()}
+  };
+  remove.onclick=()=>{
+   if(people)toggleFollow(entry);
+   else{searches.splice(i,1);persist()}
+   savedDialog(people);
+  };
+  row.append(go,remove);return row;
+ }));
+ if(!dialog.open)dialog.showModal();
+}
+$('#following').onclick=()=>savedDialog(true);
+$('#pastSearch').onclick=()=>savedDialog(false);
+$('#listClose').onclick=()=>$('#savedList').close();
+$('#searchPref').onchange=e=>{if(!prefs.private){saveSearch=e.target.checked;savePrefs()}};
+$('#enableSearch').onclick=()=>{saveSearch=!saveSearch;persist();savedDialog(false)};
+$('#wipeSearch').onclick=()=>{if(window.confirm('清空所有搜索记录？')){searches=[];persist();savedDialog(false)}};
+function signals(raw={}){
+ const short=k=>names(raw,k).slice(0,8).map(s=>s.slice(0,72));
+ const f=owner(raw);
+ return {tags:short('tags[]'),categories:short('categories[]'),pornstars:short('stars[]'),author:window.pgoCredits&&f?window.pgoCredits.pack(f):f?.value};
+}
+function rankLocal(items){
+ if(prefs.private)return items;
+ const weights=new Map(),saved=new Set(),watched=new Set(recent.map(i=>i.page));
+ const labelsFor=v=>[...names(v,'tags[]').map(t=>'标签 · '+canonical(t)),...names(v,'categories[]').map(c=>'分类 · '+canonical(c))];
+ for(const f of folders)for(const i of f.items){
+  if(saved.has(i.page))continue;
+  saved.add(i.page);
+  for(const label of labelsFor(i.raw))weights.set(label,(weights.get(label)||0)+1);
+ }
+ const byName=new Map(following.map(f=>[personKey(f),f]));
+ let matched=0;
+ const scored=items.map(i=>{
+  const author=owner(i.raw);
+  const person=(author&&byName.get(personKey(author)))||names(i.raw,'stars[]').map(value=>byName.get(personKey({value}))).find(Boolean);
+  const overlap=labelsFor(i.raw).filter(t=>weights.has(t)).sort((a,b)=>weights.get(b)-weights.get(a));
+  const reason=person?'已关注 · '+person.value:overlap[0];
+  if(reason)matched++;
+  const points=(person?100:0)+Math.min(50,overlap.reduce((n,t)=>n+weights.get(t),0));
+  return {item:{...i,reason},score:points-(saved.has(i.page)||watched.has(i.page)?200:0)};
+ });
+ $('#match').textContent=matched?'本页有 '+matched+' 部匹配关注或收藏偏好，已收藏和浏览过的作品排在后面。':'本页暂无匹配，沿用当前排序并降低已收藏或浏览作品的优先级。';
+ return scored.sort((a,b)=>b.score-a.score).map(x=>x.item);
+}
+$('#forYou').onclick=()=>{input.value='';load('',1,'weekly',null,true)};
+function cinema(on){
+ wide=on;document.body.classList.toggle('cinema',on);
+ $('#cinema').textContent=on?'退出影院':'影院模式';
+}
+$('#cinema').onclick=()=>cinema(!wide);
+document.onkeydown=e=>{
+ if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.repeat||
+    e.target.closest('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return;
+ if(!playing||mini)return;
+ if(e.key==='Escape'&&wide){cinema(false);return}
+ if(e.code==='KeyT'){cinema(!wide);return}
+ if(e.code==='KeyM'){$('#minimize').click();return}
+ const v=stage.querySelector('video');
+ if(!v)return;
+ if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('#toggle').click()}
+ if(Number.isFinite(v.duration)&&['ArrowLeft','ArrowRight'].includes(e.key)){
+  e.preventDefault();v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+(e.key==='ArrowRight'?10:-10)));
+ }
+};

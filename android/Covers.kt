@@ -1,0 +1,103 @@
+package app.pgo.mobile
+
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayOutputStream
+import java.net.URI
+import java.net.URL
+import java.util.concurrent.Semaphore
+import javax.net.ssl.HttpsURLConnection
+
+internal object Covers {
+    private const val maxBytes=4*1024*1024
+    private val slots=Semaphore(5)
+    private data class Image(val mime:String,val bytes:ByteArray)
+    private val cache=object:LruCache<String,Image>(16*1024*1024){
+        override fun sizeOf(key:String,value:Image)=value.bytes.size
+    }
+    private fun allowed(url:URL):Boolean {
+        val uri=url.toURI()
+        val host=uri.host?.lowercase()?:return false
+        if(uri.scheme!="https"||uri.userInfo!=null||uri.port !in listOf(-1,443)||uri.toString().length>4096)return false
+        if(listOf("phncdn.com","phprcdn.com").any{host==it||host.endsWith("."+it)})return true
+        return host in listOf("www.pornhub.com","pornhub.com")&&uri.path.startsWith("/pics/")&&uri.path.split('/').none{it==".."}
+    }
+    private fun response(code:String,image:Image?=null)=WebResourceResponse(
+        image?.mime?:"text/plain",null,if(image==null)502 else 200,if(image==null)"Unavailable" else "OK",
+        mapOf("X-PGo-Cover" to code,"Cache-Control" to "no-store","X-Content-Type-Options" to "nosniff"),
+        (image?.bytes?:ByteArray(0)).inputStream()
+    )
+    private var disk:CoverDisk?=null
+    @Volatile private var epoch=0L
+    fun initDisk(root:java.io.File){if(disk==null)disk=CoverDisk(root)}
+    @Synchronized fun clear():Boolean{
+        epoch++;cache.evictAll();return disk?.clear()?:true
+    }
+    fun get(address:String,persist:Boolean):WebResourceResponse {
+        val stamp=epoch
+        cache.get(address)?.let{return response("cache",it)}
+        if(!slots.tryAcquire())return response("busy")
+        try {
+            var url=URI(address).toURL()
+            if(persist&&allowed(url))disk?.read(address)?.let{bytes->
+                val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
+                opts.outMimeType?.let{mime->
+                    val img=Image(mime,bytes)
+                    synchronized(this){if(stamp==epoch)cache.put(address,img)}
+                    return response("disk",img)
+                }
+            }
+            repeat(3){
+                if(!allowed(url))return response("invalid")
+                val c=url.openConnection() as HttpsURLConnection
+                try {
+                    c.instanceFollowRedirects=false
+                    c.useCaches=false
+                    c.connectTimeout=4000;c.readTimeout=5000
+                    c.setRequestProperty("Referer","https://www.pornhub.com/")
+                    c.setRequestProperty("Accept","image/webp,image/jpeg,image/png,image/*;q=0.7")
+                    c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
+                    val status=c.responseCode
+                    if(status in 300..399){
+                        url=URL(url,c.getHeaderField("Location")?:return response("redirect"))
+                        return@repeat
+                    }
+                    if(status!=200)return response("HTTP$status")
+                    if(c.contentLengthLong>maxBytes)return response("size")
+                    val out=ByteArrayOutputStream()
+                    c.inputStream.use{stream->
+                        val block=ByteArray(16384)
+                        while(true){
+                            val n=stream.read(block)
+                            if(n<0)break
+                            if(n+out.size()>maxBytes)return response("size")
+                            out.write(block,0,n)
+                        }
+                    }
+                    val bytes=out.toByteArray()
+                    val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                    BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                    val mime=bounds.outMimeType?:return response("format")
+                    if(mime !in listOf("image/jpeg","image/png","image/webp","image/gif","image/avif")||
+                        bounds.outWidth<16||bounds.outHeight<16||bounds.outWidth.toLong()*bounds.outHeight>16000000L)
+                        return response("format")
+                    val image=Image(mime,bytes)
+                    synchronized(this){
+                        if(stamp==epoch){
+                            cache.put(address,image)
+                            if(persist)disk?.save(address,bytes)
+                        }
+                    }
+                    return response("ok",image)
+                }finally{c.disconnect()}
+            }
+            return response("redirect")
+        }catch(_:java.net.SocketTimeoutException){return response("timeout")}
+        catch(_:java.net.UnknownHostException){return response("dns")}
+        catch(_:javax.net.ssl.SSLException){return response("tls")}
+        catch(_:Exception){return response("network")}
+        finally{slots.release()}
+    }
+}
