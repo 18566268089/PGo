@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Reflection;
 using System.Text;
 using System.Web;
-[assembly: AssemblyVersion("0.23.4.0")]
+[assembly: AssemblyVersion("0.25.1.0")]
 partial class PGo {
  static string root="/"+Guid.NewGuid().ToString("N")+"/", host, html;
  static bool integration;
@@ -34,6 +34,8 @@ partial class PGo {
    return "https://www.pornhub.com/"+value+suffix+(number==1?"":"?page="+number);
   }
   if(kind=="categories")return api+"categories";
+  if(kind=="searchPeople")return value.Length>0&&value.Length<=200?"https://www.pornhub.com/pornstars/search?search="+Uri.EscapeDataString(value):null;
+  if(kind=="searchChannels")return value.Length>0&&value.Length<=200?"https://www.pornhub.com/channels/search?channelSearch="+Uri.EscapeDataString(value):null;
   if(kind=="tags")return System.Text.RegularExpressions.Regex.IsMatch(value,@"^[a-z0]$")?api+"tags?list="+value:null;
   if(kind=="detail")return System.Text.RegularExpressions.Regex.IsMatch(value,@"^[a-zA-Z0-9_-]{4,100}$")?api+"video_by_id?id="+value+"&thumbsize=medium":null;
   if(kind!=""&&kind!="categories[]"&&kind!="tags[]"&&kind!="stars[]")return null;
@@ -44,7 +46,7 @@ partial class PGo {
   string period=args["period"]??"";
   if(period!=""&&!(period=="daily"||period=="weekly"||period=="monthly"||period=="alltime"))return null;
   return api+"search?"+(args["simple"]=="1"?"":"thumbsize=medium&")+"page="+page+
-    (kind==""?"":"&"+kind+"="+Uri.EscapeDataString(value))+
+    (kind==""?"":"&"+(kind=="categories[]"?"category":kind)+"="+Uri.EscapeDataString(value))+
     (q==""?"":"&search="+Uri.EscapeDataString(q))+
     (order=="weekly"?"&ordering=mostviewed&period="+(period==""?"weekly":period):
      (order=="relevance"?"":"&ordering="+order)+(period==""?"":"&period="+period));
@@ -68,7 +70,7 @@ partial class PGo {
    req.Timeout=tags?18000:7000;req.ReadWriteTimeout=tags?20000:8000;if(fresh){req.KeepAlive=false;req.ConnectionGroupName="pgo-retry";}req.AllowAutoRedirect=false;
    req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
    bool profile=!url.StartsWith("https://www.pornhub.com/webmasters/");
-   req.Accept=profile?"text/html":"application/json";req.UserAgent="PGo/0.23.4";
+   req.Accept=profile?"text/html":"application/json";req.UserAgent="PGo/0.25.1";
    using(var res=(HttpWebResponse)req.GetResponse()){
     if(profile&&redirects==0&&(int)res.StatusCode>=300&&(int)res.StatusCode<400){
      Uri next;var original=new Uri(url);
@@ -176,8 +178,11 @@ partial class PGo {
        !Api("feed?kind=detail&value=test123").EndsWith("video_by_id?id=test123&thumbsize=medium")||
        !Api("feed?kind=tags&value=a").EndsWith("tags?list=a")||
        !Api("feed?kind=categories").EndsWith("/categories")||
+       !Api("feed?kind=categories%5B%5D&value=cosplay&page=1&sort=relevance").EndsWith("&category=cosplay")||
+       !Api("feed?kind=searchPeople&value=eva").EndsWith("/pornstars/search?search=eva")||
+       !Api("feed?kind=searchChannels&value=eva").EndsWith("/channels/search?channelSearch=eva")||
        !Api("feed?kind=stars%5B%5D&value=A%26B&page=1&sort=relevance").EndsWith("&stars[]=A%26B")||
-       !html.Contains("0.23.4")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
+       !html.Contains("0.25.1")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
        !Api("feed?page=1&sort=weekly").EndsWith("ordering=mostviewed&period=weekly")||
        !Api("feed?page=1&sort=weekly&period=monthly").EndsWith("ordering=mostviewed&period=monthly")||
        !Api("feed?page=1&sort=newest&period=daily").EndsWith("ordering=newest&period=daily")||

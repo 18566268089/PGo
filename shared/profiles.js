@@ -203,6 +203,162 @@ async function loadProfile(ref,n,append){
   }
  }
 }
+let peopleSearchCtrl=null;
+function parsePeopleResults(html,baseUrl){
+ const tpl=document.createElement('template');
+ tpl.innerHTML=html;
+ const root=tpl.content;
+ const map=new Map();
+ const noise=/^(videos?|photos?|gifs?|about|subscribe|subscribed|view profile|see all|more|next|prev|all|\d+[\d.,kmb\s]*)$/i;
+ for(const a of root.querySelectorAll('a[href*="/model/"],a[href*="/pornstar/"],a[href*="/channels/"],a[href*="/users/"]')){
+  if(a.closest('header,nav,footer,#header,#footer,.mainMenu,.dropdown,.sidebar,.adContainer,.networkBar'))continue;
+  const href=a.getAttribute('href');if(!href)continue;
+  let ref;
+  try{ref=profileRef(new URL(href,baseUrl).href)}catch{}
+  if(!ref)continue;
+  const box=a.closest('li,.pornstarLi,.modelLi,.channelWrapper,.channelBox,.wrap,.thumbnail-info-wrapper,.performerCard')||a.parentElement;
+  const img=box?.querySelector('img')||a.querySelector('img');
+  let avatar='';
+  if(img){
+   for(const k of ['data-thumb_url','data-thumb-url','data-src','data-original','data-lazy-src','src']){
+    const u=img.getAttribute(k);
+    if(u&&/^https?:\/\//i.test(u)&&!/(?:placeholder|transparent|blank|spacer|default-avatar)\.(?:gif|png|jpg|webp)/i.test(u)){avatar=u;break}
+   }
+  }
+  const candidates=[
+   box?.querySelector('.pornStarName,.modelName,.channelName,.performerName,.username,.title a,span.title,[data-mxptext]')?.textContent,
+   a.getAttribute('title'),
+   img?.getAttribute('alt'),
+   a.textContent
+  ].map(s=>(s||'').replace(/\s+/g,' ').trim()).filter(s=>s&&s.length<=120&&!noise.test(s));
+  const name=candidates[0]||ref.value;
+  const stats=[...(box?.querySelectorAll('.videosNumber,.viewsNumber,.videoCount,.subCount,.channelStats,.videos,.views')||[])]
+   .map(el=>el.textContent.replace(/\s+/g,' ').trim()).filter(s=>s&&s.length<=40);
+  const meta=[...new Set(stats)].slice(0,2).join(' · ');
+  const prev=map.get(ref.profile);
+  if(!prev||(!prev.avatar&&avatar)||(!prev.meta&&meta)||(prev.name===ref.value&&name!==ref.value)){
+   map.set(ref.profile,{ref:{...ref,value:name,avatar:avatar||prev?.avatar},name:name||prev?.name||ref.value,avatar:avatar||prev?.avatar||'',meta:meta||prev?.meta||''});
+  }
+ }
+ return [...map.values()];
+}
+async function searchPeopleList(rawQuery){
+ const q=(rawQuery||'').trim();
+ if(!q){$('#catalogState').textContent='请输入作者、出演者或频道名称，或粘贴官网主页链接';return}
+ if(profileRef(q))return openProfile(q);
+ if($('#library').hidden||$('#peopleSearch').hidden)showPanel(true);
+ $('#authorName').value=q;
+ const id=++catalogId;
+ peopleSearchCtrl?.abort();
+ const ctrl=peopleSearchCtrl=new AbortController();
+ const timer=setTimeout(()=>ctrl.abort(),12000);
+ const state=$('#catalogState'),list=$('#chips');
+ list.classList.add('peopleResults');
+ list.replaceChildren();
+ state.textContent='正在模糊搜索「'+q+'」…';
+ const cq=canonical(q);
+ const pool=new Map();
+ const add=(entry,followed=false)=>{
+  if(!entry?.ref)return;
+  const key=entry.ref.profile||((entry.ref.kind||'author')+':'+canonical(entry.name));
+  const prev=pool.get(key);
+  if(!prev){pool.set(key,{...entry,followed})}
+  else{
+   if(followed)prev.followed=true;
+   if(!prev.avatar&&entry.avatar){prev.avatar=entry.avatar;prev.ref.avatar=entry.avatar}
+   if(!prev.meta&&entry.meta)prev.meta=entry.meta;
+  }
+ };
+ if(!prefs.private&&Array.isArray(following)){
+  for(const f of following){
+   if(canonical(f.value||'').includes(cq)){
+    add({ref:f,name:f.value,avatar:f.avatar||'',meta:'已关注'},true);
+   }
+  }
+ }
+ try{
+  const [pRes,cRes]=await Promise.allSettled([
+   platform.feed(new URLSearchParams({kind:'searchPeople',value:q}),ctrl.signal),
+   platform.feed(new URLSearchParams({kind:'searchChannels',value:q}),ctrl.signal)
+  ]);
+  if(id!==catalogId||ctrl.signal.aborted)return;
+  if(pRes.status==='fulfilled'&&pRes.value?.html){
+   for(const item of parsePeopleResults(pRes.value.html,'https://www.pornhub.com/pornstars/search'))add(item);
+  }
+  if(cRes.status==='fulfilled'&&cRes.value?.html){
+   for(const item of parsePeopleResults(cRes.value.html,'https://www.pornhub.com/channels/search'))add(item);
+  }
+  if(pool.size<5){
+   try{
+    const data=await readList({q,page:1,sort:'relevance'},ctrl.signal,[]);
+    if(id!==catalogId||ctrl.signal.aborted)return;
+    for(const v of normalize(data)){
+     const up=owner(v.raw||{});
+     if(up&&canonical(up.value).includes(cq)){
+      const r=up.url&&profileRef(up.url);
+      add({ref:r?{...r,value:up.value,avatar:up.avatar}:up,name:up.value,avatar:up.avatar||'',meta:'来自视频上传者'});
+     }
+     for(const st of names(v.raw||{},'stars[]')){
+      if(canonical(st).includes(cq)){
+       const slug=st.normalize('NFKC').toLowerCase().replace(/\s+/g,'-');
+       const r=/^[\p{L}\p{N}_-]{1,150}$/u.test(slug)?makeProfile('pornstar',slug):null;
+       add({ref:r?{...r,value:st}:{kind:'stars[]',value:st,label:'出演者'},name:st,avatar:'',meta:'出演者'});
+      }
+     }
+    }
+   }catch{}
+  }
+  if(id!==catalogId)return;
+  const score=it=>{
+   const cn=canonical(it.name);
+   let s=0;
+   if(it.followed)s+=50;
+   if(cn===cq)s+=40;
+   else if(cn.startsWith(cq))s+=25;
+   else if(cn.includes(cq))s+=15;
+   if(it.avatar)s+=5;
+   if(it.ref.profile)s+=4;
+   return s;
+  };
+  const ranked=[...pool.values()].sort((a,b)=>score(b)-score(a)).slice(0,40);
+  list.replaceChildren();
+  if(ranked.length){
+   state.textContent='找到 '+ranked.length+' 位相关作者/出演者/频道，点击进入主页：';
+   for(const item of ranked){
+    const cardBtn=node('button','personCard','');cardBtn.type='button';
+    const av=node('span','personAvatar',Array.from(item.name||'?')[0].toUpperCase());
+    if(item.avatar&&!prefs.private){
+     const im=new Image();im.alt='';im.referrerPolicy='no-referrer';im.loading='lazy';
+     im.onload=()=>av.replaceChildren(im);im.src=item.avatar;
+    }
+    const info=node('span','personInfo','');
+    const top=node('span','personTop','');
+    top.append(node('b','',item.name),node('i','personBadge'+(item.followed?' followed':''),item.followed?'已关注':(item.ref.label||'作者')));
+    const sub=node('small','',item.meta||(item.ref.profile?item.ref.profile:'按出演者筛选作品'));
+    info.append(top,sub);
+    cardBtn.append(av,info,node('span','personGo','›'));
+    cardBtn.onclick=()=>{
+     if(item.ref.profile)loadProfile(item.ref,1,false);
+     else selectFilter(item.ref);
+    };
+    list.append(cardBtn);
+   }
+  }else{
+   state.textContent='未找到「'+q+'」的候选作者，可尝试下方兜底方式：';
+  }
+  const fallbackRow=node('div','peopleFallback','');
+  const tryModel=node('button','','按名称直达主页');tryModel.type='button';tryModel.onclick=()=>openProfile(q,'model');
+  const tryChan=node('button','','按名称直达频道');tryChan.type='button';tryChan.onclick=()=>openProfile(q,'channels');
+  const tryVid=node('button','','搜「'+q+'」相关视频');tryVid.type='button';tryVid.onclick=()=>selectFilter({author:true,value:q,label:'作者'});
+  fallbackRow.append(tryModel,tryChan,tryVid);
+  list.append(fallbackRow);
+ }catch(e){
+  if(id===catalogId)state.textContent='搜索失败 · '+(e.name==='AbortError'?'请求超时，请重试':e.message);
+ }finally{
+  clearTimeout(timer);
+ }
+}
+$('#searchPeopleBtn')?.addEventListener('click',()=>searchPeopleList($('#authorName').value));
 $('#findProfile').onclick=()=>openProfile($('#authorName').value);
 $('#findChannel').onclick=()=>openProfile($('#authorName').value,'channels');
 $('#profileUploads').onclick=()=>loadProfile({...activeFilter,tab:'uploads'},1,false);

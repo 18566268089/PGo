@@ -405,3 +405,17 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 #searchSuggest[hidden]{display:none!important}
 .sgChip{padding:5px 10px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:12px;cursor:pointer}
 .sgChip.sgHist{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent)}
+#chips.peopleResults{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;max-height:none;overflow:visible;margin-top:10px}
+.personCard{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+.personCard:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--panel) 88%,var(--accent))}
+.personAvatar{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 20%,var(--bg));color:var(--accent);font-weight:700;font-size:17px;overflow:hidden}
+.personAvatar img{width:100%;height:100%;object-fit:cover}
+.personInfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.personTop{display:flex;align-items:center;gap:6px;min-width:0}
+.personTop b{font-size:14.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.personBadge{font-style:normal;font-size:11px;padding:1px 7px;border-radius:8px;background:var(--bg);color:var(--muted);flex:none}
+.personBadge.followed{background:color-mix(in srgb,var(--accent) 20%,var(--bg));color:var(--accent);font-weight:600}
+.personInfo small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.personGo{font-size:18px;color:var(--muted);flex:none}
+.peopleFallback{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
+.peopleFallback button{font-size:12.5px;padding:7px 12px;border-radius:10px;background:var(--panel);color:var(--muted);border:1px solid var(--line)}

@@ -49,7 +49,7 @@ $('#demo').onclick=$('#probe').onclick=probe;
 async function details(r,summary){
  const id=detailId, status=$('#detailState'),rel=$('#relatedState');
  const inVertical=!!document.body?.classList?.contains?.('verticalMode');
- if(inVertical&&summary&&owner(summary))return;
+ if(inVertical&&summary&&(owner(summary)||summary.title))return;
  $('#details').hidden=false;$('#title').textContent=summary?.title||'视频详情';
  $('#facets').replaceChildren();$('#related').replaceChildren();$('#meta').textContent='';
  status.textContent='正在查询详情…';rel.textContent='等待视频信息';

@@ -25,7 +25,8 @@ header form input{width:100%;color:inherit;font-size:15px}
 :is(#mobileTabs,#categoryTabs) button.chosen{color:white;font-weight:700;font-size:17px}
 .chosen:after{content:'';position:absolute;bottom:0;left:calc(50% - 10px);width:20px;height:3px;border-radius:3px;background:var(--accent)}
 #feedTools #heading{font-size:18px;flex:auto;margin:0;overflow-wrap:anywhere}
-#feedTools #retry{border:0;background:none;color:var(--muted)}
+#feedTools #retry{width:30px;height:30px;min-height:30px;padding:0;border:0;border-radius:50%;background:var(--panel);color:var(--muted);display:grid;place-items:center;flex:none;margin-left:auto}
+#feedTools #retry svg{width:16px;height:16px}
 #note,#match,#catalogState,#stats,small{font-size:12px;overflow-wrap:anywhere}
 #note{min-height:0;margin:6px 0 12px}
 #match:empty,#disk:empty,#detailState:empty{display:none}
@@ -354,5 +355,25 @@ body.vPortfolioCollapsed .vPortfolioTop{border-color:color-mix(in srgb,var(--acc
 .vHint{font-size:11px;color:var(--muted)}
 .dlPlayAllBtn{padding:6px 10px!important;border-radius:10px;border:0;background:color-mix(in srgb,var(--accent) 20%,var(--panel));color:var(--accent);font-size:12px!important;font-weight:700;flex:none}
 #feedVerticalBtn{height:30px;min-height:30px;padding:0 10px;border-radius:15px;border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent);font-size:12px;font-weight:700;flex:none}
+#catCountBadge{padding:2px 8px;border-radius:10px;background:var(--panel);color:var(--muted);font-size:11px;font-weight:600;flex:none;margin-right:auto}
+#catSearchBtn{width:32px!important;height:32px!important;min-height:32px!important;padding:0!important;border-radius:50%!important;background:var(--panel)!important;color:var(--text)!important;display:grid;place-items:center;flex:none}
+#catSearchBtn svg{width:17px;height:17px}
+body.catFeed #mobileTop{height:52px;gap:8px}
+body.catFeed #mobileTop strong{margin-right:0;font-size:18px;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.catFeed #mobileTop #verticalEntry{margin-left:auto;margin-right:0}
+body.catFeed #feedTools{flex-wrap:nowrap;gap:6px;margin:4px 0 8px;align-items:center}
+body.catFeed #feedTools #heading,body.catFeed #match,body.catFeed #feedVerticalBtn{display:none!important}
+body.followFeed #feedTools :is(#sort,#diagnose){display:none!important}
+body.followFeed #note{display:block!important;margin:0 0 8px;font-size:12px;color:var(--muted)}
+body.catFeed #feedTools :is(#sort,#filterToggle,#colsQuick){height:30px;min-height:30px;padding:0 10px;border:0;border-radius:15px;background:var(--panel);color:var(--text);font-size:12px;flex:none}
+body.catFeed #note{display:none}
+body.catFeed.catSearchOpen header{display:block;margin:2px 0 8px}
 .homeFeed #feedVerticalBtn{display:none}
 #verticalReturnBar{width:100%;margin:8px 0 12px;padding:11px 14px;border-radius:12px;background:color-mix(in srgb,var(--accent) 18%,var(--panel));border:1px solid var(--accent);color:var(--accent);font-weight:600;text-align:left}
+#peopleSearch{flex-wrap:nowrap;gap:8px}
+#peopleSearch :is(#findProfile,#findChannel,#findAuthor,#findStar){display:none}
+#peopleSearch #searchPeopleBtn{flex:none;padding:0 16px;border-radius:20px;height:40px;font-weight:700}
+#chips.peopleResults{grid-template-columns:1fr!important;gap:8px!important}
+#chips.peopleResults .personCard{min-height:60px;padding:10px 12px;border-radius:14px;background:var(--panel)!important;text-align:left}
+#chips.peopleResults .peopleFallback{display:flex;gap:8px;padding-top:10px}
+#chips.peopleResults .peopleFallback button{min-height:36px;flex:1;background:var(--panel)!important;color:var(--muted)!important;font-size:12px}

@@ -59,6 +59,8 @@ object Feed {
         val v = a.optString("value").trim()
         when (kind) {
             "creatorPage" -> {require(v.matches(Regex("[a-zA-Z0-9_-]{4,100}")));return base+"view_video.php?viewkey=$v"}
+            "searchPeople" -> {require(v.length in 1..200);return base+"pornstars/search?search="+Uri.encode(v)}
+            "searchChannels" -> {require(v.length in 1..200);return base+"channels/search?channelSearch="+Uri.encode(v)}
             "categories" -> return api+"categories"
             "tags" -> {require(v.matches(Regex("[a-z0]")));return api+"tags?list=$v"}
             "detail" -> {require(v.matches(Regex("[a-zA-Z0-9_-]{4,100}")));return api+"video_by_id?id=$v&thumbsize=medium"}
@@ -89,12 +91,13 @@ object Feed {
             append(api+"search?")
             if(a.optString("simple")!="1")append("thumbsize=medium&")
             append("page=$page")
-            if(kind.isNotEmpty()){require(v.length in 1..200);append("&$kind="+Uri.encode(v))}
+            if(kind.isNotEmpty()){require(v.length in 1..200);append("&"+(if(kind=="categories[]")"category" else kind)+"="+Uri.encode(v))}
             if(q.isNotEmpty())append("&search="+Uri.encode(q))
             append(order)
         }
     }
     private val directories = android.util.LruCache<String, TagDirectory.Index>(2)
+    private val creatorPages = android.util.LruCache<String, String>(80)
     private fun tags(url: String, offset: Int, conn: HttpsURLConnection? = null): JSONObject? {
         val index = directories.get(url) ?: run {
             if (conn == null) return null
@@ -113,20 +116,23 @@ object Feed {
     }
     fun load(args:JSONObject):JSONObject {
         var url = URL(address(args))
-        val isTags = args.optString("kind") == "tags"
+        val kind = args.optString("kind")
+        val isTags = kind == "tags"
+        val isCreator = kind == "creatorPage"
         val offset = args.optInt("offset", 0)
         if (isTags) tags(url.toString(), offset)?.let { return it }
+        if (isCreator) creatorPages.get(url.toString())?.let { return JSONObject().put("html", it) }
         repeat(2) {
             val conn = url.openConnection() as HttpsURLConnection
             try {
                 conn.instanceFollowRedirects=false
                 if(args.optString("reconnect")=="1")conn.setRequestProperty("Connection","close")
                 conn.connectTimeout=5500
-                conn.readTimeout=if(args.optString("kind")=="tags")20000 else 8000
-                val html=args.optString("kind") in listOf("profile","weeklyPage","creatorPage")
+                conn.readTimeout=if(kind=="tags")20000 else 8000
+                val html=kind in listOf("profile","weeklyPage","creatorPage","searchPeople","searchChannels")
                 conn.useCaches=false
                 conn.setRequestProperty("Accept",if(html)"text/html" else "application/json, text/plain;q=0.8, */*;q=0.1")
-                conn.setRequestProperty("User-Agent","PGo/0.23.4")
+                conn.setRequestProperty("User-Agent","PGo/0.25.1")
                 val status=conn.responseCode
                 if(status in 300..399 && url.path.endsWith("/videos/upload")){
                     val target=URL(url,conn.getHeaderField("Location") ?: return failure("redirect"))
@@ -144,10 +150,14 @@ object Feed {
                         if(n<0)break
                         if(buf.length+n>6000000)return failure("size")
                         buf.append(chunk,0,n)
+                        if(isCreator&&buf.length>=160000){
+                            val cut=buf.indexOf("id=\"comments\"").takeIf{it>0}?:buf.indexOf("id=\"cmtWrapper\"")
+                            if(cut>0){buf.setLength(cut);break}
+                        }
                     }
                     buf.toString().trim().removePrefix("\uFEFF").trimStart()
                 }
-                if(args.optString("kind")=="profile")return JSONObject().put("html",body)
+                if(kind=="profile")return JSONObject().put("html",body)
                     .put("tab",if(url.path.endsWith("/upload"))"uploads" else "videos")
                 val shape=when {
                     body.isEmpty()->"empty"
@@ -157,7 +167,10 @@ object Feed {
                 }
                 if(shape=="html"&&Regex("""<title[^>]*>[^<]*(just a moment|access denied|verify your age|age verification|captcha|验证年龄|访问受限)|id=["']challenge-form["']""",RegexOption.IGNORE_CASE).containsMatchIn(body))
                     return failure("verification")
-                if(html&&shape=="html")return JSONObject().put("html",body)
+                if(html&&shape=="html"){
+                    if(isCreator)creatorPages.put(url.toString(),body)
+                    return JSONObject().put("html",body)
+                }
                 val invalid=failure("format").put("shape",shape).put("status",status)
                 return try{
                     when {

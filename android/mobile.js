@@ -18,8 +18,29 @@ const history=button('',click('recent'),'recent'),privacy=button('',click('priva
  settings=button('',click('settings'),'settings'),past=button('',click('pastSearch'),'recent');
 privacy.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 3l18 18M9 5Q17 3 22 12l-3 4M15 19Q7 21 2 12l3-4M10 10a3 3 0 0 0 4 4"/></svg>';
 [history,privacy,settings,past].forEach((b,i)=>b.setAttribute('aria-label',['观看历史','隐私模式','设置','搜索历史'][i]));
-const vEntry=button('▶ 竖屏',()=>window.pgoVertical?.enter());vEntry.id='verticalEntry';
-top.append(back,brand,heading,vEntry,history,past,privacy,settings);
+const vEntry=button('▶ 竖屏',()=>{
+ if(body.classList.contains('catFeed')){
+  const pool=currentFeedPool();
+  if(!pool.length)return notify('当前列表暂无可播放视频');
+  window.pgoVertical?.enter(pool,0);
+ }else window.pgoVertical?.enter();
+});vEntry.id='verticalEntry';
+const catCount=node('span','catCountBadge','');catCount.id='catCountBadge';catCount.hidden=true;
+const catSearchBtn=button('',()=>{
+ const open=body.classList.toggle('catSearchOpen');
+ sync();
+ if(open)setTimeout(()=>input.focus(),40);
+ else input.blur();
+});
+new MutationObserver(()=>{if(body.classList.contains('catFeed')){const cnt=listCache?.all?.length||grid.children.length;catCount.hidden=!(cnt>0);if(cnt>0)catCount.textContent=String(cnt)}}).observe(grid,{childList:true});
+catSearchBtn.id='catSearchBtn';catSearchBtn.hidden=true;catSearchBtn.setAttribute('aria-label','搜索');
+catSearchBtn.innerHTML='<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>';
+top.append(back,brand,heading,catCount,vEntry,catSearchBtn,history,past,privacy,settings);
+const retryBtn=$('#retry');
+if(retryBtn){
+ retryBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>';
+ retryBtn.setAttribute('aria-label','刷新');
+}
 const form=$('form'),submit=$('form button');
 submit.classList.remove('primary');
 submit.replaceChildren($('#discover svg').cloneNode(true));
@@ -119,20 +140,32 @@ function sync(){
  const watch=playing&&!mini&&!suspended,own=['mine','following'].includes(section),catalogOpen=!$('#library').hidden&&!watch;
  const home=['discover','forYou'].includes(section)&&!query&&!activeFilter;
  const personal=['queue','favorites','recent'].includes(section);
+ const followFeed=!watch&&section==='followingFeed';
+ const catFeed=!watch&&!home&&!own&&!personal&&!catalogOpen&&(followFeed||(!!activeFilter&&!activeFilter.profile&&!activeFilter.author));
  body.classList.toggle('watching',watch);body.classList.toggle('docked',mini);
  body.classList.toggle('homeFeed',home);body.classList.toggle('catalogOpen',catalogOpen);
- dock.hidden=top.hidden=watch;header.hidden=watch||own||personal;
+ body.classList.toggle('catFeed',catFeed);
+ body.classList.toggle('followFeed',followFeed);
+ if(!catFeed)body.classList.remove('catSearchOpen');
+ dock.hidden=top.hidden=watch;header.hidden=watch||own||personal||(catFeed&&!body.classList.contains('catSearchOpen'));
  tabs.hidden=watch||!home;shelf.hidden=watch||!own;
  if(!watch)$('#feed').hidden=own||personal||catalogOpen;
  if(watch&&currentItem)$('#starNow').textContent=folders.some(f=>contains(f,currentItem))?'★ 已收藏':'☆ 收藏';
  const index=section==='following'||section==='followingFeed'?2:personal||section==='mine'?3:catalogOpen||['browse','people'].includes(section)?1:0;
  [...dock.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
- brand.hidden=!home;heading.hidden=home;vEntry.hidden=!home;history.hidden=!home;privacy.hidden=!home;
+ brand.hidden=!home;heading.hidden=home;
+ vEntry.hidden=!(home||catFeed);
+ catSearchBtn.hidden=!catFeed;
+ const cnt=catFeed?(listCache?.all?.length||grid.children.length):0;
+ catCount.hidden=!(catFeed&&cnt>0);
+ if(cnt>0)catCount.textContent=String(cnt);
+ history.hidden=!home;privacy.hidden=!home;
  privacy.setAttribute('aria-pressed',String(prefs.private));
- settings.hidden=section!=='mine';past.hidden=header.hidden||home||prefs.private;
+ settings.hidden=section!=='mine';past.hidden=header.hidden||home||catFeed||prefs.private;
  back.hidden=home||own||catalogOpen;
- heading.textContent=({mine:'我的',following:'我的关注',followingFeed:'关注动态',queue:'播放队列',favorites:'收藏夹',recent:'观看历史'})[section]||
- (catalogOpen?'发现':section==='people'?'作者主页':query?'搜索结果':'分类');
+ heading.textContent=followFeed?'关注动态':catFeed?(activeFilter?.value||'分类'):
+  ({mine:'我的',following:'我的关注',followingFeed:'关注动态',queue:'播放队列',favorites:'收藏夹',recent:'观看历史'})[section]||
+  (catalogOpen?'发现':section==='people'?'作者主页':query?'搜索结果':'分类');
  tabButtons[1].disabled=prefs.private;
  tabButtons.forEach((b,i)=>b.classList.toggle('chosen',i===(personalized?1:sort.value==='newest'?3:sort.value==='featured'?0:2)));
  if(!shelf.hidden)renderShelf();
@@ -635,6 +668,51 @@ window.pgoVertical=(()=>{
  let portfolioState=0; // 0=normal vertical, 1=portfolio expanded, 2=portfolio collapsed
  let portCreator=null,portRef=null,portTab='all',portCols=2,portPage=1,portHasMore=false,portBusy=false;
  let portAll=[],portRel=[];
+ const creatorCache=new Map(),creatorInFlight=new Map();
+ function cacheCreator(vk,creator){
+  if(!vk)return;
+  if(creatorCache.size>120){const first=creatorCache.keys().next().value;if(first)creatorCache.delete(first)}
+  creatorCache.set(vk,creator||null);
+ }
+ function applyCreator(item,creator){
+  if(!item||!creator||!window.pgoCredits)return;
+  const packed=window.pgoCredits.pack(creator);
+  item.raw={...(item.raw||{}),uploader:packed};
+  const idx=vList.findIndex(x=>x.page===item.page);
+  if(idx>=0)vList[idx].raw={...(vList[idx].raw||{}),uploader:packed};
+  if(currentItem?.page===item.page)currentItem.raw={...(currentItem.raw||{}),uploader:packed};
+ }
+ function ensureCreator(item){
+  if(!item?.page)return Promise.resolve(null);
+  const existing=owner(item.raw||{});
+  const vk=videoKey(item.page);
+  if(existing){if(vk)cacheCreator(vk,existing);return Promise.resolve(existing)}
+  if(!vk||!window.pgoCredits)return Promise.resolve(null);
+  if(creatorCache.has(vk)){
+   const cached=creatorCache.get(vk);
+   if(cached)applyCreator(item,cached);
+   return Promise.resolve(cached);
+  }
+  if(creatorInFlight.has(vk))return creatorInFlight.get(vk);
+  const p=(async()=>{
+   const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),8000);
+   try{
+    const res=await platform.feed(new URLSearchParams({kind:'creatorPage',value:vk}),ctrl.signal);
+    clearTimeout(tm);
+    if(res?.html){
+     const parsed=window.pgoCredits.parse(res.html,item.page)||null;
+     cacheCreator(vk,parsed);
+     if(parsed)applyCreator(item,parsed);
+     if(active&&activeItem()?.page===item.page)paintMeta();
+     return parsed;
+    }
+   }catch{}
+   finally{clearTimeout(tm);creatorInFlight.delete(vk)}
+   return null;
+  })();
+  creatorInFlight.set(vk,p);
+  return p;
+ }
 
  const topBar=node('div','vTopBar',''),info=node('div','vInfo','');
  const exitBtn=button('‹',()=>exit());
@@ -838,9 +916,15 @@ window.pgoVertical=(()=>{
  function paintMeta(){
   const it=activeItem();if(!it)return;
   const raw=it.raw||{};
-  const creator=owner(raw);
-  const cName=creator?.value||'正在获取作者…';
-  const authorLine='@'+cName+(creator?'  ›':'');
+  const vk=videoKey(it.page);
+  let creator=owner(raw);
+  if(!creator&&vk&&creatorCache.has(vk)){
+   creator=creatorCache.get(vk);
+   if(creator)applyCreator(it,creator);
+  }
+  const missing=vk&&creatorCache.has(vk)&&!creator;
+  const cName=creator?.value||(missing?'未标注作者':'正在获取作者…');
+  const authorLine=creator?('@'+cName+'  ›'):cName;
   const titleText=prefs.private?'视频标题已隐藏':(it.title||'');
   const tagList=names(raw,'tags[]').slice(0,3);
   vAuthorName.textContent=authorLine;
@@ -857,6 +941,8 @@ window.pgoVertical=(()=>{
  }
  function onMetaUpdated(updated){
   if(!active||!updated?.page)return;
+  const found=owner(updated.raw||{});
+  if(found)cacheCreator(videoKey(updated.page),found);
   const it=cur();
   if(it&&it.page===updated.page){
    vList[vIndex]=updated;
@@ -924,7 +1010,10 @@ window.pgoVertical=(()=>{
   else if(active)preloadNext();
  }
  function preloadNext(){
-  if(!active||prefs.private)return;
+  if(!active)return;
+  // Prefetch author metadata for current + next 2 items in parallel (non-blocking)
+  for(const item of vList.slice(vIndex,vIndex+3))ensureCreator(item);
+  if(prefs.private)return;
   const ids=vList.slice(vIndex+1,vIndex+4).map(x=>videoKey(x.page)).filter(Boolean);
   if(ids.length)try{window.pgoVideo?.preload?.(ids)}catch{}
  }
@@ -934,6 +1023,7 @@ window.pgoVertical=(()=>{
   openInput(it.page,it.raw);
   topBar.hidden=info.hidden=false;
   paintMeta();
+  ensureCreator(it);
   window.pgoVideo?.layout?.();
   if(vIndex+3>=vList.length)fetchMore(false);
   preloadNext();
@@ -974,20 +1064,16 @@ window.pgoVertical=(()=>{
  async function openAuthor(){
   const it=activeItem();if(!it||authorFetching)return;
   let creator=owner(it.raw||{});
-  if(!creator&&window.pgoCredits){
-   authorFetching=true;notify('正在读取作者信息…');
-   try{
-    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),8000);
-    const res=await platform.feed(new URLSearchParams({kind:'creatorPage',value:videoKey(it.page)}),ctrl.signal);
-    clearTimeout(tm);
-    if(res?.html)creator=window.pgoCredits.parse(res.html,it.page);
-    if(creator){
-     it.raw={...(it.raw||{}),uploader:window.pgoCredits.pack(creator)};
-     vList[vIndex]=it;
-     paintMeta();
-    }
-   }catch{}
-   finally{authorFetching=false}
+  if(!creator){
+   const vk=videoKey(it.page);
+   if(vk&&creatorCache.has(vk)){
+    creator=creatorCache.get(vk);
+    if(creator){applyCreator(it,creator);paintMeta()}
+   }else{
+    authorFetching=true;notify('正在读取作者信息…');
+    try{creator=await ensureCreator(it)}
+    finally{authorFetching=false}
+   }
   }
   if(!creator){notify('该视频未提供公开作者作品集');return}
   const sameAuthor=portCreator&&portCreator.value===creator.value&&portAll.length>0;

@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 780" width="1280" height="780" font-family="system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0c10"/>
+      <stop offset="100%" stop-color="#141114"/>
+    </linearGradient>
+    <linearGradient id="t1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4a2e2c"/><stop offset="100%" stop-color="#20191a"/></linearGradient>
+    <linearGradient id="t2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2a3a45"/><stop offset="100%" stop-color="#191b22"/></linearGradient>
+    <linearGradient id="t3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3c2d45"/><stop offset="100%" stop-color="#1d1822"/></linearGradient>
+    <linearGradient id="t4" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2d3e34"/><stop offset="100%" stop-color="#181c1a"/></linearGradient>
+    <clipPath id="p1"><rect x="48" y="96" width="320" height="624" rx="34"/></clipPath>
+    <clipPath id="p2"><rect x="432" y="96" width="320" height="624" rx="34"/></clipPath>
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="780" fill="url(#bgGrad)"/>
+
+  <!-- Header -->
+  <text x="48" y="42" fill="#ffffff" font-size="22" font-weight="700">PGo 移动端 · 分类 / 标签结果页顶部重设计稿</text>
+  <text x="48" y="66" fill="#9a8d8a" font-size="13">消除重复标题、常驻大搜索框与两行错乱工具栏 · 精简为「统一导航顶栏 + 单行等高筛选胶囊条」 · 首屏多释放 120px 给视频封面</text>
+
+  <!-- ================= PHONE 1: CLEAN CATEGORY FEED ================= -->
+  <g filter="url(#softShadow)">
+    <rect x="42" y="90" width="332" height="636" rx="38" fill="#1b1514" stroke="#362826" stroke-width="2"/>
+  </g>
+  <g clip-path="url(#p1)">
+    <rect x="48" y="96" width="320" height="624" fill="#171110"/>
+    <!-- Status bar -->
+    <text x="72" y="117" fill="#ede4e1" font-size="10.5" font-weight="600">01:22</text>
+    <text x="344" y="117" text-anchor="end" fill="#ede4e1" font-size="10.5">5G  84%</text>
+
+    <!-- LAYER 1: Unified Clean Top Nav (50px) -->
+    <g transform="translate(48, 128)">
+      <!-- Back icon -->
+      <path d="M24 18 L17 25 L24 32" fill="none" stroke="#ede4e1" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Current Category Title (no redundant "分类" repeated twice!) -->
+      <text x="38" y="30" fill="#ffffff" font-size="17" font-weight="700">180-1</text>
+      <!-- Subtle count pill -->
+      <rect x="96" y="16" width="30" height="18" rx="9" fill="#2c211f"/>
+      <text x="111" y="28.5" text-anchor="middle" fill="#a89894" font-size="10" font-weight="600">30</text>
+
+      <!-- Right actions: Vertical Pill + Search Icon -->
+      <rect x="200" y="11" width="66" height="28" rx="14" fill="#d97560" fill-opacity="0.2" stroke="#d97560" stroke-opacity="0.55" stroke-width="1"/>
+      <polygon points="213,20.5 221,25 213,29.5" fill="#e68974"/>
+      <text x="242" y="29" text-anchor="middle" fill="#e68974" font-size="11.5" font-weight="700">竖屏</text>
+
+      <!-- Clean Search Icon Button -->
+      <circle cx="290" cy="25" r="15" fill="#261c1a"/>
+      <circle cx="288.5" cy="23.5" r="5.5" fill="none" stroke="#d8cbc7" stroke-width="1.7"/>
+      <line x1="292.5" y1="27.5" x2="296" y2="31" stroke="#d8cbc7" stroke-width="1.7" stroke-linecap="round"/>
+    </g>
+
+    <!-- LAYER 2: Single-Row Uniform Filter Pill Bar (32px height, NEVER wraps!) -->
+    <g transform="translate(62, 184)">
+      <!-- Sort Pill -->
+      <rect x="0" y="0" width="84" height="30" rx="15" fill="#261c1a"/>
+      <text x="35" y="19.5" text-anchor="middle" fill="#ede4e1" font-size="11.5" font-weight="500">相关度</text>
+      <path d="M64 13.5 L68 17.5 L72 13.5" fill="none" stroke="#a89894" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Filter Pill -->
+      <rect x="92" y="0" width="68" height="30" rx="15" fill="#261c1a"/>
+      <line x1="104" y1="12" x2="115" y2="12" stroke="#d8cbc7" stroke-width="1.4" stroke-linecap="round"/>
+      <circle cx="112" cy="12" r="1.6" fill="#e68974"/>
+      <line x1="104" y1="18" x2="115" y2="18" stroke="#d8cbc7" stroke-width="1.4" stroke-linecap="round"/>
+      <circle cx="107" cy="18" r="1.6" fill="#e68974"/>
+      <text x="135" y="19.5" text-anchor="middle" fill="#ede4e1" font-size="11.5" font-weight="500">筛选</text>
+
+      <!-- Columns Pill -->
+      <rect x="168" y="0" width="66" height="30" rx="15" fill="#261c1a"/>
+      <text x="194" y="19.5" text-anchor="middle" fill="#ede4e1" font-size="11.5" font-weight="500">2 列</text>
+      <path d="M216 13.5 L220 17.5 L224 13.5" fill="none" stroke="#a89894" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- Refresh Icon Pill (Right-aligned, uniform height!) -->
+      <circle cx="277" cy="15" r="15" fill="#261c1a"/>
+      <path d="M281.5 12 A5.5 5.5 0 1 0 282.3 16.5" fill="none" stroke="#d8cbc7" stroke-width="1.6" stroke-linecap="round"/>
+      <polygon points="282,9.5 283.5,13.5 279,13" fill="#d8cbc7"/>
+    </g>
+
+    <!-- Immediately starts Clean 2-Column Video Grid (120px higher than before!) -->
+    <rect x="62" y="228" width="141" height="82" rx="10" fill="url(#t1)"/>
+    <rect x="164" y="289" width="33" height="15" rx="4" fill="#000000" fill-opacity="0.65"/>
+    <text x="180.5" y="300" text-anchor="middle" fill="#ffffff" font-size="9">08:42</text>
+    <text x="64" y="326" fill="#f0e8e6" font-size="12" font-weight="600">午夜霓虹沉浸视角实拍</text>
+    <text x="64" y="342" fill="#9a8b87" font-size="10.5">12.4万次播放 · 3天前</text>
+
+    <rect x="213" y="228" width="141" height="82" rx="10" fill="url(#t2)"/>
+    <rect x="315" y="289" width="33" height="15" rx="4" fill="#000000" fill-opacity="0.65"/>
+    <text x="331.5" y="300" text-anchor="middle" fill="#ffffff" font-size="9">14:18</text>
+    <text x="215" y="326" fill="#f0e8e6" font-size="12" font-weight="600">超广角 180° 空间光影集</text>
+    <text x="215" y="342" fill="#9a8b87" font-size="10.5">8.9万次播放 · 1周前</text>
+
+    <rect x="62" y="358" width="141" height="82" rx="10" fill="url(#t3)"/>
+    <rect x="164" y="419" width="33" height="15" rx="4" fill="#000000" fill-opacity="0.65"/>
+    <text x="180.5" y="430" text-anchor="middle" fill="#ffffff" font-size="9">11:05</text>
+    <text x="64" y="456" fill="#f0e8e6" font-size="12" font-weight="600">4K 60fps 海岸日落漫游</text>
+    <text x="64" y="472" fill="#9a8b87" font-size="10.5">21.0万次播放 · 2周前</text>
+
+    <rect x="213" y="358" width="141" height="82" rx="10" fill="url(#t4)"/>
+    <rect x="315" y="419" width="33" height="15" rx="4" fill="#000000" fill-opacity="0.65"/>
+    <text x="331.5" y="430" text-anchor="middle" fill="#ffffff" font-size="9">06:30</text>
+    <text x="215" y="456" fill="#f0e8e6" font-size="12" font-weight="600">胶片色调城市建筑巡礼</text>
+    <text x="215" y="472" fill="#9a8b87" font-size="10.5">6.3万次播放 · 1月前</text>
+
+    <rect x="62" y="488" width="141" height="82" rx="10" fill="url(#t2)"/>
+    <rect x="213" y="488" width="141" height="82" rx="10" fill="url(#t1)"/>
+
+    <!-- Bottom Dock -->
+    <rect x="48" y="662" width="320" height="58" fill="#1e1615"/>
+    <line x1="48" y1="662" x2="368" y2="662" stroke="#302422" stroke-width="1"/>
+    <text x="88" y="698" text-anchor="middle" fill="#9a8b87" font-size="11">首页</text>
+    <text x="168" y="698" text-anchor="middle" fill="#e68974" font-size="11" font-weight="700">发现</text>
+    <text x="248" y="698" text-anchor="middle" fill="#9a8b87" font-size="11">关注</text>
+    <text x="328" y="698" text-anchor="middle" fill="#9a8b87" font-size="11">我的</text>
+  </g>
+  <text x="208" y="754" text-anchor="middle" fill="#e68974" font-size="13.5" font-weight="600">① 新版分类/标签结果页（极简两层顶栏）</text>
+
+  <!-- ================= PHONE 2: EXPANDED SEARCH & FILTER ================= -->
+  <g filter="url(#softShadow)">
+    <rect x="426" y="90" width="332" height="636" rx="38" fill="#1b1514" stroke="#362826" stroke-width="2"/>
+  </g>
+  <g clip-path="url(#p2)">
+    <rect x="432" y="96" width="320" height="624" fill="#171110"/>
+    <text x="456" y="117" fill="#ede4e1" font-size="10.5" font-weight="600">01:22</text>
+    <text x="728" y="117" text-anchor="end" fill="#ede4e1" font-size="10.5">5G  84%</text>
+
+    <!-- Expanded Inline Search Bar (Triggered when tapping 🔍) -->
+    <g transform="translate(446, 134)">
+      <rect x="0" y="0" width="246" height="36" rx="18" fill="#261c1a" stroke="#e68974" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="18" cy="18" r="5" fill="none" stroke="#a89894" stroke-width="1.6"/>
+      <line x1="22" y1="22" x2="25" y2="25" stroke="#a89894" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="34" y="22.5" fill="#a89894" font-size="12">搜索视频或粘贴链接…</text>
+      <text x="274" y="22.5" text-anchor="middle" fill="#e68974" font-size="12.5" font-weight="600">取消</text>
+    </g>
+
+    <!-- Active Filter Pill Bar -->
+    <g transform="translate(446, 184)">
+      <rect x="0" y="0" width="84" height="30" rx="15" fill="#261c1a"/>
+      <text x="35" y="19.5" text-anchor="middle" fill="#ede4e1" font-size="11.5">相关度</text>
+      <path d="M64 13.5 L68 17.5 L72 13.5" fill="none" stroke="#a89894" stroke-width="1.5" stroke-linecap="round"/>
+
+      <!-- Active Filter Pill -->
+      <rect x="92" y="0" width="68" height="30" rx="15" fill="#d97560" fill-opacity="0.22" stroke="#e68974" stroke-width="1"/>
+      <text x="126" y="19.5" text-anchor="middle" fill="#e68974" font-size="11.5" font-weight="600">筛选 · 1</text>
+
+      <rect x="168" y="0" width="66" height="30" rx="15" fill="#261c1a"/>
+      <text x="194" y="19.5" text-anchor="middle" fill="#ede4e1" font-size="11.5">2 列</text>
+      <circle cx="277" cy="15" r="15" fill="#261c1a"/>
+      <path d="M281.5 12 A5.5 5.5 0 1 0 282.3 16.5" fill="none" stroke="#d8cbc7" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+
+    <!-- Compact Inline Advanced Filter Panel -->
+    <rect x="446" y="224" width="292" height="92" rx="14" fill="#211817" stroke="#332523" stroke-width="1"/>
+    <text x="460" y="246" fill="#a89894" font-size="10.5">时长 / 清晰度 / 发布时间</text>
+    <rect x="460" y="258" width="84" height="28" rx="10" fill="#2c201e"/>
+    <text x="502" y="276" text-anchor="middle" fill="#ede4e1" font-size="11">10-30分 ▾</text>
+    <rect x="550" y="258" width="84" height="28" rx="10" fill="#2c201e"/>
+    <text x="592" y="276" text-anchor="middle" fill="#e68974" font-size="11" font-weight="600">仅高清 ▾</text>
+    <rect x="640" y="258" width="84" height="28" rx="10" fill="#2c201e"/>
+    <text x="682" y="276" text-anchor="middle" fill="#ede4e1" font-size="11">全部时间 ▾</text>
+    <text x="722" y="306" text-anchor="end" fill="#e68974" font-size="11">重置筛选</text>
+
+    <!-- Video Grid below -->
+    <rect x="446" y="328" width="141" height="82" rx="10" fill="url(#t1)"/>
+    <rect x="597" y="328" width="141" height="82" rx="10" fill="url(#t2)"/>
+    <rect x="446" y="438" width="141" height="82" rx="10" fill="url(#t3)"/>
+    <rect x="597" y="438" width="141" height="82" rx="10" fill="url(#t4)"/>
+    <rect x="446" y="548" width="141" height="82" rx="10" fill="url(#t2)"/>
+    <rect x="597" y="548" width="141" height="82" rx="10" fill="url(#t1)"/>
+
+    <rect x="432" y="662" width="320" height="58" fill="#1e1615"/>
+    <line x1="432" y1="662" x2="752" y2="662" stroke="#302422" stroke-width="1"/>
+    <text x="472" y="698" text-anchor="middle" fill="#9a8b87" font-size="11">首页</text>
+    <text x="552" y="698" text-anchor="middle" fill="#e68974" font-size="11" font-weight="700">发现</text>
+    <text x="632" y="698" text-anchor="middle" fill="#9a8b87" font-size="11">关注</text>
+    <text x="712" y="698" text-anchor="middle" fill="#9a8b87" font-size="11">我的</text>
+  </g>
+  <text x="592" y="754" text-anchor="middle" fill="#7fd1b9" font-size="13.5" font-weight="600">② 按需展开搜索框与高级筛选态</text>
+
+  <!-- ================= RIGHT COMPARISON PANEL ================= -->
+  <g transform="translate(792, 96)">
+    <rect x="0" y="0" width="440" height="624" rx="20" fill="#1a1312" stroke="#332523" stroke-width="1.2"/>
+    <text x="24" y="38" fill="#ffffff" font-size="16.5" font-weight="700">分类 / 标签页顶部重构清单</text>
+
+    <rect x="20" y="58" width="400" height="162" rx="14" fill="#241918" stroke="#452b29" stroke-width="1"/>
+    <text x="36" y="84" fill="#ff9b82" font-size="13.5" font-weight="700">旧版 4 处丑陋/杂乱点</text>
+    <text x="36" y="108" fill="#d8cbc7" font-size="12">1. 顶部写「分类」，下面又重复写「▏ 分类 · 180-1」</text>
+    <text x="36" y="132" fill="#d8cbc7" font-size="12">2. 巨大的搜索框常驻在分类页顶部，浪费首屏空间</text>
+    <text x="36" y="156" fill="#d8cbc7" font-size="12">3. 露出调试风提示「接口返回 30 条（元数据未精确…）」</text>
+    <text x="36" y="180" fill="#d8cbc7" font-size="12">4. 排序/筛选/列数/刷新/竖屏刷挤成高低不一的两行</text>
+    <text x="36" y="202" fill="#a89894" font-size="11">5. 边框生硬、刷新按钮无底色、右上时钟图标不协调</text>
+
+    <rect x="20" y="236" width="400" height="236" rx="14" fill="#1e1b1d" stroke="#3b3235" stroke-width="1"/>
+    <text x="36" y="262" fill="#7fd1b9" font-size="13.5" font-weight="700">新版极简 2 层秩序</text>
+    <text x="36" y="288" fill="#ffffff" font-size="12.5" font-weight="600">第 1 层：统一导航顶栏（50px）</text>
+    <text x="48" y="310" fill="#c7bab6" font-size="11.5">• 左侧直接显示当前分类/标签名（如 180-1）+ 数量徽章</text>
+    <text x="48" y="330" fill="#c7bab6" font-size="11.5">• 右侧放精致的「▶ 竖屏」胶囊 + 圆形「🔍」搜索图标</text>
+    <text x="48" y="350" fill="#c7bab6" font-size="11.5">• 点击「🔍」才展开搜索框，平时隐藏省出大片封面空间</text>
+
+    <text x="36" y="382" fill="#ffffff" font-size="12.5" font-weight="600">第 2 层：唯一一行等高筛选胶囊条（30px）</text>
+    <text x="48" y="404" fill="#e68974" font-size="11.5">「相关度 ▾」 「筛选」 「2 列 ▾」          「↻」</text>
+    <text x="48" y="424" fill="#c7bab6" font-size="11.5">• 统一无硬边框胶囊风格，同一高度绝不折行</text>
+    <text x="48" y="444" fill="#c7bab6" font-size="11.5">• 「刷新」改为精致圆形 SVG 图标靠右对齐</text>
+    <text x="48" y="462" fill="#c7bab6" font-size="11.5">• 隐藏冗长技术匹配文案，界面瞬间清爽</text>
+
+    <rect x="20" y="488" width="400" height="116" rx="14" fill="#221918"/>
+    <text x="36" y="514" fill="#e68974" font-size="13.5" font-weight="700">适用范围（统一视觉语言）</text>
+    <text x="36" y="538" fill="#d8cbc7" font-size="12">• 分类结果页（categories[]）</text>
+    <text x="36" y="560" fill="#d8cbc7" font-size="12">• 标签结果页（tags[]）与关注动态页</text>
+    <text x="36" y="582" fill="#7fd1b9" font-size="12">✓ 首屏直接多显示半行视频封面，且支持所有主题色</text>
+  </g>
+</svg>

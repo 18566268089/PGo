@@ -382,8 +382,13 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
    }}}
 }
 $('#back').onclick=()=>stopPlayback();
-$('#discover').onclick=()=>{input.value='';load('',1,'weekly')};
-$('#retry').onclick=()=>load(query,page,sort.value,activeFilter,personalized,'refresh');
+$('#discover').onclick=()=>{
+ input.value='';
+ const inHome=['discover','forYou'].includes(section)&&!query&&!activeFilter;
+ if(inHome)load('',1,sort.value||'weekly',null,personalized,'refresh');
+ else load('',1,sort.value||'weekly',null,!prefs.private&&(personalized||section==='forYou'||!homeCache));
+};
+$('#retry').onclick=()=>{if(section==='followingFeed'&&typeof openFollowingUpdates==='function')return openFollowingUpdates();return load(query,1,sort.value,activeFilter,personalized,'refresh')};
 // --- Search Focus Quick Suggestions (pinned history + hot tags) ---
 (()=>{
  const form=$('header form');
@@ -529,7 +534,8 @@ for(const l of 'abcdefghijklmnopqrstuvwxyz0'){
 function showPanel(people){
  section=people?'people':'browse';clear('discover');++catalogId;
  $('#library').hidden=false;$('#catalog').hidden=people;$('#peopleSearch').hidden=!people;
- $('#chips').replaceChildren();$('#catalogState').textContent=people?'查主页优先读取公开作品页。名称可能对应多个账号，建议粘贴官网主页链接。':'';
+ $('#chips').classList.toggle('peopleResults',!!people);
+ $('#chips').replaceChildren();$('#catalogState').textContent=people?'支持按名称模糊搜索作者、出演者与频道，也可直接粘贴官网主页链接。':'';
  window.scrollTo(0,0);
 }
 async function catalog(tags,offset=0){
@@ -571,10 +577,10 @@ function person(author){
  selectFilter(author?{author,value,label:'作者'}:{kind:'stars[]',value,label:'出演者'});
 }
 $('#findAuthor').onclick=()=>person(true);$('#findStar').onclick=()=>person(false);
-$('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#findProfile').onclick()};
+$('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof searchPeopleList==='function'?searchPeopleList($('#authorName').value):$('#findProfile').onclick())};
 
 $('#diagnose').onclick=async()=>{
- const report=['PGo 0.23.4',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.25.1',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
  try{await navigator.clipboard.writeText(report);notify('诊断信息已复制')}catch{window.prompt('复制诊断信息',report)}
 };
 

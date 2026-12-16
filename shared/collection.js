@@ -139,6 +139,6 @@ $('#deleteFolder').onclick=()=>{
 $('#record').onclick=()=>{recording=!recording;window.pgoRecs?.privacy();changed()};
 $('#wipe').onclick=()=>{if(window.confirm('清空 PGo 观看历史？')){recent=[];window.pgoVideo?.forget();window.pgoRecs?.reset();changed()}};
 $('main').inert=$('nav').inert=true;
-initStore().finally(()=>{$('main').inert=$('nav').inert=false;document.body.classList.remove('starting');load('',1,'weekly')});
+initStore().finally(()=>{$('main').inert=$('nav').inert=false;document.body.classList.remove('starting');load('',1,'weekly',null,!!platform.mobile&&!prefs.private)});
 
 
