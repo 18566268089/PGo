@@ -1,11 +1,13 @@
 // The native player occupies the WebView's stage; only send position and video IDs.
 (()=>{
- let serial=0,session,raf=0,previous='';
+ let serial=0,session,raf=0,previous='',suspended=false;
  const send=(action,extra={})=>platform.playback({action,serial,...extra});
  function layout(){
   raf=0;if(!session)return;
   const r=stage.getBoundingClientRect();
-  const box={x:r.left,y:r.top,w:r.width,h:r.height,viewport:innerWidth,mini,vertical:!!document.body?.classList?.contains?.('verticalMode'),
+  const cl=document.body?.classList;
+  const portfolio=cl?.contains?.('vPortfolioOpen')?1:cl?.contains?.('vPortfolioCollapsed')?2:0;
+  const box={x:r.left,y:r.top,w:r.width,h:r.height,viewport:innerWidth,mini,vertical:!!cl?.contains?.('verticalMode'),portfolio,
     visible:!document.querySelector('dialog[open]')&&r.bottom>0&&r.top<innerHeight&&r.width>0};
   const key=JSON.stringify(box);
   if(key!==previous){previous=key;send('layout',box).catch(()=>{previous=''})}
@@ -28,10 +30,10 @@
  toggle.onclick=()=>send('toggle');
  function close(keepWarm){
   if(!session)return;
-  window.pgoWarm?.stop();session=null;toggle.hidden=true;previous='';send('close',keepWarm?{keepWarm:true}:{}).catch(()=>{});
+  window.pgoWarm?.stop();session=null;suspended=false;toggle.hidden=true;previous='';send('close',keepWarm?{keepWarm:true}:{}).catch(()=>{});
  }
  function open(r){
-  close(true);serial++;session=r;lastPlayer='原生解析中';
+  close(true);suspended=false;serial++;session=r;lastPlayer='原生解析中';
   stage.replaceChildren(node('small','','正在解析视频…'));msg.textContent=lastPlayer;
   const token=serial;
   const position=watchLog.begin(token,r.page);
@@ -55,12 +57,22 @@
   lastPlayer='Media3';msg.textContent='原生播放 · Media3';
   toggle.hidden=false;setToggleIcon(on);
  }
+ function suspend(){
+  if(!session)return;
+  suspended=true;send('suspend').catch(()=>{});
+ }
+ function resume(){
+  if(!session)return;
+  suspended=false;previous='';send('resume').catch(()=>{});layout();
+ }
  window.pgoVideo={warm:id=>send('warm',{id}).catch(()=>{}),
   preload:ids=>send('preload',{ids}).catch(()=>{}),
+  suspend,resume,isSuspended:()=>!!session&&suspended,
   running:(token,on)=>{if(session&&token===serial)on?window.pgoWarm?.playing():window.pgoWarm?.pause()},
   forget:watchLog.forget,open,close,failed,state,progress:watchLog.progress,expand:()=>setMini(false),layout,
   vmeta:meta=>send('vmeta',meta).catch(()=>{}),
   verticalAction:act=>window.pgoVertical?.action?.(act),
+  verticalPortfolio:act=>window.pgoVertical?.portfolioAction?.(act),
   verticalSwipe:dir=>window.pgoVertical?.swipe?.(dir),
   verticalLike:()=>window.pgoVertical?.doubleLike?.()};
 })();

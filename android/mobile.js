@@ -115,7 +115,8 @@ function renderShelf(){
 const oldHighlight=highlight;
 highlight=id=>{oldHighlight(id);queueMicrotask(sync)};
 function sync(){
- const watch=playing&&!mini,own=['mine','following'].includes(section),catalogOpen=!$('#library').hidden&&!watch;
+ const suspended=!!window.pgoVideo?.isSuspended?.();
+ const watch=playing&&!mini&&!suspended,own=['mine','following'].includes(section),catalogOpen=!$('#library').hidden&&!watch;
  const home=['discover','forYou'].includes(section)&&!query&&!activeFilter;
  const personal=['queue','favorites','recent'].includes(section);
  body.classList.toggle('watching',watch);body.classList.toggle('docked',mini);
@@ -141,6 +142,7 @@ function sync(){
  }
 }
 window.mobileBack=()=>{
+ if(window.pgoVertical?.inPortfolio?.()){window.pgoVertical.portfolioAction('exit');return true}
  if(body.classList.contains('verticalMode')){window.pgoVertical?.exit();return true}
  if(window.pgoVertical?.inAuthorReturn?.()){window.pgoVertical.resumeFromAuthor();return true}
  if(playing&&!mini){$('#minimize').click();return true}
@@ -264,37 +266,229 @@ main.addEventListener('touchend',()=>{
 },{passive:true});
 main.addEventListener('touchcancel',clearPull,{passive:true});
 
-// --- Android Vertical Immersive Mode (shares main recommendation/feed stream + native floating rail) ---
+// --- Anti-mistouch overflow drawer for regular author profile page ---
+(()=>{
+ const moreBtn=button('···',()=>openProfileMenu());
+ moreBtn.id='profileMoreBtn';moreBtn.setAttribute('aria-label','更多作者操作');
+ $('#followPerson').after(moreBtn);
+ const dlg=node('dialog','sheetDialog','');dlg.id='profileOverflow';
+ const box=node('div','sheetMenuBox','');dlg.append(box);
+ dlg.onclick=e=>{if(e.target===dlg)dlg.close()};
+ body.append(dlg);
+ function openProfileMenu(){
+  box.replaceChildren();
+  const title=node('div','sheetMenuTitle',($('#personName').textContent||'作者主页')+' · 更多选项');
+  box.append(title);
+  const addItem=(lbl,fn,accent=false)=>{
+   const b=button(lbl,()=>{dlg.close();fn()});
+   if(accent)b.className='accent';
+   box.append(b);
+  };
+  const link=$('#profileLink');
+  if(link&&!link.hidden&&link.href)addItem('在浏览器打开官网个人页 ↗',()=>window.open(link.href,'_blank','noopener'),true);
+  for(const id of ['profileUploads','profileVideos','starProfile','profileStar','profileSearch','lookupProfile','matchedTab','relatedTab','lookupStar']){
+   const el=$('#'+id);
+   if(el&&!el.hidden&&el.parentElement&&!el.parentElement.hidden)addItem(el.textContent,()=>el.click());
+  }
+  const diag=$('#diagnose');
+  if(diag)addItem('复制诊断信息',()=>diag.click());
+  addItem('取消',()=>{});
+  dlg.showModal();
+ }
+})();
+
+// --- Android Vertical Immersive Mode (0-Tab + Floating Portfolio Sheet) ---
 window.pgoVertical=(()=>{
  let active=false,vList=[],vIndex=0,vBusy=false,authorReturn=null,authorFetching=false;
  let vOrder='weekly',vPersonal=false,vQuery='',vFilter=null,vPage=1;
+ let portfolioState=0; // 0=normal vertical, 1=portfolio expanded, 2=portfolio collapsed
+ let portCreator=null,portRef=null,portTab='all',portCols=2,portPage=1,portHasMore=false,portBusy=false;
+ let portAll=[],portRel=[];
+
  const topBar=node('div','vTopBar',''),info=node('div','vInfo','');
- const exitBtn=button('‹ 退出',()=>exit());
- const vTabs=[['推荐','featured',false],['为你推荐','weekly',true],['热门','weekly',false],['最新','newest',false]].map(([lbl,ord,pers])=>{
-  const b=button(lbl,()=>switchSource(ord,pers));b.dataset.ord=ord;b.dataset.pers=pers?'1':'0';return b;
- });
- topBar.append(exitBtn,...vTabs);
- const vAuthorName=node('button','vAuthorName',''),vTitle=node('div','vTitle',''),vTags=node('div','vTags',''),vHint=node('small','vHint','↑↓ 切视频 · ← 左滑作者主页 · 双击喜欢');
+ const exitBtn=button('‹',()=>exit());
+ exitBtn.className='vExitBtn';exitBtn.setAttribute('aria-label','退出竖屏');
+
+ const portTop=node('div','vPortfolioTop','');portTop.hidden=true;
+ const portAvatar=node('span','vPortAvatar','A');
+ const portTitle=node('span','vPortTitle','作者作品集');
+ const portExpand=node('span','vPortExpand','展开 ⌄');portExpand.hidden=true;
+ const portFollow=button('+ 关注',e=>{e.stopPropagation();togglePortFollow()});portFollow.className='vPortFollow';
+ const portMore=button('···',e=>{e.stopPropagation();openPortMenu()});portMore.className='vPortMore';
+ portTop.append(portAvatar,portTitle,portExpand,portFollow,portMore);
+ portTop.onclick=()=>{if(portfolioState===2)setPortfolioState(1)};
+ topBar.append(exitBtn,portTop);
+
+ const vAuthorName=node('button','vAuthorName',''),vTitle=node('div','vTitle',''),vTags=node('div','vTags',''),vHint=node('small','vHint','↑↓ 切视频 · ← 左滑作品集 · 双击喜欢');
  info.append(vAuthorName,vTitle,vTags,vHint);
+
+ // Floating Portfolio Bottom Sheet (overlaying bottom 62% while video keeps playing on top)
+ const sheet=node('section','vPortfolioSheet','');sheet.id='vPortfolioSheet';sheet.hidden=true;
+ const handleBar=node('div','vSheetHandle','');handleBar.onclick=()=>setPortfolioState(2);
+ const sheetBar=node('div','vSheetBar','');
+ const segWrap=node('div','vSheetSeg','');
+ const segAll=button('全部作品',()=>switchPortTab('all'));
+ const segRel=button('相关作品',()=>switchPortTab('related'));
+ segWrap.append(segAll,segRel);
+ const colBtn=button('2 列 ▾',()=>{
+  portCols=portCols===2?3:2;
+  colBtn.textContent=portCols+' 列 ▾';
+  sheetGrid.dataset.cols=String(portCols);
+ });
+ colBtn.className='vSheetCol';
+ sheetBar.append(segWrap,colBtn);
+ const sheetStatus=node('div','vSheetStatus','');
+ const sheetGrid=node('div','vSheetGrid','');sheetGrid.dataset.cols='2';
+ const sheetMore=button('加载更多作品',()=>loadPortMore());sheetMore.className='vSheetMore';sheetMore.hidden=true;
+ const sheetBody=node('div','vSheetBody','');
+ sheetBody.append(sheetStatus,sheetGrid,sheetMore);
+ sheet.append(handleBar,sheetBar,sheetBody);
+
+ const portMenu=node('dialog','sheetDialog','');portMenu.id='vPortfolioMenu';
+ const portMenuBox=node('div','sheetMenuBox','');portMenu.append(portMenuBox);
+ portMenu.onclick=e=>{if(e.target===portMenu)portMenu.close()};
+ body.append(portMenu);
+
  topBar.hidden=info.hidden=true;
- $('#viewer').append(topBar,info);
+ $('#viewer').append(topBar,info,sheet);
 
  const returnBar=button('→ 右滑或点击返回竖屏播放',()=>resumeFromAuthor());
  returnBar.id='verticalReturnBar';returnBar.hidden=true;
  $('#profile').before(returnBar);
 
- function syncTabs(){
-  for(const b of vTabs){
-   const isPers=b.dataset.pers==='1';
-   b.disabled=isPers&&prefs.private;
-   b.classList.toggle('on',!vQuery&&!vFilter&&(isPers?vPersonal:(!vPersonal&&b.dataset.ord===vOrder)));
+ function syncTabs(){}
+ function syncPortFollow(){
+  if(!portRef||prefs.private){portFollow.hidden=true;return}
+  portFollow.hidden=portfolioState!==1;
+  const on=following.some(x=>personKey(x)===personKey(portRef));
+  portFollow.textContent=on?'✓ 已关注':'+ 关注';
+  portFollow.classList.toggle('on',on);
+ }
+ function togglePortFollow(){
+  if(!portRef||prefs.private)return;
+  toggleFollow(portRef);
+  syncPortFollow();
+  const on=following.some(x=>personKey(x)===personKey(portRef));
+  notify(on?'已关注 '+portRef.value:'已取消关注');
+ }
+ function openPortMenu(){
+  portMenuBox.replaceChildren();
+  portMenuBox.append(node('div','sheetMenuTitle',(portCreator?.value||'作者')+' 作品集 · 更多'));
+  const addItem=(lbl,fn,accent=false)=>{
+   const b=button(lbl,()=>{portMenu.close();fn()});
+   if(accent)b.className='accent';
+   portMenuBox.append(b);
+  };
+  if(portRef?.url)addItem('在浏览器打开官网个人页 ↗',()=>window.open(portRef.url,'_blank','noopener'),true);
+  if(portCreator)addItem('进入完整作者主页',()=>openFullAuthorPage());
+  if(portCreator?.value)addItem('按关键词搜索相关视频',()=>{exit();input.value=portCreator.value;$('header form').requestSubmit()});
+  addItem('返回正常竖屏播放',()=>setPortfolioState(0));
+  addItem('取消',()=>{});
+  portMenu.showModal();
+ }
+ function openFullAuthorPage(){
+  const it=activeItem();if(!it||!portCreator)return;
+  setPortfolioState(0);
+  authorReturn={list:[...vList],index:vIndex,order:vOrder,personal:vPersonal,query:vQuery,filter:vFilter,page:vPage,pageUrl:it.page};
+  active=false;
+  body.classList.remove('verticalMode');
+  topBar.hidden=info.hidden=true;
+  if(window.pgoVideo?.suspend){viewer.hidden=true;window.pgoVideo.suspend();sync()}
+  else stopPlayback();
+  returnBar.hidden=false;
+  if(portCreator.url&&profileRef(portCreator.url))openProfile(portCreator.url);
+  else openProfile(portCreator.value,portCreator.label==='频道'?'channels':'model');
+ }
+ function setPortfolioState(st){
+  portfolioState=st;
+  body.classList.toggle('vPortfolioOpen',st===1);
+  body.classList.toggle('vPortfolioCollapsed',st===2);
+  exitBtn.hidden=st!==0;
+  portTop.hidden=st===0;
+  sheet.hidden=st!==1;
+  portExpand.hidden=st!==2;
+  portMore.hidden=st!==1;
+  syncPortFollow();
+  window.pgoVideo?.layout?.();
+  setTimeout(()=>window.pgoVideo?.layout?.(),60);
+ }
+ function switchPortTab(tab){
+  portTab=tab;
+  segAll.classList.toggle('on',tab==='all');
+  segRel.classList.toggle('on',tab==='related');
+  if(tab==='related'&&!portRel.length)loadPortRelated();
+  else renderPortGrid();
+ }
+ function renderPortGrid(){
+  const items=portTab==='all'?portAll:portRel;
+  const curPage=activeItem()?.page||'';
+  segAll.textContent=portAll.length?'全部作品 ('+portAll.length+')':'全部作品';
+  segAll.classList.toggle('on',portTab==='all');
+  segRel.classList.toggle('on',portTab==='related');
+  sheetMore.hidden=!(portTab==='all'&&portHasMore);
+  sheetMore.disabled=portBusy;
+  if(!items.length){
+   sheetGrid.replaceChildren();
+   sheetStatus.textContent=portBusy?'正在加载作品集…':(portTab==='all'?'暂未获取到公开作品':'暂无相关作品');
+   sheetStatus.hidden=false;
+   return;
+  }
+  sheetStatus.hidden=true;
+  sheetGrid.replaceChildren(...items.map(item=>{
+   const cardEl=node('button','vSheetCard','');
+   const isNow=item.page===curPage;
+   if(isNow)cardEl.classList.add('playing');
+   const poster=node('div','vSheetPoster','');
+   if(!prefs.private)mountCover(poster,item);
+   if(isNow)poster.append(node('i','vNowBadge','播放中'));
+   if(item.duration)poster.append(node('span','vDurBadge',item.duration));
+   const ttl=node('div','vSheetTitle',prefs.private?'已隐藏标题':(item.title||'未命名视频'));
+   const sub=node('div','vSheetSub',[item.views?item.views+'次播放':'',item.date||''].filter(Boolean).join(' · '));
+   cardEl.append(poster,ttl,sub);
+   cardEl.onclick=()=>playFromPortfolio(item);
+   return cardEl;
+  }));
+ }
+ function playFromPortfolio(item){
+  if(activeItem()?.page===item.page){setPortfolioState(2);return}
+  const idx=vList.findIndex(x=>x.page===item.page);
+  if(idx>=0){vIndex=idx}
+  else{vList.splice(vIndex+1,0,item);vIndex++}
+  openInput(item.page,item.raw);
+  paintMeta();
+  renderPortGrid();
+  preloadNext();
+  window.pgoVideo?.layout?.();
+ }
+ async function loadPortMore(){
+  if(!portRef||portBusy)return;
+  portBusy=true;sheetMore.disabled=true;
+  if(!portAll.length){sheetStatus.textContent='正在加载作品集…';sheetStatus.hidden=false}
+  try{
+   const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),12000);
+   const res=await getProfilePage(portRef,portPage,ctrl.signal,[]);
+   clearTimeout(tm);
+   const seen=new Set(portAll.map(x=>x.page));
+   const fresh=(res.items||[]).filter(x=>!seen.has(x.page));
+   portAll.push(...fresh);
+   portHasMore=!!res.hasMore&&fresh.length>0;
+   if(fresh.length)portPage++;
+  }catch{
+   if(!portAll.length)notify('加载作品集失败，可切换相关作品查看');
+  }finally{
+   portBusy=false;renderPortGrid();
   }
  }
- async function switchSource(ord,pers){
-  if(prefs.private&&pers){notify('隐私模式下不可用为你推荐');return}
-  vOrder=ord;vPersonal=pers;vQuery='';vFilter=null;vPage=1;
-  sort.value=ord;personalized=pers;syncTabs();
-  vList=[];vIndex=0;await fetchMore(true);
+ async function loadPortRelated(){
+  if(!portCreator?.value||portBusy)return;
+  portBusy=true;sheetStatus.textContent='正在加载相关作品…';sheetStatus.hidden=false;
+  try{
+   const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),10000);
+   const data=await readList({q:portCreator.value,page:1,sort:'mostviewed'},ctrl.signal,[]);
+   clearTimeout(tm);
+   portRel=normalize(data);
+  }catch{portRel=[]}
+  finally{portBusy=false;renderPortGrid()}
  }
  function cur(){return vList[vIndex]}
  function activeItem(){
@@ -430,6 +624,7 @@ window.pgoVertical=(()=>{
   if(idx>=0)enter(pool,idx);else enter([item,...pool],0);
  }
  function exit(){
+  setPortfolioState(0);
   active=false;authorReturn=null;returnBar.hidden=true;
   body.classList.remove('verticalMode');
   topBar.hidden=info.hidden=true;
@@ -440,7 +635,7 @@ window.pgoVertical=(()=>{
   const it=activeItem();if(!it||authorFetching)return;
   let creator=owner(it.raw||{});
   if(!creator&&window.pgoCredits){
-   authorFetching=true;notify('正在读取作者主页…');
+   authorFetching=true;notify('正在读取作者信息…');
    try{
     const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),8000);
     const res=await platform.feed(new URLSearchParams({kind:'creatorPage',value:videoKey(it.page)}),ctrl.signal);
@@ -449,27 +644,61 @@ window.pgoVertical=(()=>{
     if(creator){
      it.raw={...(it.raw||{}),uploader:window.pgoCredits.pack(creator)};
      vList[vIndex]=it;
+     paintMeta();
     }
    }catch{}
    finally{authorFetching=false}
   }
-  if(!creator){notify('该视频未提供公开作者主页');return}
-  authorReturn={list:[...vList],index:vIndex,order:vOrder,personal:vPersonal,query:vQuery,filter:vFilter,page:vPage};
-  active=false;
-  body.classList.remove('verticalMode');
-  topBar.hidden=info.hidden=true;
-  stopPlayback();
-  returnBar.hidden=false;
-  if(creator.url&&profileRef(creator.url))openProfile(creator.url);
-  else openProfile(creator.value,creator.label==='频道'?'channels':'model');
+  if(!creator){notify('该视频未提供公开作者作品集');return}
+  const sameAuthor=portCreator&&portCreator.value===creator.value&&portAll.length>0;
+  portCreator=creator;
+  let ref=creator.url&&profileRef(creator.url);
+  if(!ref){
+   const slug=creator.value.normalize('NFKC').toLowerCase().replace(/^@/,'').replace(/\s+/g,'-');
+   ref=makeProfile(creator.label==='频道'?'channels':'model',slug);
+   ref.value=creator.value;
+  }
+  portRef=ref;
+  portAvatar.textContent=Array.from(creator.value||'P')[0];
+  portTitle.textContent=creator.value+' 作品集';
+  setPortfolioState(1);
+  if(!sameAuthor){
+   portAll=[];portRel=[];portPage=1;portHasMore=false;portTab='all';
+   renderPortGrid();
+   loadPortMore();
+  }else{
+   renderPortGrid();
+  }
+ }
+ function portfolioAction(act){
+  if(!active)return;
+  if(act==='collapse'&&portfolioState===1)setPortfolioState(2);
+  else if(act==='expand'&&portfolioState===2)setPortfolioState(1);
+  else if(act==='exit'&&portfolioState>0)setPortfolioState(0);
  }
  function resumeFromAuthor(){
   if(!authorReturn)return;
   const saved=authorReturn;authorReturn=null;returnBar.hidden=true;
   active=true;vList=saved.list;vIndex=saved.index;
   vOrder=saved.order;vPersonal=saved.personal;vQuery=saved.query;vFilter=saved.filter;vPage=saved.page;
-  syncTabs();playCurrent();
+  syncTabs();
+  if(window.pgoVideo?.isSuspended?.()&&currentItem?.page===saved.pageUrl){
+   viewer.hidden=false;
+   body.classList.add('verticalMode');
+   topBar.hidden=false;
+   window.pgoVideo.resume();
+   sync();
+   paintMeta();
+  }else{
+   playCurrent();
+  }
  }
+ function abandonSuspended(){
+  if(!authorReturn)return;
+  authorReturn=null;returnBar.hidden=true;
+  if(window.pgoVideo?.isSuspended?.())stopPlayback();
+ }
+ dock.addEventListener('click',abandonSuspended);
  function swipe(dir){
   if(!active)return;
   if(dir==='next'){
@@ -492,12 +721,16 @@ window.pgoVertical=(()=>{
   const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy,dt=Date.now()-st;st=0;
   if(dt>700)return;
   if(active&&!document.querySelector('dialog[open]')){
-   if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>58)swipe(dy<0?'next':'prev');
-   else if(Math.abs(dx)>Math.abs(dy)&&dx<-65)swipe('author');
+   if(portfolioState>0){
+    if(Math.abs(dx)>Math.abs(dy)&&dx>65)setPortfolioState(0);
+   }else{
+    if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>58)swipe(dy<0?'next':'prev');
+    else if(Math.abs(dx)>Math.abs(dy)&&dx<-65)swipe('author');
+   }
   }else if(authorReturn&&!$('#feed').hidden&&Math.abs(dx)>Math.abs(dy)&&dx>65){
    resumeFromAuthor();
   }
  },{passive:true});
- return {enter,openItem,exit,swipe,action,onMetaUpdated,doubleLike:()=>toggleCurrentLike(true),resumeFromAuthor,inAuthorReturn:()=>!!authorReturn};
+ return {enter,openItem,exit,swipe,action,portfolioAction,inPortfolio:()=>active&&portfolioState>0,onMetaUpdated,doubleLike:()=>toggleCurrentLike(true),resumeFromAuthor,abandonSuspended,inAuthorReturn:()=>!!authorReturn};
 })();
 })();

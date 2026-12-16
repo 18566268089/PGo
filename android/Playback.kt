@@ -178,6 +178,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private var generation=0
     private var mini=false
     private var vertical=false
+    private var portfolio=0
+    private var suspended=false
     private var landscape=false
     private var inPip=false
     private var foreground=false
@@ -207,8 +209,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         return "%02d:%02d".format(seconds/60,seconds%60)
     }
     private fun controls(show:Boolean){
-        val display=show&&!mini&&!inPip
-        val vDocked=vertical&&!mini&&!inPip&&!landscape&&task!=null
+        val display=show&&!mini&&!inPip&&!(vertical&&portfolio==1)
+        val vDocked=vertical&&portfolio!=1&&!mini&&!inPip&&!landscape&&task!=null
         bar.setBackgroundColor(if(vDocked)0x6608090e.toInt() else 0xb0121319.toInt())
         bar.visibility=if(vDocked||display)View.VISIBLE else View.GONE
         options.visibility=if(display)View.VISIBLE else View.GONE
@@ -230,17 +232,27 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private val gestures=GestureDetector(host,object:GestureDetector.SimpleOnGestureListener(){
         override fun onDown(e:MotionEvent):Boolean{seekTarget=-1;return true}
         override fun onSingleTapConfirmed(e:MotionEvent):Boolean{
-            if(mini)js("expand()") else if(vertical&&!landscape)controls(!options.isShown) else controls(!bar.isShown)
+            if(mini)js("expand()")
+            else if(vertical&&!landscape&&portfolio==1)js("verticalPortfolio('collapse')")
+            else if(vertical&&!landscape)controls(!options.isShown)
+            else controls(!bar.isShown)
             return true
         }
         override fun onDoubleTap(e:MotionEvent):Boolean{
             if(mini)return false
-            if(vertical){showHint("♥ 已喜欢");handler.postDelayed({showHint("")},900);js("verticalLike()");return true}
+            if(vertical&&portfolio==0){showHint("♥ 已喜欢");handler.postDelayed({showHint("")},900);js("verticalLike()");return true}
             togglePlay();return true
         }
         override fun onFling(e1:MotionEvent?,e2:MotionEvent,vx:Float,vy:Float):Boolean{
             if(!vertical||mini||landscape||e1==null)return false
             val dx=e2.x-e1.x;val dy=e2.y-e1.y
+            if(portfolio>0){
+                if(abs(dx)>abs(dy)&&dx>dp(60)){
+                    js("verticalPortfolio('exit')")
+                    return true
+                }
+                return false
+            }
             if(abs(dy)>abs(dx)&&abs(dy)>dp(52)){
                 js(if(dy<0)"verticalSwipe('next')" else "verticalSwipe('prev')")
                 return true
@@ -334,13 +346,14 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     }
     private fun layout(){
         val fill=inPip||landscape
-        box.visibility=if(task!=null&&(fill||visible))View.VISIBLE else View.GONE
+        box.visibility=if(task!=null&&!suspended&&(fill||visible))View.VISIBLE else View.GONE
         box.layoutParams=if(fill)FrameLayout.LayoutParams(-1,-1) else bounds
-        val showVert=vertical&&!mini&&!fill&&task!=null
+        val showVert=vertical&&portfolio==0&&!suspended&&!mini&&!fill&&task!=null
+        val showDockedBar=vertical&&portfolio!=1&&!suspended&&!mini&&!fill&&task!=null
         vRail.visibility=if(showVert)View.VISIBLE else View.GONE
         vInfoBox.visibility=if(showVert)View.VISIBLE else View.GONE
-        if(showVert){bar.setBackgroundColor(0x6608090e.toInt());bar.visibility=View.VISIBLE}
-        else if(mini||inPip){controls(false);showHint("")}
+        if(showDockedBar){bar.setBackgroundColor(0x6608090e.toInt());bar.visibility=View.VISIBLE}
+        else if(mini||inPip||suspended||(vertical&&portfolio==1)){controls(false);showHint("")}
     }
     private fun fullscreen(on:Boolean){
         landscape=on;full.text=if(on)"退出" else "全屏"
@@ -389,7 +402,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 bounds=FrameLayout.LayoutParams(px("w").coerceAtLeast(1),px("h").coerceAtLeast(1)).apply{
                     leftMargin=px("x");topMargin=px("y")
                 }
-                mini=a.optBoolean("mini");vertical=a.optBoolean("vertical");visible=a.optBoolean("visible");layout()
+                mini=a.optBoolean("mini");vertical=a.optBoolean("vertical");portfolio=a.optInt("portfolio",0);visible=a.optBoolean("visible");layout()
             }
             "vmeta"->{
                 val initial=a.optString("author","P").ifBlank{"P"}.take(1)
@@ -411,6 +424,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 vStar.setTextColor(if(starred)0xffffad59.toInt() else Color.WHITE)
             }
             "toggle"->togglePlay()
+            "suspend"->{suspended=true;player?.pause();layout()}
+            "resume"->{suspended=false;layout();if(foreground||inPip)player?.play()}
             "close"->close(keepWarm=a.optBoolean("keepWarm",false))
         }
     }
@@ -527,7 +542,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val old=player;player=null;old?.release()
         attempts=0;selected=null;pendingPosition=0L;bufferingAt=0L
         sources=emptyList();playingState=null;visible=false;box.keepScreenOn=false
-        mini=false;vertical=false;holding=false;seeking=false;seekTarget=-1;seek.progress=0;showHint("")
+        mini=false;vertical=false;portfolio=0;suspended=false;holding=false;seeking=false;seekTarget=-1;seek.progress=0;showHint("")
         if(landscape)fullscreen(false)
         layout();controls(false)
     }
