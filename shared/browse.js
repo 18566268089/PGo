@@ -93,9 +93,11 @@ function openCardMenu(item,tile){
  }
  const quickTitle=node('div','menuSectionTitle','媒体操作');
  const grid4=node('div','menuGrid4','');
- function makeTile(iconTxt,label,cls,fn){
+ function makeTile(iconTxt,label,cls,fn,isSvg=false){
   const b=node('button','menuTile'+(cls?' '+cls:''),'');b.type='button';
-  b.append(node('i','',iconTxt),node('span','',label));
+  const ic=node('i','',isSvg?'':iconTxt);
+  if(isSvg)ic.innerHTML=iconTxt;
+  b.append(ic,node('span','',label));
   b.onclick=()=>{dlg.close();fn()};
   return b;
  }
@@ -107,7 +109,7 @@ function openCardMenu(item,tile){
   grid4.append(makeTile('↓','下载视频','',()=>{$('#dlUrl').value=item.page;showDownloads()}));
  }
  if(platform.mobile&&window.pgoVertical?.openItem){
-  grid4.append(makeTile('▶','竖屏看','on',()=>window.pgoVertical.openItem(item)));
+  grid4.append(makeTile('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 9.2 15 12l-4.5 2.8Z" fill="currentColor" stroke="none"/></svg>','竖屏看','on',()=>window.pgoVertical.openItem(item),true));
  }
  list.append(quickTitle,grid4);
 
@@ -580,7 +582,7 @@ $('#findAuthor').onclick=()=>person(true);$('#findStar').onclick=()=>person(fals
 $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof searchPeopleList==='function'?searchPeopleList($('#authorName').value):$('#findProfile').onclick())};
 
 $('#diagnose').onclick=async()=>{
- const report=['PGo 0.25.1',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.25.4',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
  try{await navigator.clipboard.writeText(report);notify('诊断信息已复制')}catch{window.prompt('复制诊断信息',report)}
 };
 
