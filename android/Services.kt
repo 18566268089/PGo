@@ -126,7 +126,7 @@ object Feed {
                 val html=args.optString("kind") in listOf("profile","weeklyPage","creatorPage")
                 conn.useCaches=false
                 conn.setRequestProperty("Accept",if(html)"text/html" else "application/json, text/plain;q=0.8, */*;q=0.1")
-                conn.setRequestProperty("User-Agent","PGo/0.20.4")
+                conn.setRequestProperty("User-Agent","PGo/0.21.2")
                 val status=conn.responseCode
                 if(status in 300..399 && url.path.endsWith("/videos/upload")){
                     val target=URL(url,conn.getHeaderField("Location") ?: return failure("redirect"))

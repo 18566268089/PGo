@@ -1,5 +1,11 @@
 const $=s=>document.querySelector(s), stage=$('#stage'),intro=$('#intro'),msg=$('#status'),original=$('#original'),input=$('form input');
 let blob,stream,anim,timer;
+function scrollTopNow(){
+ window.scrollTo?.(0,0);
+ if(document.documentElement)document.documentElement.scrollTop=0;
+ if(document.body)document.body.scrollTop=0;
+ const m=$('main');if(m)m.scrollTop=0;
+}
 function clear(mode){
  if(mode==='discover'&&playing){setMini(true);return}
  window.pgoVideo?.close(mode==='embed'&&!!document.body?.classList?.contains?.('verticalMode'));
@@ -299,7 +305,7 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
  $('#profileLink').hidden=true;$('#match').textContent='';
  if(filter?.url){$('#profileLink').href=filter.url;$('#profileLink').hidden=false}
  query=q;page=n;sort.value=order;sort.options[0].hidden=!q&&!filter;
- clear('discover');window.scrollTo(0,0);grid.replaceChildren();
+ clear('discover');scrollTopNow();grid.replaceChildren();
  $('#heading').textContent=personalized?'为你推荐':isPerson?'作品列表':filter?filter.label+' · '+filter.value:q?'搜索 · '+q:'推荐';
  $('#web').href=q?'https://www.pornhub.com/video/search?search='+encodeURIComponent(q):'https://www.pornhub.com/';
  $('#prev').disabled=n===1;$('#next').disabled=true;$('#page').textContent='第 '+n+' 页';
@@ -311,7 +317,7 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
   if(batch){
    const result=await window.pgoRecs.batch({order,n,personal:personalized,q:requestQ,period:advFilter.time,action,previous,signal:current.signal,trace});
    if(current!==controller)return;
-   homeCache=result;refreshHome();return;
+   homeCache=result;refreshHome();scrollTopNow();window.requestAnimationFrame?.(scrollTopNow);return;
   }
   let data=await readList({q:requestQ,page:n,sort:order,...periodArg,...(filter?.kind?{kind:filter.kind,value:filter.value}:{})},current.signal,trace);
   if(current!==controller)return;
@@ -328,9 +334,10 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
    const count=items.length;
    const verified=items.filter(i=>matches(i.raw,filter));
    const all=items;
-   items=verified;
+   const relaxed=!filter.author&&!verified.length&&count>0;
+   items=relaxed?all:verified;
    if(!filter.author){
-    $('#match').textContent='返回 '+count+' 条，元数据匹配 '+verified.length+' 条。仅展示匹配结果。';
+    $('#match').textContent=relaxed?'接口返回 '+count+' 条（元数据未精确标注，已展示全部结果）。':'返回 '+count+' 条，元数据匹配 '+verified.length+' 条。仅展示匹配结果。';
    }
    if(isPerson){
     const known=items.filter(x=>Number.isFinite(x.views));
@@ -342,12 +349,12 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
    if(filter.author&&count){authorResults(all,verified,filter,trace,data.simple);return}
   }
   if(!q&&!filter&&items.length){
-   homeCache={all:items,fallback,simple:data.simple,weeklyPage:data.weeklyPage};refreshHome();return
+   homeCache={all:items,fallback,simple:data.simple,weeklyPage:data.weeklyPage};refreshHome();scrollTopNow();window.requestAnimationFrame?.(scrollTopNow);return
   }
   listCache={all:items,simple:data.simple};
   const filtered=items.filter(i=>!hiddenByAdvancedFilter(i));
   const hiddenCount=items.length-filtered.length;
-  grid.replaceChildren(...filtered.map((item,i)=>attachCardMenu(card(item,i<4),item)));syncButtons();
+  grid.replaceChildren(...filtered.map((item,i)=>attachCardMenu(card(item,i<4),item)));syncButtons();scrollTopNow();window.requestAnimationFrame?.(scrollTopNow);
   note.textContent=filtered.length?'本页 '+filtered.length+' 个视频'+(hiddenCount?' · 高级筛选已隐藏 '+hiddenCount+' 条':''):
    hiddenCount?'本页 '+hiddenCount+' 条视频均不符合当前高级筛选条件，可翻页或调整筛选。':
    n>1?'本页没有结果，请返回上一页。':'没有找到视频，请尝试其他关键词或排序。';
@@ -450,7 +457,7 @@ window.pgoInfinite=(()=>{
     const data=await readList(args,ctrl.signal,listTrace);
     if(moreCtrl!==ctrl||query!==reqQuery||activeFilter!==reqFilter||personalized!==reqPersonal)return;
     let items=normalize(data);
-    if(reqFilter)items=items.filter(i=>matches(i.raw,reqFilter));
+    if(reqFilter){const matched=items.filter(i=>matches(i.raw,reqFilter));if(matched.length||reqFilter.author)items=matched}
     added=items.filter(i=>!seen.has(i.page));
     if(added.length){
      if(homeCache){
@@ -545,7 +552,7 @@ $('#findAuthor').onclick=()=>person(true);$('#findStar').onclick=()=>person(fals
 $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#findProfile').onclick()};
 
 $('#diagnose').onclick=async()=>{
- const report=['PGo 0.20.4',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.21.2',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
  try{await navigator.clipboard.writeText(report);notify('诊断信息已复制')}catch{window.prompt('复制诊断信息',report)}
 };
 

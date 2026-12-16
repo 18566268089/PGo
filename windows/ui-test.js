@@ -26,10 +26,10 @@
   $('#details').hidden=false;window.desktopUI.creator({author:'Studio'});
   check($('#downloadVideo').offsetWidth&&$('.authorLine').offsetHeight,'Player');
   await $('#downloadVideo').onclick();
-  check(!$('#newTask').hidden&&$('#dlUrl').value.includes('item01'),'New task');
+  check(!$('#downloads').open&&$('#dlUrl').value.includes('item01'),'Quick download directly enqueued');
+  await $('#downloadCenter').onclick();
+  check($('#downloads').open&&$('#dlUrl').value.includes('item01'),'Open downloads panel');
   renderDownloads({engine:true,busy:true,message:'50%',phase:'start',active:{id:'item02',token:'demo',limit:'720'},folder:'Test'});
-  check($('#newTask').offsetHeight,'Keep new task open during refresh');
-  await dlRequest('start');check($('#newTask').hidden,'Close submitted form');
   $('#dlClose').click();
   $('.authorLine button').click();
   for(let i=0;i<50&&profileBusy;i++)await sleep(40);

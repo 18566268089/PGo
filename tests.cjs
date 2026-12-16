@@ -70,12 +70,12 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
  assert.equal(get('#playerbar').hidden,false);
  assert.equal(get('#downloadVideo').hidden,false,'Online playback must show download');
  assert.equal(get('#cinema').hidden,false);
- const dialogRequest=get('#downloadVideo').onclick();
- assert.equal(get('#downloads').open,true);
+ const quickReq=get('#downloadVideo').onclick();
+ assert.equal(!!get('#downloads').open,false,'Quick download should not open dialog');
  assert.equal(get('#dlUrl').value,video.url);
- assert.equal(pending[0].url,'dl?op=status');
- pending.shift().send({engine:false,ffmpeg:false,busy:false,phase:'idle',message:'ready',folder:'testDir'});
- await dialogRequest;get('#dlClose').onclick();
+ assert.match(pending[0].url,/^dl\?op=start&id=abcde/);
+ pending.shift().send({engine:true,ffmpeg:true,busy:true,phase:'start',message:'downloading',folder:'testDir',active:{id:'abcde',token:'t1',limit:'best'}});
+ await quickReq;
  const frame=get('#stage').children[0];
  get('#save').onclick();assert.equal(get('#count').textContent,1);
  get('#minimize').onclick();assert.equal(get('#viewer').className,'mini');

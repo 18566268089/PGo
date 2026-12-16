@@ -146,6 +146,7 @@ function renderDownloads(data){
   }));
   if(!visible.length)$('#dlFiles').textContent=searchQ?'没有匹配的已下载文件':'暂无已完成的下载';
  }
+ window.mobileDlUI?.sync?.(data);
 }
 async function dlRequest(op='status',job=null){
  clearTimeout(dlTimer);const seq=++dlGeneration;
@@ -165,13 +166,32 @@ async function dlRequest(op='status',job=null){
   const data=await platform.downloads.request(args);if(seq!==dlGeneration)return;
   if(data.error)throw Error(data.error);
   renderDownloads(data);
-  if(op==='start')window.desktopUI?.added();
+  if(op==='start'){window.desktopUI?.added();window.mobileDlUI?.added?.()}
   if(op==='start'&&!data.paused)$('#dlMessage').textContent='已加入下载队列 · '+data.message;
   if(data.busy&&downloadDialog.open)dlTimer=setTimeout(()=>dlRequest(),1000);
+  return data;
  }catch(e){
   if(seq===dlGeneration&&lastBusy&&downloadDialog.open)dlTimer=setTimeout(()=>dlRequest(),2500);
   if(seq===dlGeneration)$('#dlError').textContent=e instanceof TypeError?'无法连接本地下载服务，请重新启动 PGo。':e.message;
+  return {error:e.message||'下载请求失败'};
  }
+}
+async function quickDownload(item=currentItem){
+ if(!item?.page){showDownloads();return}
+ let id;
+ try{id=videoKey(item.page)}catch{notify('无法识别当前视频链接');return}
+ qualityKey='';renderQualityDefaults();
+ $('#dlUrl').value=item.page;
+ const limit=prefs.quality||'best';
+ const label=limit==='best'?'最佳可用':'不高于 '+limit+'p';
+ const res=await dlRequest('start',{id,limit,title:item.title});
+ if(res?.error){
+  notify('下载失败：'+res.error);
+  if(/引擎|yt-dlp/i.test(res.error))showDownloads();
+  return res;
+ }
+ notify('已加入下载队列 · '+label);
+ return res;
 }
 function showDownloads(){
  qualityKey='';renderQualityDefaults();
@@ -179,7 +199,8 @@ function showDownloads(){
  else if(platform.mobile)$('#dlUrl').value='';
  if(window.desktopUI)window.desktopUI.openDownloads();else downloadDialog.showModal();return dlRequest();
 }
-$('#downloadCenter').onclick=$('#downloadVideo').onclick=showDownloads;
+$('#downloadCenter').onclick=showDownloads;
+$('#downloadVideo').onclick=()=>quickDownload(currentItem);
 $('#dlClose').onclick=()=>downloadDialog.close();
 downloadDialog.onclose=()=>{if(downloadDialog.open)return;clearTimeout(dlTimer);dlGeneration++};
 $('#dlUrl').oninput=()=>{renderQualityDefaults();try{qualityKey=videoKey($('#dlUrl').value)+'||'+prefs.quality}catch{qualityKey=''}};

@@ -142,6 +142,14 @@ function sync(){
  }
 }
 window.mobileBack=()=>{
+ if($('#preferences')?.open){
+  if(window.mobilePrefUI?.back?.())return true;
+  $('#preferences').close();return true;
+ }
+ if($('#downloads')?.open){
+  if(window.mobileDlUI?.back?.())return true;
+  $('#downloads').close();return true;
+ }
  if(window.pgoVertical?.inPortfolio?.()){window.pgoVertical.portfolioAction('exit');return true}
  if(body.classList.contains('verticalMode')){window.pgoVertical?.exit();return true}
  if(window.pgoVertical?.inAuthorReturn?.()){window.pgoVertical.resumeFromAuthor();return true}
@@ -152,7 +160,7 @@ window.mobileBack=()=>{
  if(mini){stopPlayback();return true}
  return false;
 };
-$('#preferences').append(button('播放自检',()=>{$('#preferences').close();probe()}),button('复制竖屏诊断',async()=>{
+const vDiagBtn=button('复制竖屏诊断日志',async()=>{
  const res=await window.pgoVideo?.vdiag?.().catch(()=>({}));
  const report=[
   'PGo 竖屏加载诊断 · '+($('#hostInfo')?.textContent||'Android'),
@@ -161,13 +169,156 @@ $('#preferences').append(button('播放自检',()=>{$('#preferences').close();pr
  ].join('\n');
  try{await navigator.clipboard.writeText(report);notify('已复制竖屏诊断信息')}
  catch{window.prompt('复制竖屏诊断信息',report)}
-}),button('管理搜索历史',()=>{
+});
+vDiagBtn.className='primary';
+const probeBtn=button('运行播放自检',()=>{$('#preferences').close();probe()});
+const manageSearchBtn=button('管理搜索历史',()=>{
  if(prefs.private)return notify('请先退出隐私模式');
  $('#preferences').close();savedDialog(false);
-}));
+});
 $('#preferences').addEventListener('close',sync);
 $('#privacy').addEventListener('click',sync);
 $('#picker').addEventListener('close',sync);
+
+// --- Mobile Settings Hub + 6 Subpages ---
+window.mobilePrefUI=(()=>{
+ const dlg=$('#preferences');
+ const topRow=dlg.querySelector(':scope>.row:first-child');
+ const backBtn=button('‹ 设置',()=>openPage('home'));
+ backBtn.id='prefBackBtn';backBtn.hidden=true;
+ const titleEl=$('#prefTitle');
+ const verBadge=node('span','prefVerBadge',($('#hostInfo')?.textContent||'').replace(/^PGo\s+/,'').split(' · ')[0]||'');
+ topRow.prepend(backBtn);
+ titleEl.after(verBadge);
+
+ const home=node('div','prefHome','');home.id='prefHome';
+ const quickCard=node('label','prefQuickCard','');
+ const qIcon=node('span','prefIcon prefIconPurple','👁');
+ const qText=node('span','prefRowText','');
+ qText.append(node('b','','隐私模式'),node('small','','隐藏封面标题并暂停历史记录'));
+ const qToggle=document.createElement('input');qToggle.type='checkbox';qToggle.id='quickPrivateToggle';
+ qToggle.onchange=()=>{const p=$('#privatePref');if(p&&p.checked!==qToggle.checked){p.checked=qToggle.checked;p.dispatchEvent(new Event('change'))}};
+ quickCard.append(qIcon,qText,qToggle);
+ home.append(quickCard);
+
+ const subs={};
+ const subTitles={
+  appearance:'外观与浏览',recommend:'推荐算法与屏蔽',download:'下载与缓存',
+  privacy:'隐私与安全锁',sync:'备份与双端同步',tools:'诊断与工具'
+ };
+ const summaries={};
+ function makeGroup(heading,rows){
+  home.append(node('div','prefGroupTitle',heading));
+  const card=node('div','prefGroupCard','');
+  for(const [id,icon,color,label,desc] of rows){
+   const b=button('',()=>openPage(id));b.className='prefEntry';
+   const ic=node('span','prefIcon '+color,icon);
+   const txt=node('span','prefRowText','');
+   const sub=node('small','',desc);summaries[id]=sub;
+   txt.append(node('b','',label),sub);
+   b.append(ic,txt,node('i','prefChev','›'));
+   card.append(b);
+  }
+  home.append(card);
+ }
+ makeGroup('通用与体验',[
+  ['appearance','🎨','prefIconAmber','外观与浏览','主题 · 列数 · 无限滚动 · 动态预览'],
+  ['recommend','✨','prefIconPink','推荐算法与屏蔽','推荐偏好 · 权重 · 兴趣画像 · 屏蔽词'],
+  ['download','↓','prefIconMint','下载与缓存','清晰度 · 并发数 · 目录 · 封面缓存']
+ ]);
+ makeGroup('安全、数据与诊断',[
+  ['privacy','🔒','prefIconPurple','隐私与安全锁','隐私模式 · 历史记录 · 应用密码锁'],
+  ['sync','⇄','prefIconBlue','备份与双端同步','加密 JSON 备份 · 局域网双端互传'],
+  ['tools','🩺','prefIconAmber','诊断与工具','复制竖屏加载诊断 · 播放自检 · 版本']
+ ]);
+
+ for(const id of Object.keys(subTitles)){
+  const p=node('section','prefSubPage','');p.dataset.sub=id;p.hidden=true;
+  subs[id]=p;
+ }
+ // Distribute existing controls into the 6 subpages (preserving every original ID & listener)
+ const move=(target,...nodes)=>{for(const n of nodes)if(n)target.append(n)};
+ const labelOf=sel=>$(sel)?.closest('label');
+ const nextSmall=el=>el?.nextElementSibling?.tagName==='SMALL'?el.nextElementSibling:null;
+
+ // 1. Appearance & Browse
+ const themesEl=$('#themes');
+ move(subs.appearance,node('div','prefGroupTitle','主题风格'),themesEl,
+  node('div','prefGroupTitle','列表与浏览体验'),
+  labelOf('#compactPref'),labelOf('#colsPref'),labelOf('#infinitePref'),labelOf('#previewModePref'),labelOf('#motionPref'),
+  $('#resetLook')?.closest('.row')||$('#resetLook')
+ );
+
+ // 2. Recommendation & Blocklist
+ const prefModeLabel=labelOf('#prefMode');
+ const customOpts=$('#customOptions');
+ const modeHint=nextSmall(customOpts);
+ move(subs.recommend,node('div','prefGroupTitle','内容偏好'),prefModeLabel,customOpts,modeHint,$('#recV2Prefs'));
+
+ // 3. Download & Cache
+ const diskLabel=labelOf('#diskCovers'),diskHint=nextSmall(diskLabel);
+ const warmLabel=labelOf('#warmNext'),warmHint=nextSmall(warmLabel);
+ move(subs.download,$('#downloadPrefs'),node('div','prefGroupTitle','缓存与预加载'),
+  diskLabel,diskHint,$('#clearCovers'),warmLabel,warmHint
+ );
+
+ // 4. Privacy & Security Lock
+ const privLabel=labelOf('#privatePref'),privHint=nextSmall(privLabel);
+ const histLabel=labelOf('#historyPref');
+ const searchLabel=labelOf('#searchPref'),searchHint=nextSmall(searchLabel);
+ const lockCard=node('div','prefSectionCard','');
+ move(lockCard,node('h3','','应用安全锁'),$('#lockToggleBtn')?.closest('.row'),$('#bioPrefRow'),$('#lockAutoRow'),$('#lockStatusHint'));
+ move(subs.privacy,node('div','prefGroupTitle','隐私与记录'),privLabel,privHint,histLabel,$('#historyHint'),searchLabel,searchHint,manageSearchBtn,lockCard);
+
+ // 5. Backup & LAN Sync
+ const backupCard=node('div','prefSectionCard','');
+ const backupRow=$('#backupExport')?.closest('.row');
+ const backupHint=nextSmall(backupRow);
+ move(backupCard,node('h3','','数据备份与恢复'),backupRow,backupHint);
+ const syncCard=node('div','prefSectionCard','');
+ move(syncCard,node('h3','','局域网双端同步'),$('#lanSyncBox'));
+ move(subs.sync,backupCard,syncCard);
+
+ // 6. Diagnostics & Tools
+ const diagCard=node('div','prefSectionCard','');
+ diagCard.append(node('h3','','竖屏与播放排障'),node('small','','导出最近 30 条预加载命中、解析与首帧耗时日志，或运行本地播放自检。'),vDiagBtn,probeBtn);
+ const envCard=node('div','prefSectionCard','');
+ envCard.append(node('h3','','环境与版本'),$('#hostInfo'),$('#prefState'));
+ move(subs.tools,diagCard,envCard);
+
+ // Remove leftover empty headings/containers in #preferences
+ for(const el of [...dlg.children]){
+  if(el===topRow)continue;
+  el.remove();
+ }
+ dlg.append(home,...Object.values(subs));
+
+ let curPage='home';
+ function refreshSummaries(){
+  qToggle.checked=!!prefs.private;
+  const cols=prefs.cols?prefs.cols+' 列':'自动列数';
+  summaries.appearance.textContent=cols+' · '+(prefs.infinite!==false?'无限滚动开':'分页模式')+' · 动效'+(prefs.motion!==false?'开':'关');
+  const blockedCount=(window.pgoRecs?.getBlocked?.()?.authors?.length||0)+(window.pgoRecs?.getBlocked?.()?.tags?.length||0)+(window.pgoRecs?.getBlocked?.()?.keywords?.length||0);
+  summaries.recommend.textContent='偏好: '+($('#prefMode')?.selectedOptions?.[0]?.textContent||'自定义')+(blockedCount?' · 已屏蔽 '+blockedCount+' 项':'');
+  const qLbl=prefs.quality==='best'?'最佳可用':prefs.quality+'p';
+  summaries.download.textContent='清晰度 '+qLbl+' · '+($('#dlConcurrency')?.value||'1')+' 并发 · 封面缓存'+(prefs.diskCovers?'开':'关');
+  summaries.privacy.textContent='隐私模式'+(prefs.private?'开':'关')+' · 历史记录'+(recording?'开':'关');
+ }
+ function openPage(id){
+  curPage=id;
+  const isHome=id==='home';
+  home.hidden=!isHome;
+  backBtn.hidden=isHome;
+  verBadge.hidden=!isHome;
+  titleEl.textContent=isHome?'设置':(subTitles[id]||'设置');
+  for(const [k,el] of Object.entries(subs))el.hidden=k!==id;
+  if(isHome)refreshSummaries();
+  dlg.scrollTop=0;
+ }
+ new MutationObserver(()=>{if(dlg.open&&curPage==='home')refreshSummaries()}).observe(dlg,{attributes:true,attributeFilter:['open']});
+ dlg.addEventListener('close',()=>{curPage='home';openPage('home')});
+ return {openPage,back:()=>{if(curPage!=='home'){openPage('home');return true}return false}};
+})();
 const authorRow=block('creatorRow',$('#facets'));
 const detailsToggle=button('⌄',()=>{
  const show=!body.classList.contains('moreInfo');
@@ -186,8 +337,8 @@ $('#downloadVideo').textContent='↓ 下载';
 const pauseDownload=button('暂停',()=>dlRequest('pause'));
 pauseDownload.id='dlPause';pauseDownload.hidden=true;
 $('#dlCancel').before(pauseDownload);
-$('#dlFolder').textContent='下载设置';
-$('#dlFolder').onclick=()=>{downloadDialog.close();$('#settings').click()};
+$('#dlFolder').textContent='目录';
+$('#dlFolder').onclick=()=>{downloadDialog.close();$('#settings').click();window.mobilePrefUI?.openPage?.('download')};
 $('#dlHelp').textContent='支持后台下载。暂停后能否续传取决于视频来源。';
 $('#downloads #dlBox').previousElementSibling.textContent='仅下载有权保存的视频。隐私模式不会隐藏磁盘文件。';
 $('#downloadPrefs small:last-child').textContent='新目录仅用于新任务。应用内文件会随卸载删除，选定目录中的文件会保留。';
@@ -196,6 +347,81 @@ $('#dlQuality').setAttribute('aria-label','下载清晰度上限');
 $('#dlUrl').setAttribute('autocomplete','off');
 $('#dlUrl').setAttribute('autocapitalize','off');
 $('#dlUrl').setAttribute('spellcheck','false');
+
+// --- Mobile Downloads Redesign: 2 Tabs (Active / Completed) + Slide-out New Task Sheet ---
+window.mobileDlUI=(()=>{
+ const dlg=$('#downloads');
+ const headRow=dlg.querySelector(':scope>.row:first-child');
+ const enginePill=button('● 引擎就绪',()=>{engineDrawer.hidden=!engineDrawer.hidden});
+ enginePill.className='dlEnginePill';
+ const newBtn=button('＋ 新建',()=>toggleNewSheet(newSheet.hidden));
+ newBtn.className='dlNewBtn';
+ $('#dlClose').textContent='×';$('#dlClose').className='dlCloseIcon';
+ headRow.replaceChildren($('#dlTitle'),enginePill,newBtn,$('#dlClose'));
+
+ const engineDrawer=node('div','dlEngineDrawer','');engineDrawer.hidden=true;
+ const engineActions=$('#dlRefresh').closest('.row');
+ engineDrawer.append($('#dlEngine'),engineActions,$('#dlHelp'));
+
+ const seg=node('div','dlSegTabs','');
+ const tabActiveBtn=button('下载中',()=>switchTab('active'));
+ const tabDoneBtn=button('已完成',()=>switchTab('done'));
+ seg.append(tabActiveBtn,tabDoneBtn);
+
+ const tabActive=node('section','dlTabPane','');
+ const dlBox=$('#dlBox');
+ const boxActions=node('div','dlBoxActions','');
+ boxActions.append($('#dlPause'),$('#dlCancel'));
+ dlBox.append(boxActions);
+ const waitHead=$('#waitingTitle').closest('.row');
+ tabActive.append(dlBox,waitHead,$('#waitingList'),$('#failedList'));
+
+ const tabDone=node('section','dlTabPane','');tabDone.hidden=true;
+ const doneHead=$('#dlFileSearch').closest('.row');
+ doneHead.querySelector('h3')?.remove();
+ tabDone.append(doneHead,$('#dlFiles'),$('#dlPath'));
+
+ const newSheet=node('section','dlNewSheet','');newSheet.hidden=true;
+ const nsHead=node('div','dlNewHead','');
+ const nsClose=button('收起',()=>toggleNewSheet(false));
+ nsHead.append(node('b','','新建下载任务'),nsClose);
+ const probeRow=$('#dlProbe').closest('.row');
+ const legalNote=dlg.querySelector(':scope>small');
+ newSheet.append(nsHead,$('#dlUrl'),probeRow,legalNote||node('small','','仅下载已获授权内容，文件保存在本机。'));
+
+ for(const el of [...dlg.children]){
+  if(el===headRow)continue;
+  el.remove();
+ }
+ dlg.append(engineDrawer,seg,newSheet,tabActive,tabDone);
+
+ let curTab='active';
+ function switchTab(t){
+  curTab=t;
+  tabActiveBtn.classList.toggle('on',t==='active');
+  tabDoneBtn.classList.toggle('on',t==='done');
+  tabActive.hidden=t!=='active';
+  tabDone.hidden=t!=='done';
+ }
+ function toggleNewSheet(show){
+  newSheet.hidden=!show;
+  newBtn.classList.toggle('on',show);
+ }
+ switchTab('active');
+ return {
+  sync(data){
+   const activeCount=(Array.isArray(data.actives)?data.actives.length:(data.active?1:0))+(data.waiting?.length||0)+(data.failed?.length||0);
+   const doneCount=(data.files||[]).length;
+   tabActiveBtn.textContent=activeCount?'下载中 ('+activeCount+')':'下载中';
+   tabDoneBtn.textContent=doneCount?'已完成 ('+doneCount+')':'已完成';
+   enginePill.textContent=data.engine?'● 引擎就绪':'● 需检查引擎';
+   enginePill.classList.toggle('warn',!data.engine);
+   if(!data.engine)engineDrawer.hidden=false;
+  },
+  added(){toggleNewSheet(false);switchTab('active')},
+  back(){if(!newSheet.hidden){toggleNewSheet(false);return true}return false}
+ };
+})();
 $('#save').after(copy);
 $('#details').before($('#playerbar'));
 $('#minimize').textContent='收起';$('#back').textContent='关闭';
@@ -559,7 +785,7 @@ window.pgoVertical=(()=>{
   else if(act==='like')toggleCurrentLike(false);
   else if(act==='star'){choose(it);const d=$('#picker');if(d)d.addEventListener('close',paintMeta,{once:true})}
   else if(act==='nope')markNotInterested();
-  else if(act==='download'){$('#dlUrl').value=it.page;showDownloads()}
+  else if(act==='download')quickDownload(it);
  }
  async function fetchMore(playFirst=false){
   if(vBusy)return;vBusy=true;
@@ -583,7 +809,7 @@ window.pgoVertical=(()=>{
     const args={q:requestQ,page:vPage,sort:vOrder,...(advFilter.time?{period:advFilter.time}:{}),...(vFilter?.kind?{kind:vFilter.kind,value:vFilter.value}:{})};
     const data=await readList(args,new AbortController().signal,[]);
     let items=normalize(data);
-    if(vFilter)items=items.filter(x=>matches(x.raw,vFilter));
+    if(vFilter){const matched=items.filter(x=>matches(x.raw,vFilter));if(matched.length||vFilter.author)items=matched}
     added=items.filter(x=>!seen.has(x.page)&&!hiddenByAdvancedFilter(x));
    }
    if(added.length){vList.push(...added);vPage++}

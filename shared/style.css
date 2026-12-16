@@ -400,3 +400,4 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 #dlFileSearch{max-width:210px;padding:7px 10px;font-size:13px}
 .offlineThumb{width:76px;aspect-ratio:16/9;object-fit:cover;border-radius:7px;flex:none;background:var(--bg)}
 .dlSelect{flex:none;width:18px;height:18px}
+#grid,#pagebar,footer{overflow-anchor:none}

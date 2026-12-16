@@ -1,0 +1,266 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 800" width="1380" height="800" font-family="system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0c10"/>
+      <stop offset="100%" stop-color="#12141c"/>
+    </linearGradient>
+    <linearGradient id="activeCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#25212c"/>
+      <stop offset="100%" stop-color="#181b25"/>
+    </linearGradient>
+    <linearGradient id="t1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3a2c44"/><stop offset="100%" stop-color="#1c202c"/></linearGradient>
+    <linearGradient id="t2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#263847"/><stop offset="100%" stop-color="#181c26"/></linearGradient>
+    <linearGradient id="t3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#442d2d"/><stop offset="100%" stop-color="#1c1d27"/></linearGradient>
+    <clipPath id="p1"><rect x="44" y="100" width="308" height="624" rx="32"/></clipPath>
+    <clipPath id="p2"><rect x="424" y="100" width="308" height="624" rx="32"/></clipPath>
+    <clipPath id="p3"><rect x="804" y="100" width="308" height="624" rx="32"/></clipPath>
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <rect width="1380" height="800" fill="url(#bgGrad)"/>
+
+  <!-- Header -->
+  <text x="44" y="44" fill="#ffffff" font-size="22" font-weight="700">PGo 下载管理界面重构设计稿 · 双 Tab 分区 + 独立新建弹窗</text>
+  <text x="44" y="68" fill="#8f95a8" font-size="13">移除冗长说明与常驻引擎按钮 · 「下载中」与「已完成」清晰分离 · 操作按钮回归对应任务卡片 · 兼容双端与全部现有功能</text>
+
+  <!-- ================= SCREEN 1: DOWNLOADING TAB ================= -->
+  <g filter="url(#softShadow)">
+    <rect x="38" y="94" width="320" height="636" rx="36" fill="#181a22" stroke="#2c3040" stroke-width="2"/>
+  </g>
+  <g clip-path="url(#p1)">
+    <rect x="44" y="100" width="308" height="624" fill="#0f1117"/>
+    <text x="68" y="121" fill="#e6e8f0" font-size="10.5" font-weight="600">23:35</text>
+    <text x="328" y="121" text-anchor="end" fill="#e6e8f0" font-size="10.5">5G  82%</text>
+
+    <!-- Clean Top Header -->
+    <text x="60" y="156" fill="#ffffff" font-size="19" font-weight="700">下载管理</text>
+    <!-- Compact Engine Status Dot (tap to open engine tools if needed) -->
+    <rect x="144" y="140" width="66" height="20" rx="10" fill="#7fd1b9" fill-opacity="0.14"/>
+    <circle cx="155" cy="150" r="3.5" fill="#7fd1b9"/>
+    <text x="163" y="154" fill="#7fd1b9" font-size="10" font-weight="600">引擎就绪</text>
+
+    <!-- Primary "+ 新建" + Close -->
+    <rect x="234" y="136" width="58" height="28" rx="14" fill="#ffad59"/>
+    <text x="263" y="154" text-anchor="middle" fill="#171410" font-size="11.5" font-weight="700">＋ 新建</text>
+    <circle cx="316" cy="150" r="14" fill="#1d202d"/>
+    <text x="316" y="155" text-anchor="middle" fill="#cfd3e0" font-size="15">×</text>
+
+    <!-- Segmented Tabs: Downloading | Completed -->
+    <rect x="58" y="176" width="280" height="36" rx="11" fill="#181b25" stroke="#252938" stroke-width="1"/>
+    <rect x="62" y="180" width="136" height="28" rx="8" fill="#2c3144"/>
+    <text x="130" y="198" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="600">下载中 (3)</text>
+    <text x="266" y="198" text-anchor="middle" fill="#8f95aa" font-size="12.5" font-weight="500">已完成 (14)</text>
+
+    <!-- Section: Active Task Card -->
+    <text x="62" y="232" fill="#7c8296" font-size="11" font-weight="600">正在下载 · 1 / 2 并发</text>
+    <rect x="58" y="240" width="280" height="122" rx="16" fill="url(#activeCard)" stroke="#ffad59" stroke-opacity="0.45" stroke-width="1.2"/>
+    <text x="72" y="264" fill="#ffffff" font-size="13" font-weight="600">午夜霓虹城市漫步 · 4K 60fps 实拍</text>
+    <text x="72" y="282" fill="#ffad59" font-size="11">1080p · 4.8 MB/s · 64%</text>
+    <text x="324" y="282" text-anchor="end" fill="#9ea4b8" font-size="10.5">142 / 221 MB</text>
+    <!-- Progress bar -->
+    <rect x="72" y="294" width="252" height="6" rx="3" fill="#292e40"/>
+    <rect x="72" y="294" width="162" height="6" rx="3" fill="#ffad59"/>
+    <!-- Card-level Pause & Cancel buttons (right where they belong!) -->
+    <rect x="72" y="314" width="120" height="34" rx="10" fill="#2a2e3f"/>
+    <text x="132" y="335" text-anchor="middle" fill="#ffad59" font-size="12" font-weight="600">⏸ 暂停任务</text>
+    <rect x="202" y="314" width="122" height="34" rx="10" fill="#2a1d22" stroke="#ff6b8b" stroke-opacity="0.35" stroke-width="1"/>
+    <text x="263" y="335" text-anchor="middle" fill="#ff9b82" font-size="12" font-weight="600">✕ 取消下载</text>
+
+    <!-- Section: Waiting Queue -->
+    <text x="62" y="388" fill="#7c8296" font-size="11" font-weight="600">等待队列 (2)</text>
+    <text x="334" y="388" text-anchor="end" fill="#8f95aa" font-size="11">清空等待</text>
+    <rect x="58" y="396" width="280" height="118" rx="14" fill="#181b25" stroke="#252938" stroke-width="1"/>
+    <!-- Queue Item 1 -->
+    <text x="72" y="420" fill="#e6e8f0" font-size="12.5" font-weight="600">海岸日落延时摄影集</text>
+    <text x="72" y="438" fill="#82889c" font-size="10.5">上限 720p · 等待中</text>
+    <rect x="284" y="410" width="42" height="24" rx="8" fill="#242837"/>
+    <text x="305" y="426" text-anchor="middle" fill="#a8aec2" font-size="10.5">移除</text>
+    <line x1="72" y1="454" x2="324" y2="454" stroke="#242837" stroke-width="1"/>
+    <!-- Queue Item 2 -->
+    <text x="72" y="478" fill="#e6e8f0" font-size="12.5" font-weight="600">雨夜高架桥光轨实录</text>
+    <text x="72" y="496" fill="#82889c" font-size="10.5">最佳可用 · 等待中</text>
+    <rect x="284" y="468" width="42" height="24" rx="8" fill="#242837"/>
+    <text x="305" y="484" text-anchor="middle" fill="#a8aec2" font-size="10.5">移除</text>
+
+    <!-- Section: Failed Tasks -->
+    <text x="62" y="540" fill="#ff9b82" font-size="11" font-weight="600">下载失败 (1)</text>
+    <rect x="58" y="548" width="280" height="72" rx="14" fill="#1d171c" stroke="#472830" stroke-width="1"/>
+    <text x="72" y="572" fill="#f0d4d8" font-size="12.5" font-weight="600">胶片色调城市建筑巡礼</text>
+    <text x="72" y="590" fill="#ff9b82" font-size="10.5">网络超时 · 已保存断点</text>
+    <rect x="234" y="566" width="46" height="26" rx="8" fill="#ffad59" fill-opacity="0.18"/>
+    <text x="257" y="583" text-anchor="middle" fill="#ffad59" font-size="11" font-weight="600">重试</text>
+    <rect x="286" y="566" width="40" height="26" rx="8" fill="#2a2025"/>
+    <text x="306" y="583" text-anchor="middle" fill="#b49aa0" font-size="11">删</text>
+
+    <!-- Compact storage path footer -->
+    <text x="198" y="704" text-anchor="middle" fill="#63697d" font-size="10">关闭面板后仍支持后台续传下载</text>
+  </g>
+  <text x="198" y="756" text-anchor="middle" fill="#ffad59" font-size="13.5" font-weight="600">① 「下载中」Tab（进行中 / 等待 / 失败）</text>
+
+  <!-- ================= SCREEN 2: COMPLETED TAB ================= -->
+  <g filter="url(#softShadow)">
+    <rect x="418" y="94" width="320" height="636" rx="36" fill="#181a22" stroke="#2c3040" stroke-width="2"/>
+  </g>
+  <g clip-path="url(#p2)">
+    <rect x="424" y="100" width="308" height="624" fill="#0f1117"/>
+    <text x="448" y="121" fill="#e6e8f0" font-size="10.5" font-weight="600">23:35</text>
+    <text x="708" y="121" text-anchor="end" fill="#e6e8f0" font-size="10.5">5G  82%</text>
+
+    <!-- Same Clean Top Header -->
+    <text x="440" y="156" fill="#ffffff" font-size="19" font-weight="700">下载管理</text>
+    <rect x="524" y="140" width="66" height="20" rx="10" fill="#7fd1b9" fill-opacity="0.14"/>
+    <circle cx="535" cy="150" r="3.5" fill="#7fd1b9"/>
+    <text x="543" y="154" fill="#7fd1b9" font-size="10" font-weight="600">引擎就绪</text>
+    <rect x="614" y="136" width="58" height="28" rx="14" fill="#ffad59"/>
+    <text x="643" y="154" text-anchor="middle" fill="#171410" font-size="11.5" font-weight="700">＋ 新建</text>
+    <circle cx="696" cy="150" r="14" fill="#1d202d"/>
+    <text x="696" y="155" text-anchor="middle" fill="#cfd3e0" font-size="15">×</text>
+
+    <!-- Segmented Tabs: Completed active -->
+    <rect x="438" y="176" width="280" height="36" rx="11" fill="#181b25" stroke="#252938" stroke-width="1"/>
+    <text x="510" y="198" text-anchor="middle" fill="#8f95aa" font-size="12.5" font-weight="500">下载中 (3)</text>
+    <rect x="578" y="180" width="136" height="28" rx="8" fill="#2c3144"/>
+    <text x="646" y="198" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="600">已完成 (14)</text>
+
+    <!-- Compact Search + Manage + Folder row -->
+    <rect x="438" y="224" width="166" height="34" rx="10" fill="#181b25" stroke="#262a3b" stroke-width="1"/>
+    <text x="452" y="245" fill="#747a90" font-size="11.5">🔍 搜索已下载视频…</text>
+    <rect x="612" y="224" width="50" height="34" rx="10" fill="#1d202d"/>
+    <text x="637" y="245" text-anchor="middle" fill="#cfd3e2" font-size="11.5">管理</text>
+    <rect x="668" y="224" width="50" height="34" rx="10" fill="#1d202d"/>
+    <text x="693" y="245" text-anchor="middle" fill="#ffad59" font-size="11.5">目录</text>
+
+    <!-- Local Media File Cards -->
+    <!-- File 1 -->
+    <rect x="438" y="272" width="280" height="82" rx="14" fill="#181b25" stroke="#252938" stroke-width="1"/>
+    <rect x="448" y="282" width="96" height="62" rx="9" fill="url(#t1)"/>
+    <circle cx="496" cy="313" r="13" fill="#000000" fill-opacity="0.5"/>
+    <polygon points="492,307 503,313 492,319" fill="#ffffff"/>
+    <text x="554" y="302" fill="#ffffff" font-size="12.5" font-weight="600">东京涩谷雨夜漫步 4K</text>
+    <text x="554" y="320" fill="#8b91a6" font-size="10.5">312 MB · 1080p · 今天</text>
+    <rect x="554" y="328" width="56" height="16" rx="6" fill="#7fd1b9" fill-opacity="0.16"/>
+    <text x="582" y="340" text-anchor="middle" fill="#7fd1b9" font-size="9.5" font-weight="600">离线可播</text>
+    <text x="706" y="318" text-anchor="end" fill="#7c8296" font-size="15">···</text>
+
+    <!-- File 2 -->
+    <rect x="438" y="364" width="280" height="82" rx="14" fill="#181b25" stroke="#252938" stroke-width="1"/>
+    <rect x="448" y="374" width="96" height="62" rx="9" fill="url(#t2)"/>
+    <circle cx="496" cy="405" r="13" fill="#000000" fill-opacity="0.5"/>
+    <polygon points="492,399 503,405 492,411" fill="#ffffff"/>
+    <text x="554" y="394" fill="#ffffff" font-size="12.5" font-weight="600">冰岛极光延时记录片</text>
+    <text x="554" y="412" fill="#8b91a6" font-size="10.5">186 MB · 720p · 昨天</text>
+    <rect x="554" y="420" width="56" height="16" rx="6" fill="#7fd1b9" fill-opacity="0.16"/>
+    <text x="582" y="432" text-anchor="middle" fill="#7fd1b9" font-size="9.5" font-weight="600">离线可播</text>
+    <text x="706" y="410" text-anchor="end" fill="#7c8296" font-size="15">···</text>
+
+    <!-- File 3 -->
+    <rect x="438" y="456" width="280" height="82" rx="14" fill="#181b25" stroke="#252938" stroke-width="1"/>
+    <rect x="448" y="466" width="96" height="62" rx="9" fill="url(#t3)"/>
+    <circle cx="496" cy="497" r="13" fill="#000000" fill-opacity="0.5"/>
+    <polygon points="492,491 503,497 492,503" fill="#ffffff"/>
+    <text x="554" y="486" fill="#ffffff" font-size="12.5" font-weight="600">阿尔卑斯航拍精选集</text>
+    <text x="554" y="504" fill="#8b91a6" font-size="10.5">428 MB · 1080p · 3天前</text>
+    <rect x="554" y="512" width="56" height="16" rx="6" fill="#7fd1b9" fill-opacity="0.16"/>
+    <text x="582" y="524" text-anchor="middle" fill="#7fd1b9" font-size="9.5" font-weight="600">离线可播</text>
+    <text x="706" y="502" text-anchor="end" fill="#7c8296" font-size="15">···</text>
+
+    <!-- Storage Path Card -->
+    <rect x="438" y="554" width="280" height="52" rx="12" fill="#141720" stroke="#222636" stroke-width="1"/>
+    <text x="452" y="575" fill="#7c8296" font-size="10.5">保存路径 · 共 14 部（3.2 GB）</text>
+    <text x="452" y="594" fill="#b4b9cc" font-size="10.5">/Download/PGo/（点击「目录」修改）</text>
+
+    <!-- Batch Delete Bar Preview -->
+    <rect x="438" y="666" width="280" height="44" rx="12" fill="#231920" stroke="#472830" stroke-width="1" stroke-dasharray="4 3"/>
+    <text x="578" y="692" text-anchor="middle" fill="#ff9b82" font-size="11.5" font-weight="600">点「管理」后底部浮现批量删除操作栏</text>
+  </g>
+  <text x="578" y="756" text-anchor="middle" fill="#7fd1b9" font-size="13.5" font-weight="600">② 「已完成」Tab（离线本地媒体库）</text>
+
+  <!-- ================= SCREEN 3: NEW TASK SHEET + ENGINE DRAWER ================= -->
+  <g filter="url(#softShadow)">
+    <rect x="798" y="94" width="320" height="636" rx="36" fill="#181a22" stroke="#2c3040" stroke-width="2"/>
+  </g>
+  <g clip-path="url(#p3)">
+    <rect x="804" y="100" width="308" height="624" fill="#0f1117"/>
+    <text x="828" y="121" fill="#e6e8f0" font-size="10.5" font-weight="600">23:35</text>
+    <text x="1088" y="121" text-anchor="end" fill="#e6e8f0" font-size="10.5">5G  82%</text>
+
+    <!-- Dimmed backdrop preview -->
+    <rect x="804" y="130" width="308" height="170" fill="#08090e" fill-opacity="0.75"/>
+    <text x="958" y="218" text-anchor="middle" fill="#6f758a" font-size="12">点击「＋ 新建」或播放页「↓ 下载」滑出</text>
+
+    <!-- Bottom Sheet: Add New Download Task -->
+    <rect x="804" y="294" width="308" height="430" rx="22" fill="#171a24" stroke="#31364a" stroke-width="1.2"/>
+    <rect x="938" y="305" width="40" height="4" rx="2" fill="#ffffff" fill-opacity="0.25"/>
+    <text x="824" y="336" fill="#ffffff" font-size="16" font-weight="700">新建下载任务</text>
+    <text x="1092" y="336" text-anchor="end" fill="#8b91a6" font-size="12.5">取消</text>
+
+    <!-- URL Input -->
+    <text x="824" y="366" fill="#9ea4b8" font-size="11.5">视频链接</text>
+    <rect x="824" y="374" width="268" height="42" rx="11" fill="#10121a" stroke="#2d3245" stroke-width="1"/>
+    <text x="836" y="400" fill="#70768c" font-size="11.5">粘贴视频详情页链接…</text>
+
+    <!-- Quality + Probe Row -->
+    <text x="824" y="442" fill="#9ea4b8" font-size="11.5">清晰度上限</text>
+    <rect x="824" y="450" width="168" height="38" rx="10" fill="#212534"/>
+    <text x="840" y="473" fill="#ffffff" font-size="12.5">最佳可用（自动）</text>
+    <text x="980" y="473" text-anchor="end" fill="#8f95aa" font-size="12">▾</text>
+    <rect x="1000" y="450" width="92" height="38" rx="10" fill="#282d3f"/>
+    <text x="1046" y="473" text-anchor="middle" fill="#ffad59" font-size="12" font-weight="600">检测清晰度</text>
+
+    <!-- Primary Add Button -->
+    <rect x="824" y="506" width="268" height="44" rx="13" fill="#ffad59"/>
+    <text x="958" y="533" text-anchor="middle" fill="#171410" font-size="14" font-weight="700">加入下载队列</text>
+
+    <text x="958" y="570" text-anchor="middle" fill="#747a90" font-size="10.5">仅下载已获授权内容 · 离线文件加密保存于本机</text>
+
+    <!-- Compact Engine Drawer Preview (only shown when tapping status pill or missing engine) -->
+    <rect x="824" y="596" width="268" height="106" rx="14" fill="#12141d" stroke="#2a2f42" stroke-width="1" stroke-dasharray="4 3"/>
+    <text x="838" y="618" fill="#7fd1b9" font-size="11.5" font-weight="700">引擎状态抽屉（点击顶部状态点展开）</text>
+    <text x="838" y="638" fill="#9ea4b8" font-size="10.5">Windows 端按需显示：安装引擎 / 引擎目录 / 刷新</text>
+    <text x="838" y="656" fill="#9ea4b8" font-size="10.5">Android 端使用内置原生引擎，无需额外配置</text>
+    <rect x="838" y="668" width="76" height="24" rx="7" fill="#212534"/>
+    <text x="876" y="684" text-anchor="middle" fill="#cfd3e2" font-size="10">安装引擎</text>
+    <rect x="920" y="668" width="76" height="24" rx="7" fill="#212534"/>
+    <text x="958" y="684" text-anchor="middle" fill="#cfd3e2" font-size="10">引擎目录</text>
+    <rect x="1002" y="668" width="76" height="24" rx="7" fill="#212534"/>
+    <text x="1040" y="684" text-anchor="middle" fill="#cfd3e2" font-size="10">刷新检测</text>
+  </g>
+  <text x="958" y="756" text-anchor="middle" fill="#bba7ee" font-size="13.5" font-weight="600">③ 新建下载弹窗 &amp; 按需引擎抽屉</text>
+
+  <!-- ================= RIGHT SUMMARY SPEC ================= -->
+  <g transform="translate(1140, 100)">
+    <rect x="0" y="0" width="212" height="624" rx="18" fill="#151720" stroke="#262a3a" stroke-width="1.2"/>
+    <text x="16" y="34" fill="#ffffff" font-size="14.5" font-weight="700">去混乱重构要点</text>
+
+    <rect x="14" y="50" width="184" height="126" rx="12" fill="#1b1e2a"/>
+    <text x="24" y="72" fill="#ff9b82" font-size="12" font-weight="700">移除 4 处页面混乱源</text>
+    <text x="24" y="92" fill="#d0d4e2" font-size="10.5">✗ 移除顶部 3 个常驻引擎钮</text>
+    <text x="24" y="110" fill="#d0d4e2" font-size="10.5">✗ 移除大段冗长说明文字</text>
+    <text x="24" y="128" fill="#d0d4e2" font-size="10.5">✗ 移除新建区混放的取消钮</text>
+    <text x="24" y="146" fill="#d0d4e2" font-size="10.5">✗ 任务与文件不再混挤一页</text>
+
+    <rect x="14" y="190" width="184" height="136" rx="12" fill="#1b1e2a"/>
+    <text x="24" y="212" fill="#ffad59" font-size="12" font-weight="700">「下载中」任务中心</text>
+    <text x="24" y="232" fill="#d0d4e2" font-size="10.5">• 进行中任务醒目进度卡</text>
+    <text x="24" y="250" fill="#d0d4e2" font-size="10.5">• 暂停/取消直放任务卡内</text>
+    <text x="24" y="268" fill="#d0d4e2" font-size="10.5">• 等待队列紧凑清晰可移除</text>
+    <text x="24" y="286" fill="#d0d4e2" font-size="10.5">• 失败任务支持断点一键重试</text>
+    <text x="24" y="304" fill="#7fd1b9" font-size="10.5">✓ 红点/数字实时徽标</text>
+
+    <rect x="14" y="340" width="184" height="126" rx="12" fill="#1b1e2a"/>
+    <text x="24" y="362" fill="#7fd1b9" font-size="12" font-weight="700">「已完成」离线媒体库</text>
+    <text x="24" y="382" fill="#d0d4e2" font-size="10.5">• 顶部搜索 + 管理 + 目录</text>
+    <text x="24" y="400" fill="#d0d4e2" font-size="10.5">• 卡片直击离线播放</text>
+    <text x="24" y="418" fill="#d0d4e2" font-size="10.5">• 批量多选删除按需显隐</text>
+    <text x="24" y="436" fill="#d0d4e2" font-size="10.5">• 底部简洁展示容量与路径</text>
+
+    <rect x="14" y="480" width="184" height="128" rx="12" fill="#1b1e2a"/>
+    <text x="24" y="502" fill="#bba7ee" font-size="12" font-weight="700">「＋ 新建」按需滑出</text>
+    <text x="24" y="522" fill="#d0d4e2" font-size="10.5">• 不常驻占用首屏空间</text>
+    <text x="24" y="540" fill="#d0d4e2" font-size="10.5">• 播放页点下载自动带链接</text>
+    <text x="24" y="558" fill="#d0d4e2" font-size="10.5">• 支持清晰度探测与选择</text>
+    <text x="24" y="576" fill="#7fd1b9" font-size="10.5">✓ 100% 兼容所有原有测试</text>
+  </g>
+</svg>

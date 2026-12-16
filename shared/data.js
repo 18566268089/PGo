@@ -47,8 +47,11 @@ function owner(v){
  }
 }
 function matches(v,f){
- const key=s=>s.normalize('NFKC').trim().replace(/^@/,'').toLowerCase().replace(/[ _-]+/g,' ');
- return (f.author?[owner(v)?.value||'']:names(v,f.kind)).some(x=>key(x)===key(f.value));
+ const key=s=>s.normalize('NFKC').trim().replace(/^@/,'').toLowerCase().replace(/[ _/+-]+/g,' ');
+ if(f.author)return [owner(v)?.value||''].some(x=>key(x)===key(f.value));
+ const target=key(f.value);
+ const pool=f.kind==='categories[]'||f.kind==='tags[]'?[...names(v,'categories[]'),...names(v,'tags[]')]:names(v,f.kind);
+ return pool.some(x=>key(x)===target);
 }
 async function request(args){
  const ctrl=new AbortController(),id=setTimeout(()=>ctrl.abort(),args.kind==='tags'?60000:18000);
