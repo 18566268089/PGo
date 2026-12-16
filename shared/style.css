@@ -401,3 +401,7 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .offlineThumb{width:76px;aspect-ratio:16/9;object-fit:cover;border-radius:7px;flex:none;background:var(--bg)}
 .dlSelect{flex:none;width:18px;height:18px}
 #grid,#pagebar,footer{overflow-anchor:none}
+#searchSuggest{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 4px;width:100%}
+#searchSuggest[hidden]{display:none!important}
+.sgChip{padding:5px 10px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:12px;cursor:pointer}
+.sgChip.sgHist{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));color:var(--accent)}

@@ -379,6 +379,13 @@ window.mobileDlUI=(()=>{
  const tabDone=node('section','dlTabPane','');tabDone.hidden=true;
  const doneHead=$('#dlFileSearch').closest('.row');
  doneHead.querySelector('h3')?.remove();
+ const playAllBtn=button('▶ 连播',()=>{
+  const first=lastDoneFiles[0];
+  if(!first)return notify('暂无已下载的离线视频');
+  dlRequest('play',first);
+ });
+ playAllBtn.className='dlPlayAllBtn';playAllBtn.hidden=true;
+ doneHead.append(playAllBtn);
  tabDone.append(doneHead,$('#dlFiles'),$('#dlPath'));
 
  const newSheet=node('section','dlNewSheet','');newSheet.hidden=true;
@@ -395,7 +402,7 @@ window.mobileDlUI=(()=>{
  }
  dlg.append(engineDrawer,seg,newSheet,tabActive,tabDone);
 
- let curTab='active';
+ let curTab='active',lastDoneFiles=[];
  function switchTab(t){
   curTab=t;
   tabActiveBtn.classList.toggle('on',t==='active');
@@ -410,8 +417,10 @@ window.mobileDlUI=(()=>{
  switchTab('active');
  return {
   sync(data){
+   lastDoneFiles=Array.isArray(data.files)?data.files:[];
+   playAllBtn.hidden=!lastDoneFiles.length;
    const activeCount=(Array.isArray(data.actives)?data.actives.length:(data.active?1:0))+(data.waiting?.length||0)+(data.failed?.length||0);
-   const doneCount=(data.files||[]).length;
+   const doneCount=lastDoneFiles.length;
    tabActiveBtn.textContent=activeCount?'下载中 ('+activeCount+')':'下载中';
    tabDoneBtn.textContent=doneCount?'已完成 ('+doneCount+')':'已完成';
    enginePill.textContent=data.engine?'● 引擎就绪':'● 需检查引擎';
@@ -422,9 +431,96 @@ window.mobileDlUI=(()=>{
   back(){if(!newSheet.hidden){toggleNewSheet(false);return true}return false}
  };
 })();
-$('#save').after(copy);
-$('#details').before($('#playerbar'));
-$('#minimize').textContent='收起';$('#back').textContent='关闭';
+// --- Redesigned Mobile Player Page: Top Nav + Single-Row 5-Column Pure SVG Icon Bar ---
+(()=>{
+ const topNav=node('div','playerTopNav','');topNav.id='playerTopNav';
+ $('#minimize').textContent='‹ 收起';
+ $('#nextVideo').textContent='⏭';$('#nextVideo').setAttribute('aria-label','下一部');
+ $('#back').textContent='×';$('#back').setAttribute('aria-label','关闭播放器');
+ topNav.append($('#minimize'),$('#status'),$('#nextVideo'),$('#back'));
+ $('#stage').before(topNav);
+
+ const svgs={
+  like:'<svg viewBox="0 0 24 24"><path d="M12 20.5 4.3 13a5.2 5.2 0 0 1 7.4-7.3L12 6l.3-.3a5.2 5.2 0 0 1 7.4 7.3Z"/></svg>',
+  liked:'<svg viewBox="0 0 24 24"><path d="M12 20.5 4.3 13a5.2 5.2 0 0 1 7.4-7.3L12 6l.3-.3a5.2 5.2 0 0 1 7.4 7.3Z" fill="currentColor"/></svg>',
+  star:'<svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2 6.4 20.2l1.1-6.2L3 9.6l6.2-.9Z"/></svg>',
+  starred:'<svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2 6.4 20.2l1.1-6.2L3 9.6l6.2-.9Z" fill="currentColor"/></svg>',
+  vert:'<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 9.2 15 12l-4.5 2.8Z" fill="currentColor" stroke="none"/></svg>',
+  down:'<svg viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg>',
+  more:'<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>',
+  queue:'<svg viewBox="0 0 24 24"><path d="M4 6h14M4 11h10M4 16h8M17 14v6m-3-3h6"/></svg>',
+  queued:'<svg viewBox="0 0 24 24"><path d="M4 6h14M4 11h10M4 16h7M14.5 16.5l2 2 4-4"/></svg>',
+  prev:'<svg viewBox="0 0 24 24"><path d="M6 6v12M18 6l-8 6 8 6Z"/></svg>',
+  next:'<svg viewBox="0 0 24 24"><path d="M18 6v12M6 6l8 6-8 6Z"/></svg>',
+  link:'<svg viewBox="0 0 24 24"><path d="M9.5 14.5 14.5 9.5M10.5 6.5l1.8-1.8a4.5 4.5 0 0 1 6.4 6.4l-1.8 1.8M13.5 17.5l-1.8 1.8a4.5 4.5 0 0 1-6.4-6.4l1.8-1.8"/></svg>',
+  ext:'<svg viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-9 9M17 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/></svg>'
+ };
+
+ const toVertBtn=button('',()=>{
+  if(!currentItem)return;
+  window.pgoVertical?.openItem?.(currentItem);
+ });
+ toVertBtn.id='toVerticalBtn';toVertBtn.setAttribute('aria-label','竖屏播放');
+
+ const moreDlg=node('dialog','sheetDialog','');moreDlg.id='playerMoreDlg';
+ const moreBox=node('div','actionSheet','');moreDlg.append(moreBox);
+ moreDlg.onclick=e=>{if(e.target===moreDlg)moreDlg.close()};
+ body.append(moreDlg);
+
+ const moreBtn=button('',()=>{
+  moreBox.replaceChildren();
+  moreBox.append(node('div','actionSheetHandle',''),node('div','actionSheetTitle','更多操作'));
+  const gridEl=node('div','actionSheetGrid','');
+  const addTile=(svg,lbl,fn,accent=false)=>{
+   const b=button('',()=>{moreDlg.close();fn()});
+   b.className='actionTile'+(accent?' accent':'');
+   const ic=node('span','actionTileIcon','');ic.innerHTML=svg;
+   b.append(ic,node('span','actionTileLabel',lbl));
+   gridEl.append(b);
+  };
+  const inQ=currentItem&&indexOfItem(currentItem)>=0;
+  addTile(inQ?svgs.queued:svgs.queue,inQ?'移出队列':'加入队列',()=>$('#save').click(),inQ);
+  if(!$('#previousVideo').hidden)addTile(svgs.prev,'上一部',()=>$('#previousVideo').click());
+  addTile(svgs.next,'下一部',()=>$('#nextVideo').click());
+  if(currentItem)addTile(svgs.link,'复制链接',()=>copy.click());
+  if($('#original')?.href&&!$('#original').hidden)addTile(svgs.ext,'打开原页',()=>window.open($('#original').href,'_blank','noopener'));
+  const cancelBtn=button('取消',()=>moreDlg.close());cancelBtn.className='actionSheetCancel';
+  moreBox.append(gridEl,cancelBtn);
+  moreDlg.showModal();
+ });
+ moreBtn.id='playerMoreBtn';moreBtn.setAttribute('aria-label','更多操作');
+
+ $('#save').hidden=true;copy.hidden=true;
+ $('#playerbar').replaceChildren($('#likeNow'),$('#starNow'),toVertBtn,$('#downloadVideo'),moreBtn,$('#save'),copy,$('#previousVideo'),$('#original'),$('#cinema'),$('#playerReport'));
+ $('#details').after($('#playerbar'));
+ function setIconBtn(el,key,label){
+  if(!el)return;
+  el.setAttribute('aria-label',label);
+  if(el.dataset.svgKey===key&&el.querySelector('svg'))return;
+  el.dataset.svgKey=key;
+  el.innerHTML=svgs[key]||'';
+ }
+ function syncPlayerIcons(){
+  const liked=!!(currentItem&&window.pgoRecs?.isLiked?.(currentItem.page));
+  const hideLike=!!prefs.private||!currentItem;
+  if($('#likeNow').hidden!==hideLike)$('#likeNow').hidden=hideLike;
+  $('#likeNow').classList.toggle('liked',liked);
+  setIconBtn($('#likeNow'),liked?'liked':'like',liked?'已喜欢':'喜欢');
+  const starred=!!(currentItem&&folders.some(f=>contains(f,currentItem)));
+  $('#starNow').classList.toggle('on',starred);
+  setIconBtn($('#starNow'),starred?'starred':'star',starred?'已收藏':'收藏');
+  setIconBtn(toVertBtn,'vert','竖屏播放');
+  setIconBtn($('#downloadVideo'),'down','下载视频');
+  setIconBtn(moreBtn,'more','更多操作');
+ }
+ $('#likeNow').addEventListener('click',()=>setTimeout(syncPlayerIcons,20));
+ $('#starNow').addEventListener('click',()=>setTimeout(syncPlayerIcons,20));
+ $('#picker').addEventListener('close',syncPlayerIcons);
+ const origSync=sync;
+ sync=()=>{origSync();syncPlayerIcons()};
+ if(typeof refreshSaved==='function'){const origRS=refreshSaved;refreshSaved=item=>{origRS(item);syncPlayerIcons()}}
+ syncPlayerIcons();
+})();
 $('#expand').textContent='展开';handle.onpointerdown=handle.onpointermove=handle.ondblclick=null;
 handle.onclick=click('expand');
 stage.addEventListener('click',()=>{if(mini)setMini(false)});
@@ -590,6 +686,15 @@ window.pgoVertical=(()=>{
  const returnBar=button('→ 右滑或点击返回竖屏播放',()=>resumeFromAuthor());
  returnBar.id='verticalReturnBar';returnBar.hidden=true;
  $('#profile').before(returnBar);
+
+ // One-tap vertical stream entry from any filtered/tag/search/author/following feed
+ const feedVertBtn=button('▶ 竖屏刷',()=>{
+  const pool=currentFeedPool();
+  if(!pool.length)return notify('当前列表暂无可播放视频');
+  enter(pool,0);
+ });
+ feedVertBtn.id='feedVerticalBtn';
+ $('#feedTools')?.append(feedVertBtn);
 
  function syncTabs(){}
  function syncPortFollow(){

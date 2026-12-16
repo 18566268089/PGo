@@ -384,6 +384,28 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
 $('#back').onclick=()=>stopPlayback();
 $('#discover').onclick=()=>{input.value='';load('',1,'weekly')};
 $('#retry').onclick=()=>load(query,page,sort.value,activeFilter,personalized,'refresh');
+// --- Search Focus Quick Suggestions (pinned history + hot tags) ---
+(()=>{
+ const form=$('header form');
+ if(!form?.after||!input||typeof document.createElement!=='function')return;
+ const bar=node('div','searchSuggest','');bar.id='searchSuggest';bar.hidden=true;
+ form.after(bar);
+ const hotTags=['4K','HD','POV','Amateur','Japanese','Asian','Solo','Massage','Outdoor'];
+ function renderSuggest(){
+  const q=input.value.trim().toLowerCase();
+  const hist=(!prefs.private&&Array.isArray(searches))?searches.filter(s=>!q||s.toLowerCase().includes(q)).slice(0,5):[];
+  const tags=hotTags.filter(t=>(!q||t.toLowerCase().includes(q))&&!hist.some(h=>h.toLowerCase()===t.toLowerCase())).slice(0,6);
+  if(!hist.length&&!tags.length){bar.hidden=true;return}
+  bar.replaceChildren(
+   ...hist.map(h=>{const b=node('button','sgChip sgHist','🕒 '+h);b.type='button';b.onmousedown=e=>{e.preventDefault();input.value=h;bar.hidden=true;form.requestSubmit()};return b}),
+   ...tags.map(t=>{const b=node('button','sgChip','#'+t);b.type='button';b.onmousedown=e=>{e.preventDefault();input.value=t;bar.hidden=true;form.requestSubmit()};return b})
+  );
+  bar.hidden=false;
+ }
+ input.addEventListener?.('focus',renderSuggest);
+ input.addEventListener?.('input',renderSuggest);
+ input.addEventListener?.('blur',()=>setTimeout(()=>{bar.hidden=true},140));
+})();
 $('#prev').onclick=()=>load(query,page-1,sort.value,activeFilter,personalized,'prev');
 $('#next').onclick=()=>load(query,page+1,sort.value,activeFilter,personalized,'next');
 sort.onchange=()=>load(query,1,sort.value,activeFilter,personalized);
@@ -552,7 +574,7 @@ $('#findAuthor').onclick=()=>person(true);$('#findStar').onclick=()=>person(fals
 $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#findProfile').onclick()};
 
 $('#diagnose').onclick=async()=>{
- const report=['PGo 0.21.2',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.23.4',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
  try{await navigator.clipboard.writeText(report);notify('诊断信息已复制')}catch{window.prompt('复制诊断信息',report)}
 };
 

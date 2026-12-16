@@ -34,6 +34,7 @@ async function openFollowingUpdates(){
  });
  $('#loading').hidden=true;
  if(section!=='followingFeed')return;
+ listCache={all:res.items};
  grid.replaceChildren(...res.items.map((item,i)=>{
   const tile=card(item,i<4);
   if(item.isNew)tile.classList.add('newRelease');

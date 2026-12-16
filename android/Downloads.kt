@@ -235,18 +235,30 @@ object Downloads {
             }
             synchronized(this){
                 if(activeSlots.contains(slot)){
+                    val doneTitle=job.getString("title")
                     files.add(0,JSONObject().put("token",job.getString("token")).put("uri",uri.toString())
-                        .put("name",job.getString("title")).put("size",length))
+                        .put("name",doneTitle).put("size",length))
                     queue.remove(job);message="下载完成";temp.deleteRecursively()
+                    service.notifyComplete(doneTitle)
                 }else if(uri.scheme=="content")runCatching{Docs.deleteDocument(service.contentResolver,uri)}
                 else File(root,name).delete()
             }
         }catch(e:Exception){
+            val retryable=e !is java.io.InterruptedIOException&&e !is SecurityException&&e !is IllegalArgumentException&&e !is IllegalStateException
+            val retries=job.optInt("retries",0)
+            var willRetry=false
             synchronized(this){
                 if(activeSlots.contains(slot)){
-                    message=reason(e);queue.remove(job);failed.add(job.put("reason",message))
+                    if(retryable&&!paused&&retries<2){
+                        job.put("retries",retries+1)
+                        message="网络波动，正在自动重试 (${retries+1}/2)…"
+                        willRetry=true
+                    }else{
+                        message=reason(e);queue.remove(job);failed.add(job.put("reason",message))
+                    }
                 }
             }
+            if(willRetry)runCatching{Thread.sleep(2000L*(retries+1))}
         }finally{
             synchronized(this){
                 activeSlots.remove(slot)
@@ -255,6 +267,7 @@ object Downloads {
             }
         }
     }
+    @Synchronized fun playlist():List<JSONObject> = files.toList()
     @Synchronized fun timeout(){paused=true;for(s in activeSlots.toList())s.transfer.stop();activeSlots.clear();transfer?.stop();active=null;transfer=null}
     private fun deleteOne(c:Context,file:JSONObject){
         val token=file.optString("token")
@@ -320,6 +333,15 @@ class DownloadService:Service(){
         Downloads.run(this)
         return START_NOT_STICKY
     }
+    fun notifyComplete(title:String){
+        handler.post{
+            val intent=PendingIntent.getActivity(this,1,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)
+            val n=Notification.Builder(this,"offline").setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("下载完成").setContentText(title.ifBlank{"离线视频已保存"}).setContentIntent(intent)
+                .setAutoCancel(true).build()
+            manager.notify((System.currentTimeMillis()%10000).toInt()+100,n)
+        }
+    }
     fun finishJobs(){handler.post{if(!Downloads.working){stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}}}
     override fun onTimeout(startId:Int,fgsType:Int){Downloads.timeout();stopSelf()}
     override fun onDestroy(){handler.removeCallbacks(tick);lock?.let{if(it.isHeld)it.release()};super.onDestroy()}
@@ -337,7 +359,10 @@ class OfflineActivity:Activity(){
     private lateinit var speedBtn:TextView
     private lateinit var fullBtn:TextView
     private lateinit var hint:TextView
+    private lateinit var titleView:TextView
     private var token=""
+    private var playlist=listOf<JSONObject>()
+    private var playIndex=-1
     private var rate=1f
     private var ratio=16f/9
     private var landscape=false
@@ -392,7 +417,7 @@ class OfflineActivity:Activity(){
         hint=lbl("").apply{setBackgroundColor(0xa5101115.toInt());visibility=android.view.View.GONE}
         topBar=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL;setBackgroundColor(0xb0121319.toInt());setPadding(dp(8),dp(8),dp(8),dp(8))}
         val back=lbl("‹ 返回").apply{setOnClickListener{finish()}}
-        val titleView=lbl(title).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=android.view.Gravity.START}
+        titleView=lbl(title).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=android.view.Gravity.START}
         speedBtn=lbl("1×")
         val pipBtn=lbl("画中画")
         topBar.addView(back)
@@ -400,11 +425,18 @@ class OfflineActivity:Activity(){
         topBar.addView(speedBtn)
         if(packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))topBar.addView(pipBtn)
         bar=LinearLayout(this).apply{gravity=android.view.Gravity.CENTER_VERTICAL;setBackgroundColor(0xb0121319.toInt());setPadding(dp(6),dp(6),dp(6),dp(6))}
+        playlist=Downloads.playlist()
+        playIndex=playlist.indexOfFirst{it.optString("token")==token}
+        val prevBtn=lbl("⏮")
         toggle=lbl("暂停")
+        val nextBtn=lbl("⏭")
         seek=SeekBar(this).apply{max=1000;progressTintList=android.content.res.ColorStateList.valueOf(0xffffad59.toInt())}
         clock=lbl("00:00")
         fullBtn=lbl("横屏")
-        bar.addView(toggle);bar.addView(seek,LinearLayout.LayoutParams(0,-2,1f));bar.addView(clock);bar.addView(fullBtn)
+        if(playlist.size>1)bar.addView(prevBtn)
+        bar.addView(toggle)
+        if(playlist.size>1)bar.addView(nextBtn)
+        bar.addView(seek,LinearLayout.LayoutParams(0,-2,1f));bar.addView(clock);bar.addView(fullBtn)
         box.addView(screen,FrameLayout.LayoutParams(-1,-1,android.view.Gravity.CENTER))
         box.addView(hint,FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER))
         box.addView(topBar,FrameLayout.LayoutParams(-1,-2,android.view.Gravity.TOP))
@@ -412,10 +444,39 @@ class OfflineActivity:Activity(){
         box.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->resize()}
         setContentView(box)
 
+        fun openOfflineIndex(idx:Int){
+            if(idx<0||idx>=playlist.size)return
+            savePos()
+            playIndex=idx
+            val item=playlist[idx]
+            token=item.optString("token")
+            titleView.text=item.optString("name","离线播放")
+            val nextUri=item.optString("uri")
+            val savedPos=if(token.isNotEmpty())getSharedPreferences("pgo_offline_pos",0).getLong(token,0L) else 0L
+            player?.let{p->
+                p.setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.parse(nextUri)))
+                if(savedPos>2000)p.seekTo(savedPos)
+                p.prepare();p.playWhenReady=true
+            }
+            showHint("离线连播 (${idx+1}/${playlist.size})")
+            handler.postDelayed({showHint("")},1100)
+        }
+        prevBtn.setOnClickListener{controls(true);if(playIndex>0)openOfflineIndex(playIndex-1) else showHint("已是第一部")}
+        nextBtn.setOnClickListener{controls(true);if(playIndex+1<playlist.size)openOfflineIndex(playIndex+1) else showHint("已是最后一部")}
         val gestures=android.view.GestureDetector(this,object:android.view.GestureDetector.SimpleOnGestureListener(){
             override fun onDown(e:android.view.MotionEvent):Boolean{seekTarget=-1;return true}
             override fun onSingleTapConfirmed(e:android.view.MotionEvent):Boolean{controls(bar.visibility!=android.view.View.VISIBLE);return true}
             override fun onDoubleTap(e:android.view.MotionEvent):Boolean{player?.let{it.playWhenReady=!it.playWhenReady};return true}
+            override fun onFling(e1:android.view.MotionEvent?,e2:android.view.MotionEvent,vx:Float,vy:Float):Boolean{
+                if(landscape||inPip||playlist.size<=1||e1==null)return false
+                val dx=e2.x-e1.x;val dy=e2.y-e1.y
+                if(kotlin.math.abs(dy)>kotlin.math.abs(dx)&&kotlin.math.abs(dy)>dp(56)){
+                    if(dy<0&&playIndex+1<playlist.size)openOfflineIndex(playIndex+1)
+                    else if(dy>0&&playIndex>0)openOfflineIndex(playIndex-1)
+                    return true
+                }
+                return false
+            }
             override fun onLongPress(e:android.view.MotionEvent){if(player?.isPlaying==true){holding=true;player?.setPlaybackSpeed(2f);showHint("2× 快进中")}}
             override fun onScroll(s:android.view.MotionEvent?,e:android.view.MotionEvent,dx:Float,dy:Float):Boolean{
                 val p=player?:return false
@@ -465,6 +526,13 @@ class OfflineActivity:Activity(){
             p.addListener(object:androidx.media3.common.Player.Listener{
                 override fun onVideoSizeChanged(size:androidx.media3.common.VideoSize){
                     if(size.width>0&&size.height>0){ratio=size.width*size.pixelWidthHeightRatio/size.height;resize()}
+                }
+                override fun onPlaybackStateChanged(state:Int){
+                    if(state==androidx.media3.common.Player.STATE_ENDED){
+                        savePos()
+                        if(playIndex>=0&&playIndex+1<playlist.size)openOfflineIndex(playIndex+1)
+                        else controls(true)
+                    }
                 }
                 override fun onPlayerError(error:androidx.media3.common.PlaybackException){
                     Toast.makeText(this@OfflineActivity,"无法打开离线视频，请检查文件和目录权限",Toast.LENGTH_LONG).show();finish()

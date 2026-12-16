@@ -38,7 +38,9 @@
   const token=serial;
   const position=watchLog.begin(token,r.page);
   const vertical=!!document.body?.classList?.contains?.('verticalMode');
-  send('open',{id:videoKey(r.page),position,vertical}).then(result=>{
+  const isPriv=typeof prefs!=='undefined'&&!!prefs?.private;
+  const cover=!isPriv&&typeof currentItem!=='undefined'&&currentItem?.page===r.page?(currentItem.cover||''):'';
+  send('open',{id:videoKey(r.page),position,vertical,private:isPriv,cover}).then(result=>{
    if(result.error)failed(token);
   }).catch(()=>failed(token));
   layout();
@@ -75,6 +77,7 @@
   vdiag:()=>send('vdiag').catch(()=>({})),
   verticalAction:act=>window.pgoVertical?.action?.(act),
   verticalPortfolio:act=>window.pgoVertical?.portfolioAction?.(act),
+  verticalImmersive:on=>{document.body?.classList?.toggle?.('vImmersive',!!on)},
   verticalSwipe:dir=>window.pgoVertical?.swipe?.(dir),
   verticalLike:()=>window.pgoVertical?.doubleLike?.()};
 })();
