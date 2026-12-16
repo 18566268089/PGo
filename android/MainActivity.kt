@@ -95,7 +95,7 @@ class MainActivity: Activity() {
                 val op=req.optString("op")
                 val args=req.optJSONObject("args") ?: return
                 if(op=="playback"){
-                    val result=runCatching{playback.command(args);JSONObject()}.getOrElse{failure("playback")}
+                    val result=runCatching{playback.command(args)}.getOrElse{failure("playback")}
                     channel.postMessage(WebMessage(JSONObject().put("id",id).put("result",result).toString()))
                     return
                 }

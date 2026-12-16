@@ -37,7 +37,8 @@
   stage.replaceChildren(node('small','','正在解析视频…'));msg.textContent=lastPlayer;
   const token=serial;
   const position=watchLog.begin(token,r.page);
-  send('open',{id:videoKey(r.page),position}).then(result=>{
+  const vertical=!!document.body?.classList?.contains?.('verticalMode');
+  send('open',{id:videoKey(r.page),position,vertical}).then(result=>{
    if(result.error)failed(token);
   }).catch(()=>failed(token));
   layout();
@@ -71,6 +72,7 @@
   running:(token,on)=>{if(session&&token===serial)on?window.pgoWarm?.playing():window.pgoWarm?.pause()},
   forget:watchLog.forget,open,close,failed,state,progress:watchLog.progress,expand:()=>setMini(false),layout,
   vmeta:meta=>send('vmeta',meta).catch(()=>{}),
+  vdiag:()=>send('vdiag').catch(()=>({})),
   verticalAction:act=>window.pgoVertical?.action?.(act),
   verticalPortfolio:act=>window.pgoVertical?.portfolioAction?.(act),
   verticalSwipe:dir=>window.pgoVertical?.swipe?.(dir),

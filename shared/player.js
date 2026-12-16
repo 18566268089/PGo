@@ -48,6 +48,8 @@ $('#demo').onclick=$('#probe').onclick=probe;
 
 async function details(r,summary){
  const id=detailId, status=$('#detailState'),rel=$('#relatedState');
+ const inVertical=!!document.body?.classList?.contains?.('verticalMode');
+ if(inVertical&&summary&&owner(summary))return;
  $('#details').hidden=false;$('#title').textContent=summary?.title||'视频详情';
  $('#facets').replaceChildren();$('#related').replaceChildren();$('#meta').textContent='';
  status.textContent='正在查询详情…';rel.textContent='等待视频信息';
@@ -68,6 +70,7 @@ async function details(r,summary){
  $('#title').textContent=v.title||'视频详情';
  currentItem=normalize({videos:[{...v,url:r.page}]})[0]||currentItem;
  window.pgoVertical?.onMetaUpdated?.(currentItem);
+ if(inVertical)return;
  $('#miniName').textContent=currentItem.title;refreshSaved(currentItem);
  const position=indexOfItem(currentItem);
  if(position>=0){queue[position]=currentItem;renderRail();if(section==='queue')renderQueue()}

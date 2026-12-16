@@ -18,7 +18,7 @@ class Transfer(val id:String,val report:(String)->Unit){
         return u.protocol=="https" && u.port in listOf(-1,443) && u.userInfo==null &&
             listOf("pornhub.com","phncdn.com","phprcdn.com","pornhub.org").any{host==it||host.endsWith("."+it)}
     }
-    private fun <T> read(start:URL,offset:Long=0,validator:String="",use:(HttpsURLConnection)->T):T {
+    private fun <T> read(start:URL,offset:Long=0,validator:String="",gzip:Boolean=false,use:(HttpsURLConnection)->T):T {
         var u=start
         repeat(5){
             checkActive()
@@ -27,9 +27,9 @@ class Transfer(val id:String,val report:(String)->Unit){
             connection=c
             try{
                 c.instanceFollowRedirects=false
-                c.connectTimeout=12000;c.readTimeout=20000
+                c.connectTimeout=10000;c.readTimeout=15000
                 c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
-                c.setRequestProperty("Accept-Encoding","identity")
+                if(!gzip||offset>0)c.setRequestProperty("Accept-Encoding","identity")
                 c.setRequestProperty("Referer",page)
                 if(offset>0){
                     c.setRequestProperty("Range","bytes="+offset+"-")
@@ -45,7 +45,7 @@ class Transfer(val id:String,val report:(String)->Unit){
         }
         error("来源跳转次数过多")
     }
-    private fun text(u:URL)=read(u){c->body(c)}
+    private fun text(u:URL)=read(u,gzip=true){c->body(c)}
     private fun body(c:HttpsURLConnection):String {
         val result=StringBuilder()
         c.inputStream.bufferedReader().use{r->
@@ -59,13 +59,46 @@ class Transfer(val id:String,val report:(String)->Unit){
         }
         return result.toString()
     }
-    private val hls=Hls { u->read(u){c->
+    private val hls=Hls { u->read(u,gzip=true){c->
         val lines=body(c).removePrefix("\uFEFF").trim().lines().map{it.trim()}.filter{it.isNotEmpty()}
         require(lines.firstOrNull()=="#EXTM3U"){"播放列表无效"}
         require(lines.none{it.startsWith("#EXT-X-KEY:")&&it.substringAfter(":").split(",").none{field->field=="METHOD=NONE"}||it.startsWith("#EXT-X-SESSION-KEY")}){"不支持加密视频"}
         require(lines.none{it.startsWith("#EXT-X-BYTERANGE")||it.startsWith("#EXT-X-I-FRAMES-ONLY")}){"不支持此分片格式"}
         Manifest(c.url,lines)
     }}
+    fun fastSources():List<Source>{
+        val list=mutableListOf<Source>()
+        val visited=mutableSetOf<String>()
+        for(address in listOf("https://www.pornhub.com/embed/"+id,page)){
+            val html=try{text(URL(address))}catch(e:Exception){if(address!=page)continue else throw e}
+            for(match in Regex("""["']mediaDefinitions["']\s*:\s*(?=\[)""").findAll(html).take(1)){
+                val rows=runCatching{JSONTokener(html.substring(match.range.last+1)).nextValue() as JSONArray}.getOrNull()?:continue
+                for(i in 0 until minOf(rows.length(),60)){
+                    val row=rows.optJSONObject(i)?:continue
+                    val raw=row.optString("videoUrl").replace("&amp;","&")
+                    val u=runCatching{URL(raw)}.getOrNull()?:continue
+                    if(!allowed(u)||!visited.add(raw))continue
+                    val height=row.optString("quality").removeSuffix("p").toIntOrNull()?:0
+                    val fmt=row.optString("format").lowercase()
+                    when{
+                        u.path.endsWith(".m3u8",true)||fmt=="hls" -> list.add(Source(u,height,true))
+                        u.path.endsWith(".mp4",true)||(fmt=="mp4"&&!u.host.endsWith(".pornhub.com")&&height>0) -> list.add(Source(u,height,false))
+                    }
+                }
+            }
+            if(list.isNotEmpty())break
+        }
+        checkActive()
+        require(list.isNotEmpty()){"未找到公开可播放的视频"}
+        return list.distinctBy{Triple(it.url.toString(),it.height,it.hls)}
+    }
+    fun pickFast(choices:List<Source>,limit:Int):Source{
+        val under=choices.filter{it.height in 1..limit}.sortedWith(compareByDescending<Source>{it.height}.thenBy{!it.hls})
+        if(under.isNotEmpty())return under.first()
+        val adaptive=choices.filter{it.height==0&&it.hls}
+        if(adaptive.isNotEmpty())return adaptive.first()
+        return choices.minByOrNull{if(it.height>0)it.height else Int.MAX_VALUE}?:choices.first()
+    }
     fun sources():List<Source>{
         report("正在读取可用清晰度…")
         val list=mutableListOf<Source>()
@@ -88,8 +121,8 @@ class Transfer(val id:String,val report:(String)->Unit){
                 }
             }
         }
-        for(address in listOf(page,"https://www.pornhub.com/embed/"+id)){
-            val html=try{text(URL(address))}catch(e:Exception){if(address==page)continue else throw e}
+        for(address in listOf("https://www.pornhub.com/embed/"+id,page)){
+            val html=try{text(URL(address))}catch(e:Exception){if(address!=page)continue else throw e}
             for(match in Regex("""["']mediaDefinitions["']\s*:\s*(?=\[)""").findAll(html).take(1)){
                 val json=runCatching{JSONTokener(html.substring(match.range.last+1)).nextValue() as JSONArray}.getOrNull()
                 if(json!=null)definitions(json)

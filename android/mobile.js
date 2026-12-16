@@ -152,7 +152,16 @@ window.mobileBack=()=>{
  if(mini){stopPlayback();return true}
  return false;
 };
-$('#preferences').append(button('播放自检',()=>{$('#preferences').close();probe()}),button('管理搜索历史',()=>{
+$('#preferences').append(button('播放自检',()=>{$('#preferences').close();probe()}),button('复制竖屏诊断',async()=>{
+ const res=await window.pgoVideo?.vdiag?.().catch(()=>({}));
+ const report=[
+  'PGo 竖屏加载诊断 · '+($('#hostInfo')?.textContent||'Android'),
+  '隐私模式: '+(prefs.private?'开（隐私模式下不预加载）':'关'),
+  res?.report||'原生播放器未返回诊断日志'
+ ].join('\n');
+ try{await navigator.clipboard.writeText(report);notify('已复制竖屏诊断信息')}
+ catch{window.prompt('复制竖屏诊断信息',report)}
+}),button('管理搜索历史',()=>{
  if(prefs.private)return notify('请先退出隐私模式');
  $('#preferences').close();savedDialog(false);
 }));
@@ -590,8 +599,8 @@ window.pgoVertical=(()=>{
  }
  function playCurrent(){
   const it=cur();if(!it)return;
-  openInput(it.page,it.raw);
   body.classList.add('verticalMode');
+  openInput(it.page,it.raw);
   topBar.hidden=info.hidden=false;
   paintMeta();
   window.pgoVideo?.layout?.();

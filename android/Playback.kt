@@ -17,6 +17,7 @@ import androidx.media3.datasource.*
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.*
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import java.net.URL
 import java.util.concurrent.Executors
 import org.json.JSONObject
@@ -25,7 +26,7 @@ import kotlin.math.*
 class Playback(private val host:Activity,frame:FrameLayout,private val web:WebView) {
     private val handler=Handler(Looper.getMainLooper())
     private val worker=Executors.newFixedThreadPool(2)
-    private val preloadWorker=Executors.newSingleThreadExecutor()
+    private val preloadWorker=Executors.newFixedThreadPool(2)
     private val box=FrameLayout(host).apply{setBackgroundColor(Color.BLACK);visibility=View.GONE}
     private val screen=TextureView(host)
     private val bar=LinearLayout(host).apply{gravity=Gravity.CENTER_VERTICAL;setBackgroundColor(0xb0121319.toInt())}
@@ -78,7 +79,44 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         setTextColor(0x88cfd3e0.toInt());textSize=10.5f;maxLines=1
         setPadding(0,dp(2),0,0)
     }
-    private class WarmEntry(val id:String,val task:Transfer,val sources:List<Source>,val time:Long)
+    private class WarmEntry(val id:String,val task:Transfer,val sources:List<Source>,val resolved:Source?,val time:Long)
+    private val diagLogs=ArrayDeque<String>()
+    private var openAt=0L
+    private var prepareAt=0L
+    private var firstFrameLogged=false
+    private var preBufStartAt=0L
+    private fun shortId(id:String)=if(id.length>4)".."+id.takeLast(4) else id
+    private fun logDiag(msg:String){
+        val t=java.text.SimpleDateFormat("HH:mm:ss.SSS",java.util.Locale.US).format(java.util.Date())
+        synchronized(diagLogs){
+            diagLogs.addLast("[$t] $msg")
+            while(diagLogs.size>30)diagLogs.removeFirst()
+        }
+    }
+    private fun diagReport():String{
+        val preSt=when(prePlayer?.playbackState){
+            Player.STATE_READY->"READY"
+            Player.STATE_BUFFERING->"BUFFERING"
+            Player.STATE_IDLE->"IDLE"
+            Player.STATE_ENDED->"ENDED"
+            else->"NONE"
+        }
+        val preBuf=prePlayer?.bufferedPosition?:0L
+        val head=listOf(
+            "状态: vertical=$vertical portfolio=$portfolio limitHeight=${if(limitHeight==Int.MAX_VALUE)"MAX" else "${limitHeight}p"}",
+            "预加载池: warmPool=${warmPool.size} [${warmPool.keys.joinToString(","){shortId(it)}}]",
+            "预缓冲器: preId=${if(preId.isEmpty())"无" else shortId(preId)} state=$preSt buffered=${preBuf}ms",
+            "--- 最近起播与预加载时间线 ---"
+        ).joinToString("\n")
+        val lines=synchronized(diagLogs){diagLogs.toList()}
+        return head+"\n"+(if(lines.isEmpty())"(暂无记录，请先在竖屏模式下滑动几个视频再导出)" else lines.joinToString("\n"))
+    }
+    private fun trackSelector(fastVert:Boolean)=DefaultTrackSelector(host).apply{
+        if(fastVert)parameters=buildUponParameters().setMaxVideoSize(1280,720).setMaxVideoBitrate(1_600_000).build()
+    }
+    private fun fastLoadControl(pre:Boolean=false)=DefaultLoadControl.Builder()
+        .setBufferDurationsMs(if(pre)2500 else 5000,if(pre)9000 else 16000,if(pre)400 else 450,if(pre)1000 else 1200)
+        .build()
     private var serial=0
     private var player:ExoPlayer?=null
     private var task:Transfer?=null
@@ -118,21 +156,37 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             if(entry.key !in targetSet||now-entry.value.time>120000){entry.value.task.stop();it.remove()}
         }
         val firstId=targets.first()
+        val targetHeight=if(vertical)720 else limitHeight
         for(id in targets){
             val existing=warmPool[id]
             if(existing!=null&&now-existing.time<120000){
-                if(id==firstId&&preId!=id)prebufferNext(seq,existing)
+                if(id==firstId&&preId!=id){
+                    val best=existing.resolved?:runCatching{existing.task.pickFast(existing.sources,targetHeight)}.getOrNull()
+                    if(best!=null){
+                        val updated=if(existing.resolved!=null)existing else WarmEntry(id,existing.task,existing.sources,best,existing.time)
+                        warmPool[id]=updated
+                        prebufferNext(seq,updated)
+                    }
+                }
                 continue
             }
             preloadWorker.execute{
                 if(seq!=preloadSeq)return@execute
+                val t0=SystemClock.elapsedRealtime()
                 val t=Transfer(id){}
-                val choices=runCatching{t.sources()}.getOrNull()
-                if(choices.isNullOrEmpty()){t.stop();return@execute}
+                val choices=runCatching{t.fastSources()}.getOrNull()
+                if(choices.isNullOrEmpty()){
+                    t.stop()
+                    logDiag("PRELOAD-FAIL ${shortId(id)} ${SystemClock.elapsedRealtime()-t0}ms")
+                    return@execute
+                }
+                val best=runCatching{t.pickFast(choices,targetHeight)}.getOrNull()
+                val cost=SystemClock.elapsedRealtime()-t0
                 handler.post{
                     if(seq!=preloadSeq||task?.id==id){t.stop();return@post}
-                    val entry=WarmEntry(id,t,choices,SystemClock.elapsedRealtime())
+                    val entry=WarmEntry(id,t,choices,best,SystemClock.elapsedRealtime())
                     warmPool.put(id,entry)?.task?.stop()
+                    logDiag("PRELOAD-OK ${shortId(id)} parse=${cost}ms pick=${best?.height?:0}p/${if(best?.hls==true)"HLS" else "MP4"}")
                     if(id==firstId&&preId!=id)prebufferNext(seq,entry)
                 }
             }
@@ -140,18 +194,25 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     }
     private fun prebufferNext(seq:Int,entry:WarmEntry){
         if(seq!=preloadSeq||task?.id==entry.id||preId==entry.id)return
-        val src=runCatching{entry.task.playable(entry.sources,limitHeight)}.getOrNull()?:return
+        val src=entry.resolved?:return
         releasePrePlayer()
-        val loadControl=DefaultLoadControl.Builder().setBufferDurationsMs(2500,6000,800,1200).build()
-        val p=runCatching{ExoPlayer.Builder(host).setLoadControl(loadControl).build()}.getOrNull()?:return
-        prePlayer=p;preId=entry.id;preSource=src
+        val p=runCatching{ExoPlayer.Builder(host).setTrackSelector(trackSelector(vertical)).setLoadControl(fastLoadControl(true)).build()}.getOrNull()?:return
+        prePlayer=p;preId=entry.id;preSource=src;preBufStartAt=SystemClock.elapsedRealtime()
         p.volume=0f
         p.addListener(object:Player.Listener{
-            override fun onPlayerError(error:PlaybackException){if(prePlayer===p)releasePrePlayer()}
+            override fun onPlaybackStateChanged(state:Int){
+                if(prePlayer===p&&state==Player.STATE_READY){
+                    logDiag("PREBUF-READY ${shortId(entry.id)} ${SystemClock.elapsedRealtime()-preBufStartAt}ms buf=${p.bufferedPosition}ms")
+                }
+            }
+            override fun onPlayerError(error:PlaybackException){
+                if(prePlayer===p){logDiag("PREBUF-ERR ${shortId(entry.id)} ${error.errorCodeName}");releasePrePlayer()}
+            }
         })
         runCatching{
             p.setMediaSource(buildMediaSource(entry.task,src))
             p.prepare();p.playWhenReady=false
+            logDiag("PREBUF-START ${shortId(entry.id)} ${src.height}p/${if(src.hls)"HLS" else "MP4"}")
         }.onFailure{releasePrePlayer()}
     }
     fun networkChanged(){
@@ -202,6 +263,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private var holding=false
     private var switched=false
     private var seekTarget=-1L
+    private var tapHintUntil=0L
     private val hide=Runnable{controls(false)}
     private fun js(code:String){web.evaluateJavascript("window.pgoVideo?."+code,null)}
     private fun time(ms:Long):String{
@@ -234,7 +296,13 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         override fun onSingleTapConfirmed(e:MotionEvent):Boolean{
             if(mini)js("expand()")
             else if(vertical&&!landscape&&portfolio==1)js("verticalPortfolio('collapse')")
-            else if(vertical&&!landscape)controls(!options.isShown)
+            else if(vertical&&!landscape){
+                togglePlay()
+                val playingNow=player?.playWhenReady==true
+                tapHintUntil=SystemClock.elapsedRealtime()+850
+                showHint(if(playingNow)"▶ 继续播放" else "⏸ 已暂停")
+                controls(!playingNow)
+            }
             else controls(!bar.isShown)
             return true
         }
@@ -326,7 +394,11 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 val pos=player?.currentPosition?:0L
                 val play=player?.playWhenReady?:true
                 attempts=0
-                resolve(heights.getOrNull(i-1)?:Int.MAX_VALUE,pos,play)
+                val chosen=heights.getOrNull(i-1)?:Int.MAX_VALUE
+                (player?.trackSelector as? DefaultTrackSelector)?.let{ts->
+                    ts.parameters=ts.buildUponParameters().clearVideoSizeConstraints().setMaxVideoBitrate(Int.MAX_VALUE).build()
+                }
+                resolve(chosen,pos,play)
             }
         }
         seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
@@ -367,34 +439,48 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         layout();if(!on)js("layout()")
     }
     fun back():Boolean{if(!landscape)return false;fullscreen(false);return true}
-    fun command(a:JSONObject){
+    fun command(a:JSONObject):JSONObject{
+        if(a.optString("action")=="vdiag")return JSONObject().put("report",diagReport())
         val token=a.getInt("serial")
         if(a.getString("action")=="open"){
             val id=a.getString("id")
+            val isVert=a.optBoolean("vertical",false)
             require(id.matches(Regex("[a-zA-Z0-9_-]{4,100}")))
             val hitPre=if(preId==id&&prePlayer!=null&&preSource!=null)Triple(prePlayer!!,preSource!!,true) else null
             if(hitPre!=null){prePlayer=null;preId="";preSource=null}
             val hitWarm=warmPool.remove(id)?.takeIf{SystemClock.elapsedRealtime()-it.time<120000&&it.sources.isNotEmpty()}
-            close(keepWarm=true);played=0;covered=0;startedAt=0;serial=token
+            close(keepWarm=true);played=0;covered=0;startedAt=0;serial=token;vertical=isVert
+            openAt=SystemClock.elapsedRealtime();prepareAt=openAt;firstFrameLogged=false
             val pos=a.optLong("position",0L).coerceAtLeast(0)
+            val initialLimit=if(isVert)720 else Int.MAX_VALUE
             if(hitPre!=null&&hitWarm!=null){
-                task=hitWarm.task;sources=hitWarm.sources;selected=hitPre.second
-                adoptPrePlayer(hitPre.first,hitPre.second,pos,true);return
+                val stName=when(hitPre.first.playbackState){Player.STATE_READY->"READY";Player.STATE_BUFFERING->"BUF";else->"IDLE"}
+                logDiag("OPEN ${shortId(id)} HIT-PRE state=$stName buf=${hitPre.first.bufferedPosition}ms ${hitPre.second.height}p")
+                task=hitWarm.task;sources=hitWarm.sources;selected=hitPre.second;limitHeight=initialLimit
+                adoptPrePlayer(hitPre.first,hitPre.second,pos,true);return JSONObject()
             }
             hitPre?.first?.release()
             if(hitWarm!=null){
                 task=hitWarm.task;sources=hitWarm.sources
-            }else{task=Transfer(id){}}
-            resolve(Int.MAX_VALUE,pos,true);return
+                if(hitWarm.resolved!=null){
+                    logDiag("OPEN ${shortId(id)} HIT-WARM ${hitWarm.resolved.height}p/${if(hitWarm.resolved.hls)"HLS" else "MP4"}")
+                    selected=hitWarm.resolved;limitHeight=initialLimit
+                    try{prepare(hitWarm.task,hitWarm.resolved,pos,true);return JSONObject()}catch(_:Exception){selected=null}
+                }
+            }else{
+                logDiag("OPEN ${shortId(id)} MISS (vert=$isVert)")
+                task=Transfer(id){}
+            }
+            resolve(initialLimit,pos,true);return JSONObject()
         }
-        if(token!=serial)return
-        if(a.optString("action")=="warm"){if(task!=null||a.optString("id").isEmpty())warm(a.optString("id"));return}
+        if(token!=serial)return JSONObject()
+        if(a.optString("action")=="warm"){if(!vertical&&(task!=null||a.optString("id").isEmpty()))warm(a.optString("id"));return JSONObject()}
         if(a.optString("action")=="preload"){
             val arr=a.optJSONArray("ids")
             val list=if(arr!=null)(0 until arr.length()).mapNotNull{arr.optString(it).takeIf{s->s.isNotEmpty()}} else emptyList()
-            preload(list);return
+            preload(list);return JSONObject()
         }
-        if(task==null)return
+        if(task==null)return JSONObject()
         when(a.optString("action")){
             "layout"->{
                 val scale=web.width.toDouble()/a.getDouble("viewport").coerceAtLeast(1.0)
@@ -428,6 +514,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             "resume"->{suspended=false;layout();if(foreground||inPip)player?.play()}
             "close"->close(keepWarm=a.optBoolean("keepWarm",false))
         }
+        return JSONObject()
     }
     private fun resolve(limit:Int,pos:Long,play:Boolean){
         val t=task?:return
@@ -437,16 +524,23 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         showHint(if(attempts==0)"正在解析视频…" else "正在切换来源…");switched=true
         worker.execute{
             try{
-                val choices=cached.ifEmpty{t.sources()}
-                val source=t.playable(choices,limit)
+                val t0=SystemClock.elapsedRealtime()
+                var usedFull=false
+                val choices=cached.ifEmpty{
+                    if(attempts==0)runCatching{t.fastSources()}.getOrElse{usedFull=true;t.sources()} else {usedFull=true;t.sources()}
+                }
+                val source=if(attempts==0&&!usedFull)runCatching{t.pickFast(choices,limit)}.getOrElse{t.playable(choices,limit)} else t.playable(choices,limit)
+                val parseMs=SystemClock.elapsedRealtime()-t0
                 handler.post{
                     if(seq==generation){
+                        logDiag("PARSE ${shortId(t.id)} ${parseMs}ms ${if(usedFull)"FULL" else "FAST"} -> ${source.height}p/${if(source.hls)"HLS" else "MP4"}")
                         selected=source;sources=choices
                         try{prepare(t,source,pos,play)}catch(_:Exception){switched=false;recover()}
                     }
                 }
              }catch(e:Exception){handler.post{
                 if(seq==generation){
+                    logDiag("PARSE-ERR ${shortId(t.id)} ${e.javaClass.simpleName}:${e.message?.take(40)?:""}")
                     switched=false
                     if(attempts==0&&e is java.io.IOException&&e !is javax.net.ssl.SSLException)recover() else failed()
                 }
@@ -454,7 +548,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         }
     }
     private fun buildMediaSource(t:Transfer,src:Source):MediaSource{
-        val http=DefaultHttpDataSource.Factory().setConnectTimeoutMs(8000).setReadTimeoutMs(12000).setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
+        val http=DefaultHttpDataSource.Factory().setConnectTimeoutMs(5000).setReadTimeoutMs(10000).setAllowCrossProtocolRedirects(true)
+            .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
             .setDefaultRequestProperties(mapOf("Referer" to "https://www.pornhub.com/view_video.php?viewkey="+t.id))
         val factory=DefaultMediaSourceFactory(ResolvingDataSource.Factory(http){spec->
             if(!runCatching{t.allowed(URL(spec.uri.toString()))}.getOrDefault(false))throw java.io.IOException("Unsupported media origin")
@@ -476,7 +571,16 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 sample()
                 startedAt=if(isPlaying)SystemClock.elapsedRealtime() else 0L
             }
-            override fun onPlayerError(error:PlaybackException){if(player===it)recover()}
+            override fun onRenderedFirstFrame(){
+                if(player!==it||firstFrameLogged)return
+                firstFrameLogged=true
+                val now=SystemClock.elapsedRealtime()
+                val sz=it.videoSize
+                logDiag("FIRST-FRAME ${shortId(task?.id?:"")} total=${now-openAt}ms buf=${now-prepareAt}ms ${sz.width}x${sz.height}")
+            }
+            override fun onPlayerError(error:PlaybackException){
+                if(player===it){logDiag("PLAY-ERR ${shortId(task?.id?:"")} ${error.errorCodeName}");recover()}
+            }
             override fun onVideoSizeChanged(size:VideoSize){
                 if(size.height>0&&size.width>0){ratio=size.width*size.pixelWidthHeightRatio/size.height;resize()}
             }
@@ -494,8 +598,9 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         switched=false;showHint("");controls(false);layout();handler.removeCallbacks(tick);handler.post(tick)
     }
     private fun prepare(t:Transfer,src:Source,pos:Long,play:Boolean){
+        prepareAt=SystemClock.elapsedRealtime()
         val source=buildMediaSource(t,src)
-        val p=player?:ExoPlayer.Builder(host).build().also{attachPlayer(it)}
+        val p=player?:ExoPlayer.Builder(host).setTrackSelector(trackSelector(vertical)).setLoadControl(fastLoadControl(false)).build().also{attachPlayer(it)}
         quality.text=if(src.height>0)"${src.height}p" else "默认"
         p.setMediaSource(source,pos);p.setPlaybackSpeed(rate);p.prepare();p.playWhenReady=play&&(foreground||inPip)
         switched=false;controls(!vertical);handler.removeCallbacks(tick);handler.post(tick)
@@ -521,7 +626,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 if(bufferingAt==0L)bufferingAt=now
                 if(now-bufferingAt>18000){recover();if(player==null)return}
             }else bufferingAt=0L
-            if(!holding&&seekTarget<0&&!switched)showHint(if(!mini&&p.playbackState==Player.STATE_BUFFERING)"缓冲中…" else "")
+            if(!holding&&seekTarget<0&&!switched&&SystemClock.elapsedRealtime()>=tapHintUntil)showHint(if(!mini&&p.playbackState==Player.STATE_BUFFERING)"缓冲中…" else "")
             if(SystemClock.elapsedRealtime()-lastSave>5000)save()
             handler.postDelayed(this,400)
         }
