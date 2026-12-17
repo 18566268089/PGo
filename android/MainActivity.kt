@@ -277,7 +277,7 @@ class MainActivity: Activity() {
     }
     override fun onStop(){playback.background();web.evaluateJavascript("window.pgoLock?.onBackground?.()",null);super.onStop()}
     override fun onStart(){super.onStart();playback.foreground();web.evaluateJavascript("window.pgoLock?.onForeground?.()",null)}
-    override fun onPause(){web.onPause();super.onPause()}
+    override fun onPause(){if(!playback.keepsBackgroundAudio())web.onPause();super.onPause()}
     override fun onResume(){super.onResume();web.onResume()}
     override fun onDestroy(){
         runCatching{connectivity.unregisterNetworkCallback(changes)}

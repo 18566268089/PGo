@@ -1,4 +1,4 @@
-$('#hostInfo').textContent='PGo '+'0.29.5'+' · '+platform.name;
+$('#hostInfo').textContent='PGo '+'0.31.1'+' · '+platform.name;
 const themes=[
  ['琥珀','#ffad59','#101115','#191b22'],
  ['海盐','#7dcaff','#0b1521','#152639'],
@@ -15,6 +15,8 @@ const modes=['custom','straight','gay','lesbian','transgender','all'];
 const qualityOptions=['best','2160','1440','1080','720','480','360'];
 const colChoices=platform.mobile?[0,1,2,3]:[0,2,3,4,5,6];
 const previewModes=['auto','frames','off'];
+const vTapSeekChoices=[5,10,15,20,30];
+const vDblSeekChoices=[15,20,30,45,60];
 const weightKeys=[['history','观看兴趣',7],['saved','收藏相似',6],['follow','关注作者',5],['related','相关主题',4],['explore','探索发现',2]];
 const weightPresets={
  balanced:{history:7,saved:6,follow:5,related:4,explore:2},
@@ -30,7 +32,7 @@ function normalizeWeights(w){
  }
  return out;
 }
-let prefs={quality:'best',dlConcurrency:2,mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,cols:0,infinite:true,previewMode:'auto',recWeights:normalizeWeights(),lockHash:'',lockSalt:'',lockBio:false,lockTimeout:60,motion:true,private:false};
+let prefs={quality:'best',dlConcurrency:2,mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,cols:0,infinite:true,previewMode:'auto',vTapSeek:10,vDblSeek:30,bgPlay:false,recWeights:normalizeWeights(),lockHash:'',lockSalt:'',lockBio:false,lockTimeout:60,motion:true,private:false};
 function fillColSelect(sel){
  if(!sel)return;
  sel.replaceChildren(...colChoices.map(n=>{
@@ -45,8 +47,10 @@ function restorePrefs(p){
  const cols=Number.isInteger(p?.cols)&&colChoices.includes(p.cols)?p.cols:0;
  const previewMode=previewModes.includes(p?.previewMode)?p.previewMode:'auto';
  const dlConcurrency=[1,2,3].includes(Number(p?.dlConcurrency))?Number(p.dlConcurrency):2;
+ const vTapSeek=vTapSeekChoices.includes(Number(p?.vTapSeek))?Number(p.vTapSeek):10;
+ const vDblSeek=vDblSeekChoices.includes(Number(p?.vDblSeek))?Number(p.vDblSeek):30;
  const lockTimeout=[-1,0,60,300].includes(Number(p?.lockTimeout))?Number(p.lockTimeout):60;
- prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',dlConcurrency,mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,cols,infinite:p?.infinite!==false,previewMode,recWeights:normalizeWeights(p?.recWeights),lockHash:typeof p?.lockHash==='string'?p.lockHash:'',lockSalt:typeof p?.lockSalt==='string'?p.lockSalt:'',lockBio:p?.lockBio===true,lockTimeout,motion:p?.motion!==false,private:p?.private===true};
+ prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',dlConcurrency,mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,cols,infinite:p?.infinite!==false,previewMode,vTapSeek,vDblSeek,bgPlay:p?.bgPlay===true,recWeights:normalizeWeights(p?.recWeights),lockHash:typeof p?.lockHash==='string'?p.lockHash:'',lockSalt:typeof p?.lockSalt==='string'?p.lockSalt:'',lockBio:p?.lockBio===true,lockTimeout,motion:p?.motion!==false,private:p?.private===true};
  applyPrefs();refreshHome();
  if(dlConcurrency!==2&&platform.downloads)platform.downloads.request(new URLSearchParams({op:'concurrency',value:String(dlConcurrency)})).catch(()=>{});
  window.pgoLock?.onPrefsRestored?.();
@@ -74,6 +78,10 @@ function applyPrefs(){
  $('#colsPref').value=$('#colsQuick').value=String(prefs.cols);
  $('#infinitePref').checked=prefs.infinite!==false;
  $('#previewModePref').value=prefs.previewMode||'auto';
+ if($('#vTapSeekPref'))$('#vTapSeekPref').value=String(prefs.vTapSeek||10);
+ if($('#vDblSeekPref'))$('#vDblSeekPref').value=String(prefs.vDblSeek||30);
+ if($('#bgPlayPref'))$('#bgPlayPref').checked=!!prefs.bgPlay;
+ window.pgoVideo?.vprefs?.({tapSeekSec:prefs.vTapSeek||10,dblSeekSec:prefs.vDblSeek||30,bgPlay:!!prefs.bgPlay});
  renderRecV2Controls();
  window.pgoInfinite?.sync?.();
  body.classList.toggle('private',prefs.private);
@@ -112,6 +120,9 @@ $('#colsPref').onchange=$('#colsQuick').onchange=e=>{
 };
 $('#infinitePref').onchange=e=>{prefs.infinite=e.target.checked;savePrefs()};
 $('#previewModePref').onchange=e=>{if(previewModes.includes(e.target.value)){prefs.previewMode=e.target.value;savePrefs()}};
+if($('#vTapSeekPref'))$('#vTapSeekPref').onchange=e=>{const n=Number(e.target.value);if(vTapSeekChoices.includes(n)){prefs.vTapSeek=n;savePrefs()}};
+if($('#vDblSeekPref'))$('#vDblSeekPref').onchange=e=>{const n=Number(e.target.value);if(vDblSeekChoices.includes(n)){prefs.vDblSeek=n;savePrefs()}};
+if($('#bgPlayPref'))$('#bgPlayPref').onchange=e=>{prefs.bgPlay=e.target.checked;savePrefs()};
 function renderRecV2Controls(){
  const box=$('#recV2Prefs');if(!box)return;
  box.hidden=prefs.private;

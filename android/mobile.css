@@ -282,7 +282,6 @@ body.verticalMode main{padding:0;height:100dvh;overflow:hidden}
 body.verticalMode #viewer{position:fixed;inset:0;z-index:20;background:#07080c}
 body.verticalMode :is(#playerbar,#controls,#details,#watchRail,footer,#dock,#mobileTop,header,#mobileTabs,#backTop){display:none!important}
 body.verticalMode #stage{position:fixed;top:54px;left:0;right:0;bottom:0;width:auto;height:auto;max-height:none;margin:0;aspect-ratio:auto;background:#07080c}
-body.verticalMode.vImmersive #stage{top:0}
 body.verticalMode.vImmersive .vTopBar{display:none!important}
 body.verticalMode.vPortfolioOpen #stage{bottom:62%}
 body.verticalMode.vPortfolioCollapsed #stage{bottom:0}

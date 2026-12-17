@@ -97,6 +97,16 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                         c.drawRoundRect(x(0.14f),y(0.2f),x(0.86f),y(0.8f),s*0.16f,s*0.16f,p)
                         c.drawCircle(x(0.5f),y(0.5f),s*0.08f,p)
                     }
+                    3->{ // Exit vertical mode icon (exit door + outward arrow)
+                        c.drawLines(floatArrayOf(
+                            x(0.52f),y(0.18f),x(0.22f),y(0.18f),
+                            x(0.22f),y(0.18f),x(0.22f),y(0.82f),
+                            x(0.22f),y(0.82f),x(0.52f),y(0.82f),
+                            x(0.46f),y(0.50f),x(0.86f),y(0.50f),
+                            x(0.68f),y(0.32f),x(0.86f),y(0.50f),
+                            x(0.68f),y(0.68f),x(0.86f),y(0.50f)
+                        ),p)
+                    }
                 }
             }
             override fun setAlpha(a:Int){p.alpha=a}
@@ -107,7 +117,21 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         })
     }
     private val immersiveBtn=vecIcon{2}.apply{visibility=View.GONE;contentDescription="沉浸模式"}
+    private val exitVertBtn=vecIcon{3}.apply{visibility=View.GONE;contentDescription="退出竖屏"}
     private val full=vecIcon{if(landscape)1 else 0}.apply{contentDescription="全屏"}
+    private var tapSeekMs=10_000L
+    private var dblSeekMs=30_000L
+    private var bgPlay=false
+    private var vLiked=false
+    private fun seekBy(deltaMs:Long){
+        val p=player?:return
+        if(!p.isCurrentMediaItemSeekable||p.duration<=0)return
+        val target=(p.currentPosition+deltaMs).coerceIn(0L,p.duration)
+        p.seekTo(target)
+        val sec=abs(deltaMs)/1000
+        tapHintUntil=SystemClock.elapsedRealtime()+950
+        showHint((if(deltaMs>=0)"⏩ +${sec}s" else "⏪ -${sec}s")+" · "+time(target))
+    }
     private val pipButton=label("画中画")
     private val lockButton=label("锁屏")
     private val unlockButton=label("🔓 解锁").apply{setBackgroundColor(0xb0141620.toInt());visibility=View.GONE}
@@ -417,13 +441,14 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         if(vDocked&&immersive){
             bar.setBackgroundColor(0x2808090e.toInt())
             bar.visibility=View.VISIBLE
-            toggle.visibility=View.GONE;immersiveBtn.visibility=View.GONE;full.visibility=View.GONE
+            toggle.visibility=View.GONE;immersiveBtn.visibility=View.GONE;exitVertBtn.visibility=View.GONE;full.visibility=View.GONE
             options.visibility=View.GONE
             handler.removeCallbacks(hide)
             return
         }
         toggle.visibility=View.VISIBLE;full.visibility=View.VISIBLE
         immersiveBtn.visibility=if(vDocked&&portfolio==0)View.VISIBLE else View.GONE
+        exitVertBtn.visibility=if(vDocked&&portfolio==0)View.VISIBLE else View.GONE
         loopModeBtn.visibility=if(vDocked&&portfolio==0)View.VISIBLE else View.GONE
         val display=show&&!mini&&!inPip&&!(vertical&&portfolio==1)
         val vTopAlways=vDocked&&portfolio==0
@@ -453,18 +478,39 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             if(screenLocked){controls(!unlockButton.isShown);return true}
             if(vertical&&!landscape&&portfolio==1)js("verticalPortfolio('collapse')")
             else if(vertical&&!landscape){
-                togglePlay()
-                val playingNow=player?.playWhenReady==true
-                tapHintUntil=SystemClock.elapsedRealtime()+850
-                showHint(if(playingNow)"▶ 继续播放" else "⏸ 已暂停")
-                controls(!playingNow)
+                val edgeW=box.width*0.25f
+                when{
+                    e.x<edgeW -> seekBy(-tapSeekMs)
+                    e.x>box.width-edgeW -> seekBy(tapSeekMs)
+                    else -> {
+                        togglePlay()
+                        val playingNow=player?.playWhenReady==true
+                        tapHintUntil=SystemClock.elapsedRealtime()+850
+                        showHint(if(playingNow)"▶ 继续播放" else "⏸ 已暂停")
+                        controls(!playingNow)
+                    }
+                }
             }
             else controls(!bar.isShown)
             return true
         }
         override fun onDoubleTap(e:MotionEvent):Boolean{
             if(mini||screenLocked)return false
-            if(vertical&&portfolio==0){showHint("♥ 已喜欢");handler.postDelayed({showHint("")},900);js("verticalLike()");return true}
+            if(vertical&&!landscape&&portfolio==0){
+                val edgeW=box.width*0.25f
+                when{
+                    e.x<edgeW -> seekBy(-dblSeekMs)
+                    e.x>box.width-edgeW -> seekBy(dblSeekMs)
+                    else -> {
+                        val nextLiked=!vLiked
+                        vLiked=nextLiked
+                        tapHintUntil=SystemClock.elapsedRealtime()+900
+                        showHint(if(nextLiked)"♥ 已喜欢" else "♡ 已取消喜欢")
+                        js("verticalLike()")
+                    }
+                }
+                return true
+            }
             togglePlay();return true
         }
         override fun onFling(e1:MotionEvent?,e2:MotionEvent,vx:Float,vy:Float):Boolean{
@@ -505,7 +551,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                     }
                     return false
                 }
-                val edgeW=box.width*0.18f
+                val edgeW=box.width*0.25f
                 val onLeftEdge=start.x<edgeW
                 val onRightEdge=start.x>box.width-edgeW
                 if(adjustMode==0&&vDragAxis==0){
@@ -616,6 +662,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         box.addView(hint,FrameLayout.LayoutParams(-2,-2,Gravity.CENTER))
         bar.addView(toggle);bar.addView(seek,LinearLayout.LayoutParams(0,-2,1f));bar.addView(clock)
         bar.addView(immersiveBtn,LinearLayout.LayoutParams(dp(38),dp(38)))
+        bar.addView(exitVertBtn,LinearLayout.LayoutParams(dp(38),dp(38)))
         bar.addView(full,LinearLayout.LayoutParams(dp(38),dp(38)))
         options.addView(loopModeBtn);options.addView(quality);options.addView(speed);options.addView(lockButton)
         if(host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))options.addView(pipButton)
@@ -666,6 +713,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             showHint(if(vertLoop)"↻ 单曲循环" else "⏭ 播完自动连播")
         }
         immersiveBtn.setOnClickListener{setImmersive(true)}
+        exitVertBtn.setOnClickListener{js("verticalExit()")}
         full.setOnClickListener{controls(true);fullscreen(!landscape)}
         action(lockButton){screenLocked=true;controls(true);tapHintUntil=SystemClock.elapsedRealtime()+900;showHint("已锁定屏幕")}
         unlockButton.minHeight=dp(40)
@@ -746,11 +794,24 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     fun back():Boolean{if(!landscape)return false;fullscreen(false);return true}
     fun command(a:JSONObject):JSONObject{
         if(a.optString("action")=="vdiag")return JSONObject().put("report",diagReport())
+        if(a.optString("action")=="vprefs"){
+            val tSec=a.optInt("tapSeekSec",10).coerceIn(1,120)
+            val dSec=a.optInt("dblSeekSec",30).coerceIn(1,300)
+            tapSeekMs=tSec*1000L;dblSeekMs=dSec*1000L
+            if(a.has("bgPlay")){
+                bgPlay=a.optBoolean("bgPlay",false)
+                player?.setWakeMode(if(bgPlay)C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
+            }
+            return JSONObject()
+        }
         val token=a.getInt("serial")
         if(a.getString("action")=="open"){
             val id=a.getString("id")
             val isVert=a.optBoolean("vertical",false)
             privateMode=a.optBoolean("private",false)
+            if(a.has("tapSeekSec"))tapSeekMs=a.optInt("tapSeekSec",10).coerceIn(1,120)*1000L
+            if(a.has("dblSeekSec"))dblSeekMs=a.optInt("dblSeekSec",30).coerceIn(1,300)*1000L
+            if(a.has("bgPlay"))bgPlay=a.optBoolean("bgPlay",false)
             val coverUrl=a.optString("cover","")
             require(id.matches(Regex("[a-zA-Z0-9_-]{4,100}")))
             val hitPre=if(preId==id&&prePlayer!=null&&preSource!=null)Triple(prePlayer!!,preSource!!,true) else null
@@ -812,6 +873,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             "vmeta"->{
                 val initial=a.optString("author","P").ifBlank{"P"}.take(1)
                 val liked=a.optBoolean("liked")
+                vLiked=liked
                 val starred=a.optBoolean("starred")
                 val priv=a.optBoolean("private")
                 vAvatar.text=initial
@@ -830,7 +892,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             }
             "toggle"->togglePlay()
             "suspend"->{suspended=true;player?.pause();layout()}
-            "resume"->{suspended=false;layout();if(foreground||inPip)player?.play()}
+            "resume"->{suspended=false;layout();if(foreground||inPip||bgPlay)player?.play()}
             "close"->close(keepWarm=a.optBoolean("keepWarm",false))
         }
         return JSONObject()
@@ -888,6 +950,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         player=it;it.setVideoTextureView(screen);it.volume=1f
         it.setAudioAttributes(AudioAttributes.DEFAULT,true)
         it.setHandleAudioBecomingNoisy(true)
+        it.setWakeMode(if(bgPlay)C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
         it.addListener(object:Player.Listener{
             override fun onIsPlayingChanged(isPlaying:Boolean){
                 if(player!==it)return
@@ -927,7 +990,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         quality.text=if(src.height>0)"${src.height}p" else "默认"
         if(pos>0)p.seekTo(pos)
         p.setPlaybackSpeed(rate)
-        p.playWhenReady=play&&(foreground||inPip)
+        p.playWhenReady=play&&(foreground||inPip||bgPlay)
         switched=false;showHint("");controls(false);layout();handler.removeCallbacks(tick);handler.post(tick)
     }
     private fun prepare(t:Transfer,src:Source,pos:Long,play:Boolean){
@@ -935,7 +998,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val source=buildMediaSource(t,src)
         val p=player?:ExoPlayer.Builder(host).setTrackSelector(trackSelector(vertical)).setLoadControl(fastLoadControl(false)).build().also{attachPlayer(it)}
         quality.text=if(src.height>0)"${src.height}p" else "默认"
-        p.setMediaSource(source,pos);p.setPlaybackSpeed(rate);p.prepare();p.playWhenReady=play&&(foreground||inPip)
+        p.setMediaSource(source,pos);p.setPlaybackSpeed(rate);p.prepare();p.playWhenReady=play&&(foreground||inPip||bgPlay)
         switched=false;controls(!vertical);handler.removeCallbacks(tick);handler.post(tick)
     }
     private var playingState:Boolean?=null
@@ -985,7 +1048,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         if(landscape)fullscreen(false)
         layout();controls(false)
     }
+    fun keepsBackgroundAudio():Boolean=bgPlay&&player?.playWhenReady==true
     fun foreground(){foreground=true}
-    fun background(){foreground=false;save();player?.pause()}
+    fun background(){foreground=false;save();if(!bgPlay)player?.pause()}
     fun destroy(){clearPreload();close();worker.shutdownNow();preloadWorker.shutdownNow();handler.removeCallbacksAndMessages(null)}
 }

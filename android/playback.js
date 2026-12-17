@@ -40,7 +40,10 @@
   const vertical=!!document.body?.classList?.contains?.('verticalMode');
   const isPriv=typeof prefs!=='undefined'&&!!prefs?.private;
   const cover=!isPriv&&typeof currentItem!=='undefined'&&currentItem?.page===r.page?(currentItem.cover||''):'';
-  send('open',{id:videoKey(r.page),position,vertical,private:isPriv,cover}).then(result=>{
+  const tapSeekSec=typeof prefs!=='undefined'&&Number(prefs?.vTapSeek)||10;
+  const dblSeekSec=typeof prefs!=='undefined'&&Number(prefs?.vDblSeek)||30;
+  const bgPlay=typeof prefs!=='undefined'&&!!prefs?.bgPlay;
+  send('open',{id:videoKey(r.page),position,vertical,private:isPriv,cover,tapSeekSec,dblSeekSec,bgPlay}).then(result=>{
    if(result.error)failed(token);
   }).catch(()=>failed(token));
   layout();
@@ -74,10 +77,12 @@
   running:(token,on)=>{if(session&&token===serial)on?window.pgoWarm?.playing():window.pgoWarm?.pause()},
   forget:watchLog.forget,open,close,failed,state,progress:watchLog.progress,expand:()=>setMini(false),layout,
   vmeta:meta=>send('vmeta',meta).catch(()=>{}),
+  vprefs:p=>send('vprefs',p).catch(()=>{}),
   vdiag:()=>send('vdiag').catch(()=>({})),
   verticalAction:act=>window.pgoVertical?.action?.(act),
   verticalPortfolio:act=>window.pgoVertical?.portfolioAction?.(act),
   verticalImmersive:on=>{document.body?.classList?.toggle?.('vImmersive',!!on)},
+  verticalExit:()=>window.pgoVertical?.exit?.(),
   verticalSwipe:dir=>window.pgoVertical?.swipe?.(dir),
   verticalLike:()=>window.pgoVertical?.doubleLike?.()};
 })();

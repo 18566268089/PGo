@@ -7,8 +7,8 @@ android {
         applicationId 'app.pgo.mobile'
         minSdk 26
         targetSdk 35
-        versionCode 2905
-        versionName '0.29.5'
+        versionCode 3101
+        versionName '0.31.1'
     }
     sourceSets.main {
         manifest.srcFile 'android/AndroidManifest.xml'
