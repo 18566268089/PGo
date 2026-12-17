@@ -339,6 +339,58 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private var switched=false
     private var seekTarget=-1L
     private var tapHintUntil=0L
+    private var swipeDir=0
+    private var vDragAxis=0
+    private var vDragDx=0f
+    private var vDragDy=0f
+    private var vSwipeHandled=false
+    private fun applyVertDrag(tx:Float,ty:Float){
+        val h=box.height.coerceAtLeast(1).toFloat()
+        val w=box.width.coerceAtLeast(1).toFloat()
+        val p=if(vDragAxis==1)(abs(ty)/h).coerceIn(0f,0.6f) else (abs(tx)/w).coerceIn(0f,0.6f)
+        val sc=1f-p*0.09f
+        val al=(1f-p*0.65f).coerceIn(0.35f,1f)
+        for(v in listOf(screen,vPoster)){
+            v.animate().cancel();v.translationX=tx;v.translationY=ty;v.scaleX=sc;v.scaleY=sc;v.alpha=al
+        }
+        for(v in listOf(vInfoBox,vRail)){
+            v.animate().cancel();v.translationX=tx*0.85f;v.translationY=ty*0.85f;v.alpha=(1f-p*1.1f).coerceIn(0.15f,1f)
+        }
+    }
+    private fun resetVertDrag(animated:Boolean=true){
+        val interp=android.view.animation.DecelerateInterpolator(1.8f)
+        for(v in listOf(screen,vPoster,vInfoBox,vRail)){
+            v.animate().cancel()
+            if(animated)v.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(210).setInterpolator(interp).start()
+            else{v.translationX=0f;v.translationY=0f;v.scaleX=1f;v.scaleY=1f;v.alpha=1f}
+        }
+    }
+    private fun triggerVertSwipe(kind:String){
+        vSwipeHandled=true
+        val h=box.height.coerceAtLeast(dp(400)).toFloat()
+        val w=box.width.coerceAtLeast(dp(300)).toFloat()
+        val interp=android.view.animation.AccelerateInterpolator(1.4f)
+        when(kind){
+            "next"->{
+                swipeDir=-1
+                for(v in listOf(screen,vPoster,vInfoBox,vRail))v.animate().translationY(-h*0.38f).alpha(0.15f).scaleX(0.94f).scaleY(0.94f).setDuration(130).setInterpolator(interp).start()
+                js("verticalSwipe('next')")
+            }
+            "prev"->{
+                swipeDir=1
+                for(v in listOf(screen,vPoster,vInfoBox,vRail))v.animate().translationY(h*0.38f).alpha(0.15f).scaleX(0.94f).scaleY(0.94f).setDuration(130).setInterpolator(interp).start()
+                js("verticalSwipe('prev')")
+            }
+            "author"->{
+                for(v in listOf(screen,vPoster,vInfoBox,vRail))v.animate().translationX(-w*0.22f).alpha(0.6f).setDuration(140).setInterpolator(interp).withEndAction{resetVertDrag(true)}.start()
+                js("verticalSwipe('author')")
+            }
+            "exitPortfolio"->{
+                for(v in listOf(screen,vPoster))v.animate().translationX(w*0.22f).alpha(0.75f).setDuration(140).setInterpolator(interp).withEndAction{resetVertDrag(true)}.start()
+                js("verticalPortfolio('exit')")
+            }
+        }
+    }
     private val hide=Runnable{controls(false)}
     private fun js(code:String){web.evaluateJavascript("window.pgoVideo?."+code,null)}
     private fun time(ms:Long):String{
@@ -395,7 +447,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         AlertDialog.Builder(host).setItems(names.toTypedArray()){_,i->selected(i)}.show()
     }
     private val gestures=GestureDetector(host,object:GestureDetector.SimpleOnGestureListener(){
-        override fun onDown(e:MotionEvent):Boolean{seekTarget=-1;adjustMode=0;return true}
+        override fun onDown(e:MotionEvent):Boolean{seekTarget=-1;adjustMode=0;vDragAxis=0;vDragDx=0f;vDragDy=0f;vSwipeHandled=false;return true}
         override fun onSingleTapConfirmed(e:MotionEvent):Boolean{
             if(mini){js("expand()");return true}
             if(screenLocked){controls(!unlockButton.isShown);return true}
@@ -416,39 +468,49 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             togglePlay();return true
         }
         override fun onFling(e1:MotionEvent?,e2:MotionEvent,vx:Float,vy:Float):Boolean{
-            if(!vertical||mini||landscape||screenLocked||e1==null||adjustMode==2||adjustMode==3)return false
+            if(!vertical||mini||landscape||screenLocked||e1==null||adjustMode==2||adjustMode==3||vSwipeHandled)return false
             val dx=e2.x-e1.x;val dy=e2.y-e1.y
             if(portfolio>0){
-                if(abs(dx)>abs(dy)&&dx>dp(60)){
-                    js("verticalPortfolio('exit')")
+                if(abs(dx)>abs(dy)&&dx>dp(55)){
+                    triggerVertSwipe("exitPortfolio")
                     return true
                 }
                 return false
             }
-            if(abs(dy)>abs(dx)&&abs(dy)>dp(52)){
-                js(if(dy<0)"verticalSwipe('next')" else "verticalSwipe('prev')")
+            if(abs(dy)>abs(dx)&&abs(dy)>dp(48)){
+                triggerVertSwipe(if(dy<0)"next" else "prev")
                 return true
             }
-            if(abs(dx)>abs(dy)&&dx<-dp(60)){
-                js("verticalSwipe('author')")
+            if(abs(dx)>abs(dy)&&dx<-dp(55)){
+                triggerVertSwipe("author")
                 return true
             }
             return false
         }
         override fun onLongPress(e:MotionEvent){
-            if(mini||screenLocked||seekTarget>=0||player?.isPlaying!=true)return
+            if(mini||screenLocked||seekTarget>=0||vDragAxis!=0||player?.isPlaying!=true)return
             holding=true;player?.setPlaybackSpeed(2f);showHint("⏩ 2× 快进中")
         }
         override fun onScroll(start:MotionEvent?,e:MotionEvent,dx:Float,dy:Float):Boolean{
             if(start==null||holding||mini||screenLocked)return false
             if(vertical&&!landscape){
-                if(portfolio!=0)return false
+                val totalX=e.x-start.x;val totalY=e.y-start.y
+                if(portfolio>0){
+                    if(vDragAxis==0&&abs(totalX)>abs(totalY)&&totalX>dp(12))vDragAxis=2
+                    if(vDragAxis==2&&totalX>0){
+                        vDragDx=totalX
+                        applyVertDrag((totalX*0.55f).coerceIn(0f,box.width*0.35f),0f)
+                        showHint(if(totalX>dp(68))"→ 松手返回竖屏播放" else "→ 右滑返回竖屏")
+                        return true
+                    }
+                    return false
+                }
                 val edgeW=box.width*0.18f
                 val onLeftEdge=start.x<edgeW
                 val onRightEdge=start.x>box.width-edgeW
-                if(adjustMode==0){
-                    val x=e.x-start.x;val y=start.y-e.y
-                    if((onLeftEdge||onRightEdge)&&abs(y)>abs(x)&&abs(y)>dp(12)){
+                if(adjustMode==0&&vDragAxis==0){
+                    val yUp=start.y-e.y
+                    if((onLeftEdge||onRightEdge)&&abs(yUp)>abs(totalX)&&abs(yUp)>dp(12)){
                         adjustMode=if(onLeftEdge)2 else 3
                         if(adjustMode==2){
                             val cur=host.window.attributes.screenBrightness
@@ -457,6 +519,10 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                             val am=host.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                             startVolume=am.getStreamVolume(AudioManager.STREAM_MUSIC)
                         }
+                    }else if(abs(totalY)>abs(totalX)&&abs(totalY)>dp(10)){
+                        vDragAxis=1
+                    }else if(abs(totalX)>abs(totalY)&&totalX<-dp(10)){
+                        vDragAxis=2
                     }else return false
                 }
                 val y=start.y-e.y
@@ -472,6 +538,25 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                     val next=(startVolume+(y/(box.height.coerceAtLeast(1)*0.65f)*maxV).roundToInt()).coerceIn(0,maxV)
                     am.setStreamVolume(AudioManager.STREAM_MUSIC,next,0)
                     showHint("🔊 音量 ${(next*100/maxV)}%")
+                    return true
+                }
+                if(vDragAxis==1){
+                    vDragDy=totalY
+                    val maxD=box.height.coerceAtLeast(dp(300))*0.42f
+                    applyVertDrag(0f,(totalY*0.62f).coerceIn(-maxD,maxD))
+                    showHint(when{
+                        totalY<-dp(68)->"↑ 松手切换下一部"
+                        totalY>dp(68)->"↓ 松手切换上一部"
+                        totalY<0->"↑ 上滑下一部"
+                        else->"↓ 下滑上一部"
+                    })
+                    return true
+                }
+                if(vDragAxis==2){
+                    vDragDx=totalX
+                    val tx=(totalX*0.52f).coerceIn(-box.width*0.32f,0f)
+                    applyVertDrag(tx,0f)
+                    showHint(if(totalX<-dp(68))"← 松手查看作者作品集" else "← 左滑作品集")
                     return true
                 }
                 return false
@@ -558,7 +643,18 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             if(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL){
                 if(holding)player?.setPlaybackSpeed(rate)
                 if(seekTarget>=0&&event.actionMasked==MotionEvent.ACTION_UP)player?.seekTo(seekTarget)
-                holding=false;seekTarget=-1;adjustMode=0;if(SystemClock.elapsedRealtime()>=tapHintUntil)showHint("")
+                if(vDragAxis!=0&&!vSwipeHandled){
+                    val committed=event.actionMasked==MotionEvent.ACTION_UP&&when{
+                        vDragAxis==1&&vDragDy<-dp(68)->{triggerVertSwipe("next");true}
+                        vDragAxis==1&&vDragDy>dp(68)->{triggerVertSwipe("prev");true}
+                        vDragAxis==2&&portfolio==0&&vDragDx<-dp(68)->{triggerVertSwipe("author");true}
+                        vDragAxis==2&&portfolio>0&&vDragDx>dp(68)->{triggerVertSwipe("exitPortfolio");true}
+                        else->false
+                    }
+                    if(!committed)resetVertDrag(true)
+                }
+                holding=false;seekTarget=-1;adjustMode=0;vDragAxis=0;vDragDx=0f;vDragDy=0f;vSwipeHandled=false
+                if(SystemClock.elapsedRealtime()>=tapHintUntil)showHint("")
             }
             true
         }
@@ -663,10 +759,17 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             close(keepWarm=true);played=0;covered=0;startedAt=0;serial=token;vertical=isVert
             openAt=SystemClock.elapsedRealtime();prepareAt=openAt;firstFrameLogged=false
             if(isVert){
-                screen.translationY=dp(36).toFloat()
-                screen.animate().translationY(0f).setDuration(150).start()
+                val dir=if(swipeDir==0)-1 else swipeDir
+                swipeDir=0
+                val startY=if(dir<0)dp(170).toFloat() else -dp(170).toFloat()
+                val interp=android.view.animation.DecelerateInterpolator(1.7f)
+                for(v in listOf(screen,vPoster,vInfoBox,vRail)){
+                    v.animate().cancel()
+                    v.translationX=0f;v.translationY=startY;v.scaleX=0.94f;v.scaleY=0.94f;v.alpha=0.25f
+                    v.animate().translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(240).setInterpolator(interp).start()
+                }
                 if(hitPre==null&&coverUrl.isNotEmpty())showPoster(coverUrl)
-            }
+            }else resetVertDrag(false)
             val pos=a.optLong("position",0L).coerceAtLeast(0)
             val initialLimit=if(isVert)720 else Int.MAX_VALUE
             if(hitPre!=null&&hitWarm!=null){

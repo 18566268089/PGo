@@ -429,3 +429,5 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .tile.batchCard.batchPicked{outline:2px solid var(--accent);outline-offset:2px}
 .batchTick{position:absolute;top:8px;right:8px;z-index:5;width:24px;height:24px;border-radius:50%;border:2px solid #ffffffcc;background:#101218b8;color:#17171a;font-size:14px;font-weight:800;display:grid;place-items:center;pointer-events:none}
 .tile.batchPicked .batchTick{background:var(--accent);border-color:var(--accent)}
+.personRoleBadge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:10px;background:color-mix(in srgb,var(--accent) 16%,var(--bg));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent);font-size:11px;font-weight:600;vertical-align:middle;margin-left:8px}
+#followPerson.followed{background:var(--panel)!important;color:var(--accent)!important;border:1px solid color-mix(in srgb,var(--accent) 55%,transparent)!important}

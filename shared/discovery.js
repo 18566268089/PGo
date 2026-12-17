@@ -4,7 +4,9 @@ function personKey(f){return f.profile?'profile:'+f.profile:(f.author?'author:':
 function updateFollowButton(f){
  const button=$('#followPerson');
  button.hidden=prefs.private;
- button.textContent=following.some(x=>personKey(x)===personKey(f))?'取消关注':'＋ 关注';
+ const on=following.some(x=>personKey(x)===personKey(f));
+ button.textContent=on?'✓ 已关注':'＋ 关注';
+ button.classList.toggle('followed',on);
 }
 function toggleFollow(f){
  if(prefs.private||!(f?.author||f?.kind==='stars[]'))return;

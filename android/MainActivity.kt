@@ -169,6 +169,9 @@ class MainActivity: Activity() {
         web.settings.apply{
             javaScriptEnabled=true
             domStorageEnabled=true
+            setSupportZoom(false)
+            builtInZoomControls=false
+            displayZoomControls=false
             allowFileAccess=false
             allowContentAccess=false
             mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW

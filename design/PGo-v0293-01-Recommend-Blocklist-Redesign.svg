@@ -1,0 +1,258 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 880" width="1160" height="880">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b0c10"/><stop offset="100%" stop-color="#12141c"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffad59"/><stop offset="100%" stop-color="#ff8c42"/></linearGradient>
+    <linearGradient id="pink" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ff6b8b"/><stop offset="100%" stop-color="#ff8f70"/></linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity="0.55"/></filter>
+  </defs>
+
+  <rect width="1160" height="880" fill="url(#bg)"/>
+  <text x="46" y="46" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="22" font-weight="700">PGo · 「推荐算法与屏蔽」设置子页重构设计稿（v0.29.3）</text>
+  <text x="46" y="70" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">4 大模块化圆角卡片（内容偏好 / 权重调优 / 兴趣画像 / 屏蔽管理）· 分段切换 · 视觉滑块 · 零挤压排版</text>
+
+  <!-- ==================== LEFT PHONE: TOP HALF (PREFERENCE + WEIGHTS) ==================== -->
+  <g transform="translate(52, 98)" filter="url(#sh)">
+    <text x="180" y="-10" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">上半屏 · 内容偏好与推荐权重</text>
+    <rect width="360" height="740" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="720" rx="26" fill="#0c0d12"/>
+
+    <!-- Subpage Sticky Header (52px) -->
+    <g transform="translate(10, 40)">
+      <rect width="340" height="52" fill="#0c0d12"/>
+      <line x1="0" y1="52" x2="340" y2="52" stroke="#1d202d"/>
+      <rect x="12" y="11" width="62" height="30" rx="15" fill="#161822"/>
+      <text x="43" y="30" text-anchor="middle" fill="#cfd3e0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12.5">‹ 设置</text>
+      <text x="170" y="31" text-anchor="middle" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="16" font-weight="700">推荐与屏蔽</text>
+      <rect x="282" y="11" width="46" height="30" rx="15" fill="#161822"/>
+      <text x="305" y="30" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="600">完成</text>
+    </g>
+
+    <!-- Card 1: Content Orientation Preference -->
+    <g transform="translate(24, 108)">
+      <text x="2" y="14" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700">内容偏好（首页与为你推荐）</text>
+      <rect y="24" width="312" height="196" rx="18" fill="#161822" stroke="#242736"/>
+
+      <!-- 6-Option Pill Grid (replaces dull select dropdown!) -->
+      <g transform="translate(14, 38)">
+        <rect x="0" y="0" width="90" height="32" rx="16" fill="url(#accent)"/>
+        <text x="45" y="20" text-anchor="middle" fill="#16161a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">自定义筛选</text>
+        <rect x="97" y="0" width="90" height="32" rx="16" fill="#212432"/>
+        <text x="142" y="20" text-anchor="middle" fill="#cfd3e0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">异性恋</text>
+        <rect x="194" y="0" width="90" height="32" rx="16" fill="#212432"/>
+        <text x="239" y="20" text-anchor="middle" fill="#cfd3e0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">全部</text>
+
+        <rect x="0" y="40" width="90" height="32" rx="16" fill="#212432"/>
+        <text x="45" y="60" text-anchor="middle" fill="#cfd3e0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">男同</text>
+        <rect x="97" y="40" width="90" height="32" rx="16" fill="#212432"/>
+        <text x="142" y="60" text-anchor="middle" fill="#cfd3e0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">女同</text>
+        <rect x="194" y="40" width="90" height="32" rx="16" fill="#212432"/>
+        <text x="239" y="60" text-anchor="middle" fill="#cfd3e0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">跨性别</text>
+      </g>
+
+      <line x1="14" y1="126" x2="298" y2="126" stroke="#242736"/>
+      <!-- Toggle Row 1 -->
+      <text x="14" y="154" fill="#eceef5" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13.5">隐藏男同性内容</text>
+      <rect x="256" y="138" width="42" height="24" rx="12" fill="#ffad59"/>
+      <circle cx="286" cy="150" r="9" fill="#16161a"/>
+      <line x1="14" y1="172" x2="298" y2="172" stroke="#202330"/>
+      <!-- Toggle Row 2 -->
+      <text x="14" y="199" fill="#eceef5" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13.5">隐藏女同性内容</text>
+      <rect x="256" y="183" width="42" height="24" rx="12" fill="#282c3d"/>
+      <circle cx="268" cy="195" r="9" fill="#8f96aa"/>
+    </g>
+
+    <!-- Card 2: Recommendation Weights (Presets + Clean Sliders) -->
+    <g transform="translate(24, 346)">
+      <text x="2" y="14" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700">推荐权重（实时影响「为你推荐」）</text>
+      <rect y="24" width="312" height="334" rx="18" fill="#161822" stroke="#242736"/>
+
+      <!-- 4 Preset Segmented Row -->
+      <g transform="translate(14, 38)">
+        <rect width="284" height="34" rx="17" fill="#0f1118"/>
+        <rect x="3" y="3" width="68" height="28" rx="14" fill="url(#accent)"/>
+        <text x="37" y="21" text-anchor="middle" fill="#16161a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">均衡</text>
+        <text x="107" y="21" text-anchor="middle" fill="#9ea5b8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">重兴趣</text>
+        <text x="177" y="21" text-anchor="middle" fill="#9ea5b8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">追关注</text>
+        <text x="247" y="21" text-anchor="middle" fill="#9ea5b8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">强探索</text>
+      </g>
+
+      <!-- Slider 1 -->
+      <g transform="translate(16, 94)">
+        <text x="0" y="14" fill="#eceef5" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">兴趣与喜欢匹配</text>
+        <rect x="234" y="0" width="46" height="20" rx="10" fill="#27201a"/>
+        <text x="257" y="14" text-anchor="middle" fill="#ffad59" font-size="11" font-weight="700">1.4×</text>
+        <rect y="28" width="280" height="5" rx="2.5" fill="#252838"/>
+        <rect y="28" width="196" height="5" rx="2.5" fill="url(#accent)"/>
+        <circle cx="196" cy="30.5" r="8" fill="#fff" stroke="#ffad59" stroke-width="2.5"/>
+      </g>
+
+      <!-- Slider 2 -->
+      <g transform="translate(16, 152)">
+        <text x="0" y="14" fill="#eceef5" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">关注作者优先</text>
+        <rect x="234" y="0" width="46" height="20" rx="10" fill="#27201a"/>
+        <text x="257" y="14" text-anchor="middle" fill="#ffad59" font-size="11" font-weight="700">1.2×</text>
+        <rect y="28" width="280" height="5" rx="2.5" fill="#252838"/>
+        <rect y="28" width="160" height="5" rx="2.5" fill="url(#accent)"/>
+        <circle cx="160" cy="30.5" r="8" fill="#fff" stroke="#ffad59" stroke-width="2.5"/>
+      </g>
+
+      <!-- Slider 3 -->
+      <g transform="translate(16, 210)">
+        <text x="0" y="14" fill="#eceef5" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">新鲜度与热度</text>
+        <rect x="234" y="0" width="46" height="20" rx="10" fill="#27201a"/>
+        <text x="257" y="14" text-anchor="middle" fill="#ffad59" font-size="11" font-weight="700">1.0×</text>
+        <rect y="28" width="280" height="5" rx="2.5" fill="#252838"/>
+        <rect y="28" width="132" height="5" rx="2.5" fill="url(#accent)"/>
+        <circle cx="132" cy="30.5" r="8" fill="#fff" stroke="#ffad59" stroke-width="2.5"/>
+      </g>
+
+      <!-- Slider 4 -->
+      <g transform="translate(16, 268)">
+        <text x="0" y="14" fill="#eceef5" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">多样探索比例</text>
+        <rect x="234" y="0" width="46" height="20" rx="10" fill="#27201a"/>
+        <text x="257" y="14" text-anchor="middle" fill="#ffad59" font-size="11" font-weight="700">0.8×</text>
+        <rect y="28" width="280" height="5" rx="2.5" fill="#252838"/>
+        <rect y="28" width="104" height="5" rx="2.5" fill="url(#accent)"/>
+        <circle cx="104" cy="30.5" r="8" fill="#fff" stroke="#ffad59" stroke-width="2.5"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- ==================== MIDDLE PHONE: BOTTOM HALF (INTEREST PROFILE + BLOCKLIST) ==================== -->
+  <g transform="translate(454, 98)" filter="url(#sh)">
+    <text x="180" y="-10" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">下半屏 · 兴趣画像与屏蔽词管理</text>
+    <rect width="360" height="740" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="720" rx="26" fill="#0c0d12"/>
+
+    <!-- Subpage Sticky Header -->
+    <g transform="translate(10, 40)">
+      <rect width="340" height="52" fill="#0c0d12"/>
+      <line x1="0" y1="52" x2="340" y2="52" stroke="#1d202d"/>
+      <rect x="12" y="11" width="62" height="30" rx="15" fill="#161822"/>
+      <text x="43" y="30" text-anchor="middle" fill="#cfd3e0" font-size="12.5">‹ 设置</text>
+      <text x="170" y="31" text-anchor="middle" fill="#fff" font-size="16" font-weight="700">推荐与屏蔽</text>
+      <rect x="282" y="11" width="46" height="30" rx="15" fill="#161822"/>
+      <text x="305" y="30" text-anchor="middle" fill="#ffad59" font-size="12" font-weight="600">完成</text>
+    </g>
+
+    <!-- Card 3: Interest Profile -->
+    <g transform="translate(24, 108)">
+      <text x="2" y="14" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700">我的兴趣画像</text>
+      <text x="310" y="14" text-anchor="end" fill="#ff8a7a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">清空喜欢</text>
+      <rect y="24" width="312" height="218" rx="18" fill="#161822" stroke="#242736"/>
+      <text x="14" y="48" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">点击标签上的 × 可即时移除跑偏兴趣</text>
+
+      <!-- Interest Tag Chips -->
+      <g transform="translate(14, 62)">
+        <rect x="0" y="0" width="96" height="30" rx="15" fill="#2d1924" stroke="#ff6b8b66"/>
+        <text x="40" y="19" text-anchor="middle" fill="#ff8aa4" font-size="12" font-weight="600">♥ cosplay</text>
+        <text x="84" y="20" text-anchor="middle" fill="#ff6b8b" font-size="13">×</text>
+
+        <rect x="104" y="0" width="84" height="30" rx="15" fill="#2a211b" stroke="#ffad5966"/>
+        <text x="138" y="19" text-anchor="middle" fill="#ffad59" font-size="12" font-weight="600">4k pov</text>
+        <text x="176" y="20" text-anchor="middle" fill="#ffad59" font-size="13">×</text>
+
+        <rect x="196" y="0" width="86" height="30" rx="15" fill="#212432"/>
+        <text x="231" y="19" text-anchor="middle" fill="#dce0ec" font-size="12">japanese</text>
+        <text x="270" y="20" text-anchor="middle" fill="#8f96aa" font-size="13">×</text>
+
+        <rect x="0" y="38" width="76" height="30" rx="15" fill="#212432"/>
+        <text x="31" y="57" text-anchor="middle" fill="#dce0ec" font-size="12">anime</text>
+        <text x="64" y="58" text-anchor="middle" fill="#8f96aa" font-size="13">×</text>
+
+        <rect x="84" y="38" width="92" height="30" rx="15" fill="#212432"/>
+        <text x="122" y="57" text-anchor="middle" fill="#dce0ec" font-size="12">amateur</text>
+        <text x="164" y="58" text-anchor="middle" fill="#8f96aa" font-size="13">×</text>
+      </g>
+
+      <!-- Inline Add Custom Interest Bar -->
+      <g transform="translate(14, 184)">
+        <rect width="284" height="40" rx="20" fill="#0f1118" stroke="#2c3042"/>
+        <text x="16" y="25" fill="#687085" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12.5">手动添加想看的主题或标签…</text>
+        <rect x="216" y="5" width="62" height="30" rx="15" fill="url(#accent)"/>
+        <text x="247" y="24" text-anchor="middle" fill="#16161a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">＋ 添加</text>
+      </g>
+    </g>
+
+    <!-- Card 4: Blocklist Manager -->
+    <g transform="translate(24, 372)">
+      <text x="2" y="14" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700">屏蔽作者、标签与关键词</text>
+      <rect y="24" width="312" height="306" rx="18" fill="#161822" stroke="#242736"/>
+
+      <!-- 3-Segment Kind Switcher (Replaces legacy dropdown!) -->
+      <g transform="translate(14, 38)">
+        <rect width="284" height="34" rx="17" fill="#0f1118"/>
+        <rect x="3" y="3" width="92" height="28" rx="14" fill="#2c1d22" stroke="#ff7b6b66"/>
+        <text x="49" y="21" text-anchor="middle" fill="#ff8a7a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">作者 (2)</text>
+        <text x="142" y="21" text-anchor="middle" fill="#9ea5b8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">标签 (3)</text>
+        <text x="234" y="21" text-anchor="middle" fill="#9ea5b8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">关键词 (1)</text>
+      </g>
+
+      <!-- Inline Add Block Input -->
+      <g transform="translate(14, 86)">
+        <rect width="284" height="40" rx="20" fill="#0f1118" stroke="#2c3042"/>
+        <text x="16" y="25" fill="#687085" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12.5">输入要屏蔽的作者名…</text>
+        <rect x="216" y="5" width="62" height="30" rx="15" fill="#2c1d22" stroke="#ff7b6b66"/>
+        <text x="247" y="24" text-anchor="middle" fill="#ff8a7a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">屏蔽</text>
+      </g>
+
+      <!-- Blocked Chips Area -->
+      <text x="14" y="152" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">已屏蔽列表（点击 × 解除屏蔽）</text>
+      <g transform="translate(14, 166)">
+        <rect x="0" y="0" width="128" height="30" rx="15" fill="#26191e" stroke="#ff7b6b44"/>
+        <text x="54" y="19" text-anchor="middle" fill="#ffb0a6" font-size="12">作者 · Ada Kham</text>
+        <text x="115" y="20" text-anchor="middle" fill="#ff8a7a" font-size="13">×</text>
+
+        <rect x="136" y="0" width="114" height="30" rx="15" fill="#26191e" stroke="#ff7b6b44"/>
+        <text x="184" y="19" text-anchor="middle" fill="#ffb0a6" font-size="12">标签 · vr-3d</text>
+        <text x="238" y="20" text-anchor="middle" fill="#ff8a7a" font-size="13">×</text>
+
+        <rect x="0" y="40" width="142" height="30" rx="15" fill="#26191e" stroke="#ff7b6b44"/>
+        <text x="61" y="59" text-anchor="middle" fill="#ffb0a6" font-size="12">关键词 · compilation</text>
+        <text x="129" y="60" text-anchor="middle" fill="#ff8a7a" font-size="13">×</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- ==================== RIGHT SPEC PANEL ==================== -->
+  <g transform="translate(854, 98)">
+    <rect width="258" height="740" rx="22" fill="#141620" stroke="#262938" stroke-width="1.2"/>
+    <text x="18" y="34" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15.5" font-weight="700">核心重构要点</text>
+
+    <g transform="translate(18, 58)" font-family="Segoe UI, Microsoft YaHei, sans-serif">
+      <circle cx="6" cy="7" r="4" fill="#ffad59"/>
+      <text x="18" y="11" fill="#fff" font-size="13" font-weight="700">1. 四大独立圆角卡片</text>
+      <text x="18" y="31" fill="#8f96aa" font-size="11.5">将原本散落一长串的标题、</text>
+      <text x="18" y="48" fill="#8f96aa" font-size="11.5">下拉框、滑块和输入框收纳</text>
+      <text x="18" y="65" fill="#8f96aa" font-size="11.5">为 4 张 18px 圆角模块卡，</text>
+      <text x="18" y="82" fill="#8f96aa" font-size="11.5">视觉呼吸感大幅提升。</text>
+
+      <circle cx="6" cy="116" r="4" fill="#ffad59"/>
+      <text x="18" y="120" fill="#fff" font-size="13" font-weight="700">2. 胶囊网格替代丑下拉框</text>
+      <text x="18" y="140" fill="#8f96aa" font-size="11.5">内容偏好 6 选项改为 3×2</text>
+      <text x="18" y="157" fill="#8f96aa" font-size="11.5">直观胶囊按钮，一键切换；</text>
+      <text x="18" y="174" fill="#8f96aa" font-size="11.5">屏蔽类型（作者/标签/关键词）</text>
+      <text x="18" y="191" fill="#8f96aa" font-size="11.5">改为 3 等分圆角分段器。</text>
+
+      <circle cx="6" cy="225" r="4" fill="#ffad59"/>
+      <text x="18" y="229" fill="#fff" font-size="13" font-weight="700">3. 权重预设 + 数值气泡滑块</text>
+      <text x="18" y="249" fill="#8f96aa" font-size="11.5">4 预设做成统一圆角分段器，</text>
+      <text x="18" y="266" fill="#8f96aa" font-size="11.5">每条滑块右侧配有暖橙倍</text>
+      <text x="18" y="283" fill="#8f96aa" font-size="11.5">率徽章（如 1.4×），拖动</text>
+      <text x="18" y="300" fill="#8f96aa" font-size="11.5">手感更直观精准。</text>
+
+      <circle cx="6" cy="334" r="4" fill="#ffad59"/>
+      <text x="18" y="338" fill="#fff" font-size="13" font-weight="700">4. 内嵌式胶囊输入条</text>
+      <text x="18" y="358" fill="#8f96aa" font-size="11.5">「添加兴趣」与「添加屏蔽」</text>
+      <text x="18" y="375" fill="#8f96aa" font-size="11.5">均采用圆角搜索框内嵌右侧</text>
+      <text x="18" y="392" fill="#8f96aa" font-size="11.5">按钮设计；「清空喜欢」移</text>
+      <text x="18" y="409" fill="#8f96aa" font-size="11.5">至标题右上角，不再拥挤。</text>
+
+      <circle cx="6" cy="443" r="4" fill="#ffad59"/>
+      <text x="18" y="447" fill="#fff" font-size="13" font-weight="700">5. 色彩语义清晰区分</text>
+      <text x="18" y="467" fill="#8f96aa" font-size="11.5">• 喜欢/自定义兴趣：暖橙/粉</text>
+      <text x="18" y="484" fill="#8f96aa" font-size="11.5">• 屏蔽条目：暗红柔和警示色</text>
+      <text x="18" y="501" fill="#8f96aa" font-size="11.5">• 100% 保留原有数据与逻辑</text>
+    </g>
+  </g>
+</svg>

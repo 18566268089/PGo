@@ -53,10 +53,11 @@ function parseProfile(html,ref){
  const sameSlug=target&&ref.profile&&target.profile.split('/')[1]===ref.profile.split('/')[1]&&/^(model|pornstar)\//.test(target.profile)&&/^(model|pornstar)\//.test(ref.profile);
  if(target&&target.profile!==ref.profile&&!sameSlug)throw Error('主页地址不匹配，请粘贴官网实际链接。');
  const weekly=ref.tab==='weekly';
- const excluded=weekly?/recommend|related|suggest|sponsor|sidebar|recentlyViewed|advertisement/i:
-  /recommend|related|suggest|playlist|popular|similar|featured|recentlyViewed|sponsor|favorite|watchLater|sidebar|trending|likedVideos/i;
+ const excluded=weekly?/recommend|related|suggest|sponsor|sidebar|recentlyViewed|advertisement|header|nav|footer|menu|dropdown/i:
+  /recommend|related|suggest|playlist|popular|similar|featured|recentlyViewed|sponsor|favorite|watchLater|sidebar|trending|likedVideos|header|nav|footer|menu|dropdown|promo|carousel|slider|watched|hotVideo|topVideo|mostViewed|bestVideo|network|adContainer|premium|liveCam/i;
  function blocked(el){
   for(let p=el;p;p=p.parentElement){
+   if(/^(HEADER|NAV|FOOTER|ASIDE)$/i.test(p.tagName||''))return true;
    if(excluded.test(p.id+' '+p.className))return true;
   }
   return false;
@@ -68,10 +69,14 @@ function parseProfile(html,ref){
   return el.querySelector('a[href*="view_video.php"],[data-video-vkey],[data-viewkey],a[href*="/embed/"]');
  });
  const rows=new Map(),seen=new Set();
+ const isPersonalModel=!weekly&&ref.profile&&/^(model|users)\//.test(ref.profile);
+ const targetSlug=isPersonalModel?ref.profile.split('/')[1].toLowerCase():'';
  let total=null;
  for(const list of lists){
   const count=list.getAttribute('data-total');
   if(/^\d+$/.test(count))total=Math.max(total||0,Number(count));
+  const batch=[];
+  let foreignCount=0,knownCount=0;
   for(const a of list.querySelectorAll('a[href*="view_video.php"],[data-video-vkey],[data-viewkey],a[href*="/embed/"]')){
    if(seen.has(a)||blocked(a))continue;
    seen.add(a);
@@ -95,13 +100,26 @@ function parseProfile(html,ref){
       if(value)for(const part of value.split(/,\s+(?=https?:|\/)/))thumbs.push(part.trim().split(/\s+/)[0]);
      }
     }
-    const old=rows.get(url);
     const mediabook=box.querySelector('[data-mediabook]')?.getAttribute('data-mediabook')||img?.getAttribute('data-mediabook')||a.getAttribute('data-mediabook')||'';
     const author=window.pgoCredits?window.pgoCredits.cardAuthor(box,ref):
       weekly?box.querySelector('.usernameWrap a,.username a,a[href*="/model/"],a[href*="/channels/"]')?.textContent.trim():undefined;
-    rows.set(url,{url,title:old?.title||title,author:old?.author||author,duration:old?.duration||box.querySelector('.duration')?.textContent.trim(),
-     mediabook:old?.mediabook||mediabook,thumbs:[...new Set([...(old?.thumbs||[]),...thumbs])]});
+    if(isPersonalModel&&author){
+     const aUrl=typeof author==='object'?author.url:'';
+     const aRef=aUrl&&profileRef(aUrl);
+     const aSlug=aRef?aRef.profile.split('/')[1].toLowerCase():'';
+     if(aSlug){
+      knownCount++;
+      if(aSlug!==targetSlug){foreignCount++;continue}
+     }
+    }
+    batch.push({url,title,author,duration:box.querySelector('.duration')?.textContent.trim(),mediabook,thumbs});
    }catch{}
+  }
+  if(isPersonalModel&&knownCount>=3&&foreignCount/knownCount>=0.6)continue;
+  for(const item of batch){
+   const old=rows.get(item.url);
+   rows.set(item.url,{url:item.url,title:old?.title||item.title,author:old?.author||item.author,duration:old?.duration||item.duration,
+    mediabook:old?.mediabook||item.mediabook,thumbs:[...new Set([...(old?.thumbs||[]),...item.thumbs])]});
   }
  }
  if(!rows.size)throw Error(weekly?'公开周榜没有可识别的视频，请检查官网访问状态。':'没有识别到公开作品列表，请核对主页链接或检查官网访问状态。');
@@ -115,7 +133,26 @@ function parseProfile(html,ref){
  const hasNextLink=!!root.querySelector('.page_next:not(.disabled) a,a.orangeButton[href*="page="],link[rel="next"],.pagination3 .page_next a');
  const items=normalize({videos:[...rows.values()]});
  const hasMore=hasNextLink||(total!=null?items.length<total:items.length>=20);
- return {items,total,hasMore,sections:lists.length,alias:target?.tab==='videos'&&/\/videos\/?(?:\?|$)/.test(canonicalLink),resolvedProfile:sameSlug?target.profile:null};
+ const pickImg=el=>{
+  if(!el)return '';
+  for(const k of ['data-src','data-thumb_url','data-thumb-url','data-original','data-lazy-src','src','content']){
+   const u=el.getAttribute?.(k);
+   if(u&&/^https?:\/\//i.test(u)&&!/(?:placeholder|transparent|blank|spacer|default-avatar|no-avatar|no_avatar)\.(?:gif|png|jpg|webp)/i.test(u))return u;
+  }
+  const st=el.getAttribute?.('style')||'';
+  const bm=st.match(/url\((['"]?)(https?:\/\/[^'")]+)\1\)/i);
+  if(bm&&!/(?:placeholder|transparent|blank|spacer)/i.test(bm[2]))return bm[2];
+  return '';
+ };
+ const avatarEl=root.querySelector('#getAvatar,.avatarPosition img,.profileUserAvatar img,.userAvatar img,.avatar img,.thumbImage img,img.avatar');
+ const avatar=pickImg(avatarEl);
+ const bannerEl=root.querySelector('#coverPictureDefault,.coverImage img,.profileCover img,.bannerImage img,.channelCover img,.coverWrapper img,.coverImage,.profileCover,.coverWrapper');
+ let banner=pickImg(bannerEl);
+ if(!banner){
+  const og=pickImg(root.querySelector('meta[property="og:image"]'));
+  if(og&&og!==avatar)banner=og;
+ }
+ return {items,total,hasMore,avatar,banner,sections:lists.length,alias:target?.tab==='videos'&&/\/videos\/?(?:\?|$)/.test(canonicalLink),resolvedProfile:sameSlug?target.profile:null};
 }
 async function getProfilePage(ref,n,signal,trace,retry=0){
  const params=new URLSearchParams({kind:'profile',value:ref.profile,tab:ref.tab,page:n,...(retry?{reconnect:'1'}:{})});
@@ -151,13 +188,38 @@ async function loadProfile(ref,n,append){
  $('#profile').hidden=$('#profileActions').hidden=$('#profileLink').hidden=$('#diagnose').hidden=false;
  $('#authorTabs').hidden=$('#homeMode').hidden=sort.hidden=$('#reportPreview').hidden=true;
  $('#profileLink').href=ref.url;$('#web').href=ref.url+'/videos'+(ref.tab==='uploads'?'/upload':'');
- $('#personName').textContent=ref.label+' · '+ref.value;
- $('#avatar').textContent=Array.from(ref.value)[0].toUpperCase();
- if(window.pgoCredits&&ref.avatar&&!prefs.private){
-  const img=new Image();img.alt='';img.referrerPolicy='no-referrer';
-  img.onload=()=>{if(controller===current&&!prefs.private)$('#avatar').replaceChildren(img)};
-  img.src=ref.avatar;
+ $('#personName').textContent=ref.value;
+ let roleBadge=$('#personRole');
+ if(!roleBadge&&typeof document.createElement==='function'&&$('#personName')?.after){
+  roleBadge=node('span','personRoleBadge','');roleBadge.id='personRole';
+  $('#personName').after(roleBadge);
  }
+ if(roleBadge)roleBadge.textContent=ref.label||'作者';
+ $('#avatar').textContent=Array.from(ref.value)[0].toUpperCase();
+ const applyProfileMedia=(avUrl,bnUrl,fallbackThumb)=>{
+  const prof=$('#profile');
+  if(!prof)return;
+  if(prefs.private){
+   prof.classList.remove('hasBanner','hasFallbackBanner');
+   prof.style?.removeProperty?.('--profile-banner');
+   return;
+  }
+  if(avUrl){
+   const img=new Image();img.alt='';img.referrerPolicy='no-referrer';
+   img.onload=()=>{if(controller===current&&!prefs.private)$('#avatar').replaceChildren(img)};
+   img.src=avUrl;
+  }
+  const bgUrl=bnUrl||fallbackThumb||'';
+  if(bgUrl){
+   prof.style?.setProperty?.('--profile-banner','url("'+bgUrl.replace(/"/g,'\\"')+'")');
+   prof.classList.toggle('hasBanner',!!bnUrl);
+   prof.classList.toggle('hasFallbackBanner',!bnUrl&&!!fallbackThumb);
+  }else{
+   prof.classList.remove('hasBanner','hasFallbackBanner');
+   prof.style?.removeProperty?.('--profile-banner');
+  }
+ };
+ if(!append)applyProfileMedia(ref.avatar,ref.banner,'');
  $('#match').textContent=ref.guessed?'主页地址由名称推测，请通过「官网个人页」核对账号。':'已按官网主页地址查询。';
  $('#starProfile').hidden=ref.profile.startsWith('pornstar/');
  $('#heading').textContent=ref.tab==='uploads'?'上传作品':'主页视频';
@@ -183,7 +245,9 @@ async function loadProfile(ref,n,append){
    finally{clearTimeout(wait);current.signal.removeEventListener('abort',stop)}
    if(controller!==current)return;
   }
-  activeFilter={...ref,...(result.resolvedProfile?{profile:result.resolvedProfile,url:'https://www.pornhub.com/'+result.resolvedProfile}:{}),tab:result.tab};
+  const bestAvatar=result.avatar||ref.avatar||'';
+  const bestBanner=result.banner||ref.banner||'';
+  activeFilter={...ref,...(result.resolvedProfile?{profile:result.resolvedProfile,url:'https://www.pornhub.com/'+result.resolvedProfile}:{}),...(bestAvatar?{avatar:bestAvatar}:{}),...(bestBanner?{banner:bestBanner}:{}),tab:result.tab};
   const ids=new Set(profileItems.map(i=>i.page));
   const added=result.items.filter(i=>!ids.has(i.page));
   trace.push('作品页 '+n+' · 解析 '+result.items.length+' · 新增 '+added.length);
@@ -191,6 +255,11 @@ async function loadProfile(ref,n,append){
    profileItems.push(...added);page=n;
    grid.append(...added.map((item,i)=>card(item,!append&&i<4)));syncButtons();
    more=n<999&&(result.hasMore!==false);
+  }
+  if(!append)applyProfileMedia(bestAvatar,bestBanner,profileItems[0]?.thumb||'');
+  if(bestAvatar&&Array.isArray(following)){
+   const fi=following.findIndex(x=>personKey(x)===personKey(activeFilter));
+   if(fi>=0&&!following[fi].avatar){following[fi].avatar=bestAvatar;persist()}
   }
   window.desktopUI?.profile(activeFilter);
   const uploads=result.tab==='uploads';
