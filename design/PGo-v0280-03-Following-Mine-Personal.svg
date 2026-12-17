@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 900" width="1240" height="900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b0c10"/><stop offset="100%" stop-color="#11131b"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffad59"/><stop offset="100%" stop-color="#ff8c42"/></linearGradient>
+    <linearGradient id="heroCard" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2b1e16"/><stop offset="100%" stop-color="#161822"/></linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity="0.55"/></filter>
+  </defs>
+  <rect width="1240" height="900" fill="url(#bg)"/>
+  <text x="44" y="44" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="22" font-weight="700">PGo Design System 2.0 · 03 个人空间（我的关注 / 我的中心 / 收藏·历史·队列统一页）</text>
+  <text x="44" y="68" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">统一 52px 顶栏 + 34px 圆形纯图标 + 卡片分层视觉 · 收藏夹/历史/队列全支持一键竖屏连刷与批量管理</text>
+
+  <!-- ==================== SCREEN 1: FOLLOWING HUB ==================== -->
+  <g transform="translate(44, 96)" filter="url(#sh)">
+    <text x="180" y="-10" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">⑦ 我的关注（动态聚合 + 身份筛选 + 防误触）</text>
+    <rect width="360" height="752" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="732" rx="26" fill="#0c0d12"/>
+    <g transform="translate(10, 42)">
+      <text x="16" y="33" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="700">我的关注</text>
+      <rect x="104" y="16" width="30" height="20" rx="10" fill="#1c1f2b"/>
+      <text x="119" y="30" text-anchor="middle" fill="#ffad59" font-size="11.5" font-weight="700">12</text>
+      <circle cx="274" cy="26" r="17" fill="#161822"/>
+      <circle cx="272.5" cy="24.5" r="5.5" fill="none" stroke="#d9dce6" stroke-width="1.7"/>
+      <line x1="276.8" y1="28.8" x2="280.5" y2="32.5" stroke="#d9dce6" stroke-width="1.7" stroke-linecap="round"/>
+      <circle cx="316" cy="26" r="17" fill="#27201a" stroke="#ffad5955"/>
+      <path d="M316 20 V32 M310 26 H322" stroke="#ffad59" stroke-width="1.9" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(24, 102)">
+      <rect width="312" height="70" rx="18" fill="url(#heroCard)" stroke="#ffad5944"/>
+      <circle cx="34" cy="35" r="19" fill="#ffad5922" stroke="#ffad5955"/>
+      <path d="M29 29 L41 35 L29 41 Z" fill="#ffad59"/>
+      <text x="64" y="31" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">关注作者最新动态</text>
+      <text x="64" y="49" fill="#9ea5b8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">汇总 12 位关注新作 · 支持竖屏连刷</text>
+      <rect x="236" y="20" width="64" height="30" rx="15" fill="url(#accent)"/>
+      <text x="268" y="39" text-anchor="middle" fill="#16161a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">查看 ›</text>
+    </g>
+    <g transform="translate(24, 184)">
+      <rect width="68" height="28" rx="14" fill="#ffad59"/><text x="34" y="18" text-anchor="middle" fill="#16161a" font-size="11.5" font-weight="700">全部 12</text>
+      <rect x="76" width="60" height="28" rx="14" fill="#161822"/><text x="106" y="18" text-anchor="middle" fill="#b7bdd0" font-size="11.5">作者 7</text>
+      <rect x="144" width="70" height="28" rx="14" fill="#161822"/><text x="179" y="18" text-anchor="middle" fill="#b7bdd0" font-size="11.5">出演者 3</text>
+      <rect x="222" width="60" height="28" rx="14" fill="#161822"/><text x="252" y="18" text-anchor="middle" fill="#b7bdd0" font-size="11.5">频道 2</text>
+    </g>
+    <g transform="translate(24, 224)">
+      <rect width="312" height="64" rx="16" fill="#161822" stroke="#242736"/>
+      <circle cx="32" cy="32" r="20" fill="#b84a62"/><text x="32" y="38" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">P</text>
+      <text x="64" y="28" fill="#fff" font-size="14" font-weight="700">Purple Bitch</text>
+      <text x="64" y="46" fill="#8b92a6" font-size="11">pornstar/purple-bitch</text>
+      <circle cx="288" cy="32" r="15" fill="#212432"/><circle cx="282" cy="32" r="1.4" fill="#9ea5b8"/><circle cx="288" cy="32" r="1.4" fill="#9ea5b8"/><circle cx="294" cy="32" r="1.4" fill="#9ea5b8"/>
+      <g transform="translate(0, 74)">
+        <rect width="312" height="64" rx="16" fill="#161822" stroke="#242736"/>
+        <circle cx="32" cy="32" r="20" fill="#5e4bb8"/><text x="32" y="38" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">E</text>
+        <text x="64" y="28" fill="#fff" font-size="14" font-weight="700">Eva Elfie</text>
+        <text x="64" y="46" fill="#8b92a6" font-size="11">model/eva-elfie</text>
+        <circle cx="288" cy="32" r="15" fill="#212432"/><circle cx="282" cy="32" r="1.4" fill="#9ea5b8"/><circle cx="288" cy="32" r="1.4" fill="#9ea5b8"/><circle cx="294" cy="32" r="1.4" fill="#9ea5b8"/>
+      </g>
+    </g>
+    <g transform="translate(10, 680)">
+      <rect width="340" height="62" fill="#12141c"/><line x1="0" y1="0" x2="340" y2="0" stroke="#242736"/>
+      <text x="43" y="44" text-anchor="middle" fill="#7d8499" font-size="11">首页</text>
+      <text x="128" y="44" text-anchor="middle" fill="#7d8499" font-size="11">发现</text>
+      <text x="212" y="44" text-anchor="middle" fill="#ffad59" font-size="11" font-weight="700">关注</text>
+      <text x="297" y="44" text-anchor="middle" fill="#7d8499" font-size="11">我的</text>
+    </g>
+  </g>
+
+  <!-- ==================== SCREEN 2: MINE HUB ==================== -->
+  <g transform="translate(440, 96)" filter="url(#sh)">
+    <text x="180" y="-10" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">⑧ 「我的」中心（4 宫格 + 离线 + 收藏夹 + 历史）</text>
+    <rect width="360" height="752" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="732" rx="26" fill="#0c0d12"/>
+    <!-- 52px Top Bar -->
+    <g transform="translate(10, 42)">
+      <text x="16" y="33" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="700">我的</text>
+      <!-- Privacy + Settings 34px Circle Icons -->
+      <circle cx="274" cy="26" r="17" fill="#161822"/>
+      <path d="M266 26 Q274 18 282 26 Q274 34 266 26 Z" fill="none" stroke="#d9dce6" stroke-width="1.6"/>
+      <circle cx="274" cy="26" r="2.2" fill="#d9dce6"/>
+      <circle cx="316" cy="26" r="17" fill="#161822"/>
+      <circle cx="316" cy="26" r="3" fill="none" stroke="#d9dce6" stroke-width="1.6"/>
+      <path d="M316 17 V19.5 M316 32.5 V35 M307 26 H309.5 M322.5 26 H325" stroke="#d9dce6" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+
+    <!-- 4 Quick Action Tiles (Uniform Grid) -->
+    <g transform="translate(24, 102)">
+      <rect x="0" width="72" height="68" rx="16" fill="#161822" stroke="#242736"/>
+      <circle cx="36" cy="26" r="9" fill="none" stroke="#ffad59" stroke-width="1.6"/>
+      <path d="M36 22 V26.5 L39 28" fill="none" stroke="#ffad59" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="36" y="54" text-anchor="middle" fill="#e6e8f0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">观看历史</text>
+
+      <rect x="80" width="72" height="68" rx="16" fill="#161822" stroke="#242736"/>
+      <path d="M106 21 H126 M106 26 H120 M106 31 H116" stroke="#70b5ff" stroke-width="1.8" stroke-linecap="round"/>
+      <text x="116" y="54" text-anchor="middle" fill="#e6e8f0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">播放队列</text>
+
+      <rect x="160" width="72" height="68" rx="16" fill="#161822" stroke="#242736"/>
+      <path d="M186 20 H194 L197 23 H206 V33 H186 Z" fill="none" stroke="#5ce0c8" stroke-width="1.6"/>
+      <text x="196" y="54" text-anchor="middle" fill="#e6e8f0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">本地视频</text>
+
+      <rect x="240" width="72" height="68" rx="16" fill="#161822" stroke="#242736"/>
+      <path d="M270 30 L282 22 M272 22 L276 20 M276 32 L280 30" stroke="#c3a6ff" stroke-width="1.8" stroke-linecap="round"/>
+      <text x="276" y="54" text-anchor="middle" fill="#e6e8f0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">链接播放</text>
+    </g>
+
+    <!-- Offline Downloads Banner -->
+    <g transform="translate(24, 184)">
+      <rect width="312" height="58" rx="16" fill="#161822" stroke="#262938"/>
+      <circle cx="30" cy="29" r="17" fill="#27201a"/>
+      <path d="M30 21 V33 M25 28.5 L30 33.5 L35 28.5 M23 36 H37" fill="none" stroke="#ffad59" stroke-width="1.7" stroke-linecap="round"/>
+      <text x="58" y="26" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">下载管理与离线库</text>
+      <text x="58" y="44" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">2 个下载中 · 18 部已离线保存</text>
+      <text x="296" y="34" text-anchor="end" fill="#62687d" font-size="18">›</text>
+    </g>
+
+    <!-- Favorites Folder Strip -->
+    <g transform="translate(24, 260)">
+      <text x="0" y="16" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15" font-weight="700">收藏夹</text>
+      <text x="312" y="16" text-anchor="end" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">全部管理 ›</text>
+      <g transform="translate(0, 28)">
+        <rect width="148" height="96" rx="14" fill="#231c2c" stroke="#312840"/>
+        <rect x="8" y="68" width="44" height="20" rx="10" fill="#00000099"/>
+        <text x="30" y="82" text-anchor="middle" fill="#fff" font-size="10.5">26 部</text>
+        <text x="4" y="114" fill="#f4f5f8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="600">默认收藏</text>
+        <g transform="translate(160, 0)">
+          <rect width="148" height="96" rx="14" fill="#1c2730" stroke="#283947"/>
+          <rect x="8" y="68" width="44" height="20" rx="10" fill="#00000099"/>
+          <text x="30" y="82" text-anchor="middle" fill="#fff" font-size="10.5">14 部</text>
+          <text x="4" y="114" fill="#f4f5f8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="600">Cosplay 精选</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- Recent History Horizontal Strip -->
+    <g transform="translate(24, 424)">
+      <text x="0" y="16" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15" font-weight="700">最近观看</text>
+      <text x="312" y="16" text-anchor="end" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12">全部历史 ›</text>
+      <g transform="translate(0, 28)">
+        <rect width="148" height="86" rx="12" fill="#241e2a"/>
+        <rect x="0" y="83" width="96" height="3" fill="#ffad59"/>
+        <text x="2" y="104" fill="#e6e8f0" font-size="11.5">Cosplay Studio 4K…</text>
+        <g transform="translate(160, 0)">
+          <rect width="148" height="86" rx="12" fill="#1e252e"/>
+          <rect x="0" y="83" width="48" height="3" fill="#ffad59"/>
+          <text x="2" y="104" fill="#e6e8f0" font-size="11.5">Evening Dance Clip…</text>
+        </g>
+      </g>
+    </g>
+
+    <g transform="translate(10, 680)">
+      <rect width="340" height="62" fill="#12141c"/><line x1="0" y1="0" x2="340" y2="0" stroke="#242736"/>
+      <text x="43" y="44" text-anchor="middle" fill="#7d8499" font-size="11">首页</text>
+      <text x="128" y="44" text-anchor="middle" fill="#7d8499" font-size="11">发现</text>
+      <text x="212" y="44" text-anchor="middle" fill="#7d8499" font-size="11">关注</text>
+      <text x="297" y="44" text-anchor="middle" fill="#ffad59" font-size="11" font-weight="700">我的</text>
+    </g>
+  </g>
+
+  <!-- ==================== SCREEN 3: PERSONAL LIST (FAVORITES / HISTORY / QUEUE) ==================== -->
+  <g transform="translate(836, 96)" filter="url(#sh)">
+    <text x="180" y="-10" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">⑨ 收藏夹 / 历史 / 队列（统一顶栏 + 竖屏连刷 + 批量）</text>
+    <rect width="360" height="752" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="732" rx="26" fill="#0c0d12"/>
+    <!-- Unified 52px Top Bar -->
+    <g transform="translate(10, 42)">
+      <text x="16" y="33" fill="#fff" font-size="22">‹</text>
+      <text x="40" y="33" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="18.5" font-weight="700">收藏夹</text>
+      <rect x="104" y="16" width="30" height="20" rx="10" fill="#1c1f2b"/>
+      <text x="119" y="30" text-anchor="middle" fill="#9ea5b8" font-size="11" font-weight="600">26</text>
+      <!-- Uniform 34px Vertical Icon (One-tap vertical binge!) -->
+      <circle cx="314" cy="26" r="17" fill="#27201a" stroke="#ffad5955"/>
+      <rect x="309" y="17.5" width="10" height="17" rx="2" fill="none" stroke="#ffad59" stroke-width="1.6"/>
+      <path d="M312.5 23 L316.5 26 L312.5 29 Z" fill="#ffad59"/>
+    </g>
+
+    <!-- Folder Switcher Pills -->
+    <g transform="translate(24, 100)">
+      <rect width="92" height="30" rx="15" fill="#ffad59"/><text x="46" y="19" text-anchor="middle" fill="#16161a" font-size="12" font-weight="700">默认收藏 26</text>
+      <rect x="100" width="104" height="30" rx="15" fill="#161822"/><text x="152" y="19" text-anchor="middle" fill="#b7bdd0" font-size="12">Cosplay 14</text>
+      <rect x="212" width="60" height="30" rx="15" fill="#161822"/><text x="242" y="19" text-anchor="middle" fill="#ffad59" font-size="12">＋ 新建</text>
+    </g>
+
+    <!-- Single-Row Tool Pills: Sort + Batch Manage + Rename/Delete overflow -->
+    <g transform="translate(24, 142)">
+      <rect width="92" height="30" rx="15" fill="#161822"/><text x="46" y="19" text-anchor="middle" fill="#e6e8f0" font-size="11.5">时长最长 ▾</text>
+      <rect x="100" width="84" height="30" rx="15" fill="#27201a" stroke="#ffad5966"/><text x="142" y="19" text-anchor="middle" fill="#ffad59" font-size="11.5" font-weight="700">退出批量</text>
+      <rect x="192" width="60" height="30" rx="15" fill="#161822"/><text x="222" y="19" text-anchor="middle" fill="#8b92a6" font-size="11.5">重命名</text>
+    </g>
+
+    <!-- Batch Action Bar -->
+    <g transform="translate(24, 184)">
+      <rect width="312" height="44" rx="14" fill="#231c18" stroke="#ffad5955"/>
+      <text x="14" y="26" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12.5" font-weight="700">已选 2 部</text>
+      <rect x="96" y="9" width="50" height="26" rx="10" fill="#161822"/><text x="121" y="26" text-anchor="middle" fill="#e6e8f0" font-size="11">全选</text>
+      <rect x="154" y="9" width="66" height="26" rx="10" fill="#161822"/><text x="187" y="26" text-anchor="middle" fill="#e6e8f0" font-size="11">移动到…</text>
+      <rect x="228" y="9" width="72" height="26" rx="10" fill="#2c1d22" stroke="#ff7b6b55"/><text x="264" y="26" text-anchor="middle" fill="#ff8a7a" font-size="11" font-weight="700">移出收藏</text>
+    </g>
+
+    <!-- Multi-Select Cards Grid -->
+    <g transform="translate(24, 242)">
+      <!-- Picked Card 1 -->
+      <rect width="150" height="90" rx="12" fill="#261f32" stroke="#ffad59" stroke-width="2"/>
+      <circle cx="132" cy="18" r="11" fill="#ffad59"/><text x="132" y="22" text-anchor="middle" fill="#16161a" font-size="12" font-weight="800">✓</text>
+      <text x="2" y="108" fill="#fff" font-size="12" font-weight="600">Cosplay Studio 4K…</text>
+      <!-- Picked Card 2 -->
+      <g transform="translate(162, 0)">
+        <rect width="150" height="90" rx="12" fill="#1e2833" stroke="#ffad59" stroke-width="2"/>
+        <circle cx="132" cy="18" r="11" fill="#ffad59"/><text x="132" y="22" text-anchor="middle" fill="#16161a" font-size="12" font-weight="800">✓</text>
+        <text x="2" y="108" fill="#fff" font-size="12" font-weight="600">Evening Routine HD…</text>
+      </g>
+      <!-- Unpicked Card 3 -->
+      <g transform="translate(0, 136)">
+        <rect width="150" height="90" rx="12" fill="#222029"/>
+        <circle cx="132" cy="18" r="11" fill="#00000088" stroke="#ffffffaa" stroke-width="1.5"/>
+        <text x="2" y="108" fill="#b7bdd0" font-size="12">Weekend Special…</text>
+      </g>
+    </g>
+  </g>
+</svg>

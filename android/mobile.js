@@ -31,7 +31,20 @@ const catSearchBtn=button('',()=>{
 new MutationObserver(()=>{if(body.classList.contains('catFeed')){const cnt=listCache?.all?.length||grid.children.length;catCount.hidden=!(cnt>0);if(cnt>0)catCount.textContent=String(cnt)}}).observe(grid,{childList:true});
 catSearchBtn.id='catSearchBtn';catSearchBtn.hidden=true;catSearchBtn.setAttribute('aria-label','搜索');
 catSearchBtn.innerHTML='<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>';
-top.append(back,brand,heading,catCount,vEntry,catSearchBtn,history,past,privacy,settings);
+let followSearchOpen=false,followQuery='',followRole='all';
+const followSearchBtn=button('',()=>{
+ followSearchOpen=!followSearchOpen;
+ if(!followSearchOpen)followQuery='';
+ followSearchBtn.classList.toggle('on',followSearchOpen);
+ renderShelf();
+ if(followSearchOpen)setTimeout(()=>$('#followFilterInput')?.focus(),40);
+});
+followSearchBtn.id='followSearchBtn';followSearchBtn.hidden=true;followSearchBtn.setAttribute('aria-label','筛选已关注作者');
+followSearchBtn.innerHTML='<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>';
+const followAddBtn=button('',()=>{$('#people').click()});
+followAddBtn.id='followAddBtn';followAddBtn.hidden=true;followAddBtn.setAttribute('aria-label','搜索发现新作者');
+followAddBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+top.append(back,brand,heading,catCount,vEntry,catSearchBtn,followSearchBtn,followAddBtn,history,past,privacy,settings);
 const retryBtn=$('#retry');
 if(retryBtn){
  retryBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>';
@@ -53,14 +66,13 @@ function panel(id){
  const id=destinations[i];
  dock.append(button(label,i<2?click(id):()=>panel(id),['discover','browse','following','people'][i]));
 });
-const tabButtons=['推荐','为你推荐','热门','最新'].map((s,i)=>button(s,()=>{
- input.value='';load('',1,['featured','weekly','weekly','newest'][i],null,i===1);
+const tabButtons=['为你推荐','推荐','热门','最新'].map((s,i)=>button(s,()=>{
+ input.value='';load('',1,['weekly','featured','weekly','newest'][i],null,i===0);
 }));
-tabs.append(...tabButtons,button('',click('settings'),'settings'));
-tabs.lastChild.setAttribute('aria-label','筛选偏好');
+tabs.append(...tabButtons);
 const categoryTabs=block('categoryTabs',$('#catalog'));
 let category=0;
-['分类','标签','作者与出演者'].forEach((s,i)=>categoryTabs.append(button(s,()=>$('#'+['cats','tags','people'][i]).click())));
+['分类','标签','作者与频道'].forEach((s,i)=>categoryTabs.append(button(s,()=>$('#'+['cats','tags','people'][i]).click())));
 for(const [i,id] of ['cats','tags','people'].entries()){
  $('#'+id).addEventListener('click',()=>{category=i;sync()});
 }
@@ -88,23 +100,108 @@ function suggestions(){
   extra.append(list);
  }
 }
+let followItemDlg=null;
+function openFollowMenu(f){
+ if(!followItemDlg){
+  followItemDlg=node('dialog','sheetDialog','');followItemDlg.id='followItemMenu';
+  followItemDlg.onclick=e=>{if(e.target===followItemDlg)followItemDlg.close()};
+  body.append(followItemDlg);
+ }
+ const box=node('div','sheetMenuBox','');
+ box.append(node('div','sheetMenuTitle',f.value),node('small','sheetMenuSub',(f.label||'作者')+(f.profile?' · '+f.profile:'')));
+ const addAct=(lbl,cls,fn)=>{
+  const b=button(lbl,()=>{followItemDlg.close();fn()});
+  if(cls)b.className=cls;
+  box.append(b);
+ };
+ addAct('进入作者主页','',()=>{
+  if(f.profile)loadProfile({...profileRef('https://www.pornhub.com/'+f.profile),...f},1,false);
+  else selectFilter(f);
+ });
+ addAct('搜索该作者相关视频','accent',()=>{input.value=f.value;$('header form').requestSubmit()});
+ addAct('取消关注','danger',()=>{toggleFollow(f);renderShelf();sync();notify('已取消关注 '+f.value)});
+ addAct('取消','',()=>{});
+ followItemDlg.replaceChildren(box);
+ followItemDlg.showModal();
+}
+function followCategoryOf(f){
+ const p=String(f.profile||''),lbl=String(f.label||'');
+ if(p.startsWith('channels/')||lbl==='频道')return 'channel';
+ if(p.startsWith('pornstar/')||lbl.includes('出演者')||f.kind==='stars[]')return 'star';
+ return 'author';
+}
 function renderShelf(){
  shelf.replaceChildren();
  if(section==='following'){
   if(prefs.private||!following.length){
-   shelf.append(node('p','',prefs.private?'隐私模式下已隐藏关注列表':'关注作者后，可以从这里查看作品。'),
-    prefs.private?button('退出隐私模式',click('privacy')):button('查找作者',click('people')));return;
+   const empty=node('div','followEmptyCard','');
+   const ico=node('div','followEmptyIcon','');
+   ico.innerHTML=prefs.private?'<svg viewBox="0 0 24 24"><path d="M3 3l18 18M9 5Q17 3 22 12l-3 4M15 19Q7 21 2 12l3-4"/></svg>':'<svg viewBox="0 0 24 24"><path d="M12 20.5 4.3 13a5.2 5.2 0 0 1 7.4-7.3L12 6l.3-.3a5.2 5.2 0 0 1 7.4 7.3Z"/></svg>';
+   const ttl=node('b','',prefs.private?'隐私模式已隐藏关注列表':'还没有关注任何作者');
+   const desc=node('small','',prefs.private?'退出隐私模式后即可查看关注作者与最新动态':'关注喜欢的作者、出演者或频道，随时聚合查看最新作品与竖屏连刷');
+   const cta=button(prefs.private?'退出隐私模式':'＋ 去搜索发现作者',prefs.private?click('privacy'):click('people'));
+   cta.className='primary followEmptyCta';
+   empty.append(ico,ttl,desc,cta);
+   shelf.append(empty);
+   return;
   }
-  const updatesBtn=button('检查关注作者更新动态',()=>openFollowingUpdates());
-  updatesBtn.className='primary followUpdatesBtn';
-  shelf.append(updatesBtn);
-  for(const f of following){
-   const row=node('div','person',''),go=button(f.value,()=>{
+  if(followSearchOpen){
+   const sRow=node('div','followSearchRow','');
+   const inp=document.createElement('input');
+   inp.id='followFilterInput';inp.type='search';inp.placeholder='筛选已关注的作者或频道…';inp.value=followQuery;
+   inp.oninput=()=>{followQuery=inp.value;renderShelf();setTimeout(()=>{const el=$('#followFilterInput');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}},0)};
+   const clr=button('×',()=>{followQuery='';followSearchOpen=false;followSearchBtn.classList.remove('on');renderShelf()});
+   clr.className='followSearchClear';
+   sRow.append(inp,clr);
+   shelf.append(sRow);
+  }
+  const hero=node('button','followHeroBanner','');hero.type='button';hero.onclick=()=>openFollowingUpdates();
+  const hIcon=node('span','followHeroIcon','');
+  hIcon.innerHTML='<svg viewBox="0 0 24 24"><path d="M8 5.5 19 12 8 18.5Z" fill="currentColor" stroke="none"/></svg>';
+  const hTxt=node('span','followHeroText','');
+  hTxt.append(node('b','','关注作者最新动态'),node('small','','汇总 '+following.length+' 位关注新作 · 支持竖屏连刷'));
+  const hCta=node('span','followHeroCta','查看 ›');
+  hero.append(hIcon,hTxt,hCta);
+  shelf.append(hero);
+
+  const counts={all:following.length,author:0,star:0,channel:0};
+  for(const f of following)counts[followCategoryOf(f)]++;
+  const roleRow=node('div','followRoleRow','');
+  for(const [key,lbl] of [['all','全部'],['author','作者'],['star','出演者'],['channel','频道']]){
+   if(key!=='all'&&!counts[key])continue;
+   const pill=button(lbl+' '+counts[key],()=>{followRole=key;renderShelf()});
+   pill.className='followRolePill'+(followRole===key?' on':'');
+   roleRow.append(pill);
+  }
+  if(roleRow.children.length>1)shelf.append(roleRow);
+
+  const q=followQuery.trim().toLowerCase();
+  const filtered=following.filter(f=>{
+   if(followRole!=='all'&&followCategoryOf(f)!==followRole)return false;
+   if(q&&!String(f.value||'').toLowerCase().includes(q)&&!String(f.profile||'').toLowerCase().includes(q))return false;
+   return true;
+  });
+  if(!filtered.length){
+   shelf.append(node('p','followNoMatch','没有匹配「'+followQuery+'」的关注作者'));
+   return;
+  }
+  for(const f of filtered){
+   const cat=followCategoryOf(f);
+   const row=node('div','person followCard','');
+   const go=button('',()=>{
     if(f.profile)loadProfile({...profileRef('https://www.pornhub.com/'+f.profile),...f},1,false);
     else selectFilter(f);
    });
-   go.prepend(window.pgoCredits.avatar(f));
-   row.append(go,button('取消关注',()=>{toggleFollow(f);renderShelf()}));shelf.append(row);
+   const meta=node('span','personMeta','');
+   const topLine=node('span','followNameRow','');
+   const roleTag=node('i','followRoleTag '+cat,cat==='channel'?'频道':cat==='star'?'出演者':'作者');
+   topLine.append(node('b','',f.value),roleTag);
+   meta.append(topLine,node('small','',f.profile||'按名称聚合作品'));
+   go.append(window.pgoCredits.avatar(f),meta);
+   const moreBtn=button('',e=>{e.stopPropagation();openFollowMenu(f)});
+   moreBtn.className='followMoreBtn';moreBtn.setAttribute('aria-label','更多操作');
+   moreBtn.innerHTML='<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.7" fill="currentColor" stroke="none"/></svg>';
+   row.append(go,moreBtn);shelf.append(row);
   }
   return;
  }
@@ -150,31 +247,48 @@ function sync(){
  const catFeed=!watch&&!home&&!own&&!personal&&!catalogOpen&&(followFeed||searchFeed||(!!activeFilter&&!activeFilter.profile&&!activeFilter.author));
  body.classList.toggle('watching',watch);body.classList.toggle('docked',mini);
  body.classList.toggle('homeFeed',home);body.classList.toggle('catalogOpen',catalogOpen);
+ const followHub=!watch&&section==='following';
+ const profileFeed=!watch&&!!activeFilter?.profile;
  body.classList.toggle('catFeed',catFeed);
  body.classList.toggle('followFeed',followFeed);
- if(!catFeed)body.classList.remove('catSearchOpen');
- dock.hidden=top.hidden=watch;header.hidden=watch||own||personal||(catFeed&&!body.classList.contains('catSearchOpen'));
+ body.classList.toggle('followHub',followHub);
+ body.classList.toggle('profileFeed',profileFeed);
+ body.classList.toggle('personalFeed',personal&&!watch);
+ if(!catFeed&&!home)body.classList.remove('catSearchOpen');
+ if(!followHub&&followSearchOpen){followSearchOpen=false;followQuery='';followSearchBtn.classList.remove('on')}
+ dock.hidden=top.hidden=watch;
+ header.hidden=watch||own||personal||catalogOpen||profileFeed||((catFeed||home)&&!body.classList.contains('catSearchOpen'));
  tabs.hidden=watch||!home;shelf.hidden=watch||!own;
  if(!watch)$('#feed').hidden=own||personal||catalogOpen;
  if(watch&&currentItem)$('#starNow').textContent=folders.some(f=>contains(f,currentItem))?'★ 已收藏':'☆ 收藏';
  const index=section==='following'||section==='followingFeed'?2:personal||section==='mine'?3:catalogOpen||['browse','people'].includes(section)?1:0;
  [...dock.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
- const hasFeed=!watch&&!own&&!personal&&!catalogOpen;
+ const hasFeed=!watch&&!own&&!catalogOpen;
  brand.hidden=!home;heading.hidden=home;
  vEntry.hidden=!hasFeed;
- catSearchBtn.hidden=!catFeed;
- const cnt=catFeed?(listCache?.all?.length||grid.children.length):0;
- catCount.hidden=!(catFeed&&cnt>0);
+ catSearchBtn.hidden=!(catFeed||home);
+ followSearchBtn.hidden=!(followHub&&!prefs.private&&following.length>0);
+ followAddBtn.hidden=!followHub;
+ const personalCnt=section==='favorites'?(folders[selected]?.items?.length||0):section==='recent'?recent.length:section==='queue'?queue.length:0;
+ const cnt=catFeed?(listCache?.all?.length||grid.children.length):followHub&&!prefs.private?following.length:personal&&!watch?personalCnt:0;
+ catCount.hidden=!((catFeed||followHub||(personal&&!watch))&&cnt>0);
  if(cnt>0)catCount.textContent=String(cnt);
- history.hidden=!home;privacy.hidden=!home;
+ history.hidden=true;
+ privacy.hidden=!(home||section==='mine');
  privacy.setAttribute('aria-pressed',String(prefs.private));
- settings.hidden=section!=='mine';past.hidden=header.hidden||home||catFeed||prefs.private;
+ settings.hidden=section!=='mine';
+ past.hidden=!(catalogOpen&&!prefs.private);
  back.hidden=home||own||catalogOpen;
  heading.textContent=followFeed?'关注动态':searchFeed?query:catFeed?(activeFilter?.value||'分类'):
   ({mine:'我的',following:'我的关注',followingFeed:'关注动态',queue:'播放队列',favorites:'收藏夹',recent:'观看历史'})[section]||
   (catalogOpen?'发现':section==='people'?'作者主页':query?'搜索结果':'分类');
- tabButtons[1].disabled=prefs.private;
- tabButtons.forEach((b,i)=>b.classList.toggle('chosen',i===(personalized?1:sort.value==='newest'?3:sort.value==='featured'?0:2)));
+ tabButtons[0].disabled=prefs.private;
+ tabButtons.forEach((b,i)=>b.classList.toggle('chosen',i===(personalized?0:sort.value==='newest'?3:sort.value==='featured'?1:2)));
+ if(profileFeed){
+  const isUp=activeFilter?.tab==='uploads';
+  $('#profileUploads')?.classList.toggle('on',isUp);
+  $('#profileVideos')?.classList.toggle('on',!isUp);
+ }
  if(!shelf.hidden)renderShelf();
  if(catalogOpen){
   [...categoryTabs.children].forEach((b,i)=>b.classList.toggle('chosen',i===category));
@@ -248,9 +362,18 @@ window.mobilePrefUI=(()=>{
  topRow.prepend(backBtn);
  titleEl.after(verBadge);
 
+ const prefSvgs={
+  eye:'<svg viewBox="0 0 24 24"><path d="M2.5 12S6.5 5.5 12 5.5 21.5 12 21.5 12 17.5 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  appearance:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg>',
+  recommend:'<svg viewBox="0 0 24 24"><path d="M12 20.5 4.3 13a5.2 5.2 0 0 1 7.4-7.3L12 6l.3-.3a5.2 5.2 0 0 1 7.4 7.3Z"/></svg>',
+  download:'<svg viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19h14"/></svg>',
+  privacy:'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  sync:'<svg viewBox="0 0 24 24"><path d="M4 9h14l-3.5-3.5M20 15H6l3.5 3.5"/></svg>',
+  tools:'<svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>'
+ };
  const home=node('div','prefHome','');home.id='prefHome';
  const quickCard=node('label','prefQuickCard','');
- const qIcon=node('span','prefIcon prefIconPurple','👁');
+ const qIcon=node('span','prefIcon prefIconPurple','');qIcon.innerHTML=prefSvgs.eye;
  const qText=node('span','prefRowText','');
  qText.append(node('b','','隐私模式'),node('small','','隐藏封面标题并暂停历史记录'));
  const qToggle=document.createElement('input');qToggle.type='checkbox';qToggle.id='quickPrivateToggle';
@@ -267,9 +390,9 @@ window.mobilePrefUI=(()=>{
  function makeGroup(heading,rows){
   home.append(node('div','prefGroupTitle',heading));
   const card=node('div','prefGroupCard','');
-  for(const [id,icon,color,label,desc] of rows){
+  for(const [id,color,label,desc] of rows){
    const b=button('',()=>openPage(id));b.className='prefEntry';
-   const ic=node('span','prefIcon '+color,icon);
+   const ic=node('span','prefIcon '+color,'');ic.innerHTML=prefSvgs[id]||'';
    const txt=node('span','prefRowText','');
    const sub=node('small','',desc);summaries[id]=sub;
    txt.append(node('b','',label),sub);
@@ -279,14 +402,14 @@ window.mobilePrefUI=(()=>{
   home.append(card);
  }
  makeGroup('通用与体验',[
-  ['appearance','🎨','prefIconAmber','外观与浏览','主题 · 列数 · 无限滚动 · 动态预览'],
-  ['recommend','✨','prefIconPink','推荐算法与屏蔽','推荐偏好 · 权重 · 兴趣画像 · 屏蔽词'],
-  ['download','↓','prefIconMint','下载与缓存','清晰度 · 并发数 · 目录 · 封面缓存']
+  ['appearance','prefIconAmber','外观与浏览','主题 · 列数 · 无限滚动 · 动态预览'],
+  ['recommend','prefIconPink','推荐算法与屏蔽','推荐偏好 · 权重 · 兴趣画像 · 屏蔽词'],
+  ['download','prefIconMint','下载与缓存','清晰度 · 并发数 · 目录 · 封面缓存']
  ]);
  makeGroup('安全、数据与诊断',[
-  ['privacy','🔒','prefIconPurple','隐私与安全锁','隐私模式 · 历史记录 · 应用密码锁'],
-  ['sync','⇄','prefIconBlue','备份与双端同步','加密 JSON 备份 · 局域网双端互传'],
-  ['tools','🩺','prefIconAmber','诊断与工具','复制竖屏加载诊断 · 播放自检 · 版本']
+  ['privacy','prefIconPurple','隐私与安全锁','隐私模式 · 历史记录 · 应用密码锁'],
+  ['sync','prefIconBlue','备份与双端同步','加密 JSON 备份 · 局域网双端互传'],
+  ['tools','prefIconAmber','诊断与工具','复制列表/竖屏诊断 · 播放自检 · 版本']
  ]);
 
  for(const id of Object.keys(subTitles)){
@@ -338,7 +461,8 @@ window.mobilePrefUI=(()=>{
 
  // 6. Diagnostics & Tools
  const diagCard=node('div','prefSectionCard','');
- diagCard.append(node('h3','','竖屏与播放排障'),node('small','','导出最近 30 条预加载命中、解析与首帧耗时日志，或运行本地播放自检。'),vDiagBtn,probeBtn);
+ const listDiagBtn=button('复制列表与网络诊断信息',()=>$('#diagnose')?.click());
+ diagCard.append(node('h3','','竖屏与网络排障'),node('small','','导出竖屏预加载时间线、列表网络状态诊断，或运行本地播放自检。'),vDiagBtn,listDiagBtn,probeBtn);
  const envCard=node('div','prefSectionCard','');
  envCard.append(node('h3','','环境与版本'),$('#hostInfo'),$('#prefState'));
  move(subs.tools,diagCard,envCard);
@@ -904,7 +1028,7 @@ window.pgoVertical=(()=>{
    const seen=new Set(portAll.map(x=>x.page));
    const fresh=(res.items||[]).filter(x=>!seen.has(x.page));
    portAll.push(...fresh);
-   portHasMore=!!res.hasMore&&fresh.length>0;
+   portHasMore=(res.hasMore!==false)&&fresh.length>0;
    if(fresh.length)portPage++;
   }catch{
    if(!portAll.length)notify('加载作品集失败，可切换相关作品查看');
@@ -1044,6 +1168,9 @@ window.pgoVertical=(()=>{
   preloadNext();
  }
  function currentFeedPool(){
+  if(section==='favorites')return typeof orderedFolderItems==='function'?orderedFolderItems(folders[selected]):[...(folders[selected]?.items||[])];
+  if(section==='recent')return [...recent];
+  if(section==='queue')return [...queue];
   if(activeFilter?.profile&&profileItems.length)return [...profileItems];
   if(homeCache?.all?.length)return homeCache.all.filter(i=>!hiddenByPreference(i.raw)&&!hiddenByAdvancedFilter(i));
   if(listCache?.all?.length)return listCache.all.filter(i=>!hiddenByAdvancedFilter(i));

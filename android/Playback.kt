@@ -65,6 +65,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private val toggle=label("播放")
     private val quality=label("最佳")
     private val speed=label("1×")
+    private var vertLoop=false
+    private val loopModeBtn=label("连播").apply{visibility=View.GONE}
     private fun vecIcon(kind:()->Int):ImageView=ImageView(host).apply{
         scaleType=ImageView.ScaleType.CENTER
         setPadding(dp(8),dp(8),dp(8),dp(8))
@@ -370,6 +372,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         }
         toggle.visibility=View.VISIBLE;full.visibility=View.VISIBLE
         immersiveBtn.visibility=if(vDocked&&portfolio==0)View.VISIBLE else View.GONE
+        loopModeBtn.visibility=if(vDocked&&portfolio==0)View.VISIBLE else View.GONE
         val display=show&&!mini&&!inPip&&!(vertical&&portfolio==1)
         val vTopAlways=vDocked&&portfolio==0
         bar.setBackgroundColor(if(vDocked)0x6608090e.toInt() else 0xb0121319.toInt())
@@ -413,7 +416,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             togglePlay();return true
         }
         override fun onFling(e1:MotionEvent?,e2:MotionEvent,vx:Float,vy:Float):Boolean{
-            if(!vertical||mini||landscape||screenLocked||e1==null)return false
+            if(!vertical||mini||landscape||screenLocked||e1==null||adjustMode==2||adjustMode==3)return false
             val dx=e2.x-e1.x;val dy=e2.y-e1.y
             if(portfolio>0){
                 if(abs(dx)>abs(dy)&&dx>dp(60)){
@@ -434,10 +437,45 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         }
         override fun onLongPress(e:MotionEvent){
             if(mini||screenLocked||seekTarget>=0||player?.isPlaying!=true)return
-            holding=true;player?.setPlaybackSpeed(2f);showHint("2× 快进中")
+            holding=true;player?.setPlaybackSpeed(2f);showHint("⏩ 2× 快进中")
         }
         override fun onScroll(start:MotionEvent?,e:MotionEvent,dx:Float,dy:Float):Boolean{
-            if(start==null||holding||mini||vertical||screenLocked)return false
+            if(start==null||holding||mini||screenLocked)return false
+            if(vertical&&!landscape){
+                if(portfolio!=0)return false
+                val edgeW=box.width*0.18f
+                val onLeftEdge=start.x<edgeW
+                val onRightEdge=start.x>box.width-edgeW
+                if(adjustMode==0){
+                    val x=e.x-start.x;val y=start.y-e.y
+                    if((onLeftEdge||onRightEdge)&&abs(y)>abs(x)&&abs(y)>dp(12)){
+                        adjustMode=if(onLeftEdge)2 else 3
+                        if(adjustMode==2){
+                            val cur=host.window.attributes.screenBrightness
+                            startBrightness=if(cur<0f)0.5f else cur
+                        }else{
+                            val am=host.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                            startVolume=am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        }
+                    }else return false
+                }
+                val y=start.y-e.y
+                if(adjustMode==2){
+                    val next=(startBrightness+y/(box.height.coerceAtLeast(1)*0.65f)).coerceIn(0.04f,1f)
+                    val lp=host.window.attributes;lp.screenBrightness=next;host.window.attributes=lp
+                    showHint("☀ 亮度 ${(next*100).roundToInt()}%")
+                    return true
+                }
+                if(adjustMode==3){
+                    val am=host.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                    val maxV=am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val next=(startVolume+(y/(box.height.coerceAtLeast(1)*0.65f)*maxV).roundToInt()).coerceIn(0,maxV)
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC,next,0)
+                    showHint("🔊 音量 ${(next*100/maxV)}%")
+                    return true
+                }
+                return false
+            }
             val x=e.x-start.x;val y=start.y-e.y
             if(adjustMode==0){
                 if(abs(y)>abs(x)&&abs(y)>dp(10)){
@@ -494,7 +532,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         bar.addView(toggle);bar.addView(seek,LinearLayout.LayoutParams(0,-2,1f));bar.addView(clock)
         bar.addView(immersiveBtn,LinearLayout.LayoutParams(dp(38),dp(38)))
         bar.addView(full,LinearLayout.LayoutParams(dp(38),dp(38)))
-        options.addView(quality);options.addView(speed);options.addView(lockButton)
+        options.addView(loopModeBtn);options.addView(quality);options.addView(speed);options.addView(lockButton)
         if(host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))options.addView(pipButton)
         box.addView(bar,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         box.addView(options,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END))
@@ -525,6 +563,12 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             true
         }
         action(toggle){togglePlay()}
+        action(loopModeBtn){
+            vertLoop=!vertLoop
+            loopModeBtn.text=if(vertLoop)"循环" else "连播"
+            tapHintUntil=SystemClock.elapsedRealtime()+950
+            showHint(if(vertLoop)"↻ 单曲循环" else "⏭ 播完自动连播")
+        }
         immersiveBtn.setOnClickListener{setImmersive(true)}
         full.setOnClickListener{controls(true);fullscreen(!landscape)}
         action(lockButton){screenLocked=true;controls(true);tapHintUntil=SystemClock.elapsedRealtime()+900;showHint("已锁定屏幕")}
@@ -555,11 +599,22 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             }
         }
         seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-            override fun onStartTrackingTouch(s:SeekBar){if(immersive)setImmersive(false);seeking=true;controls(true)}
-            override fun onProgressChanged(s:SeekBar,v:Int,user:Boolean){if(user)clock.text=time((player?.duration?:0)*v/1000)}
+            private var startPos=0L
+            override fun onStartTrackingTouch(s:SeekBar){if(immersive)setImmersive(false);startPos=player?.currentPosition?:0L;seeking=true;controls(true)}
+            override fun onProgressChanged(s:SeekBar,v:Int,user:Boolean){
+                if(!user)return
+                val dur=player?.duration?:0L
+                val target=dur*v/1000
+                clock.text=time(target)+" / "+time(dur)
+                if(dur>0){
+                    val delta=(target-startPos)/1000
+                    val sign=if(delta>=0)"+" else "-"
+                    showHint("${time(target)} / ${time(dur)}  ($sign${abs(delta)}s)")
+                }
+            }
             override fun onStopTrackingTouch(s:SeekBar){
                 player?.let{if(it.duration>0)it.seekTo(it.duration*s.progress/1000)}
-                seeking=false;controls(true)
+                seeking=false;showHint("");controls(true)
             }
         })
     }
@@ -751,7 +806,15 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             override fun onVideoSizeChanged(size:VideoSize){
                 if(size.height>0&&size.width>0){ratio=size.width*size.pixelWidthHeightRatio/size.height;resize()}
             }
-            override fun onPlaybackStateChanged(state:Int){if(state==Player.STATE_ENDED){save();controls(true)}}
+            override fun onPlaybackStateChanged(state:Int){
+                if(state==Player.STATE_ENDED){
+                    save()
+                    if(vertical&&!mini){
+                        if(vertLoop){it.seekTo(0);it.play()}
+                        else js("verticalSwipe('next')")
+                    }else controls(true)
+                }
+            }
         })
     }
     private fun adoptPrePlayer(p:ExoPlayer,src:Source,pos:Long,play:Boolean){

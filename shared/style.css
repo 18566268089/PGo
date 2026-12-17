@@ -419,3 +419,13 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .personGo{font-size:18px;color:var(--muted);flex:none}
 .peopleFallback{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
 .peopleFallback button{font-size:12.5px;padding:7px 12px;border-radius:10px;background:var(--panel);color:var(--muted);border:1px solid var(--line)}
+#favSort{padding:7px 10px;font-size:13px;border-radius:10px}
+.favBatchBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin:8px 0 10px;border-radius:12px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line))}
+.favBatchBar[hidden]{display:none!important}
+.favBatchInfo{font-size:13px;font-weight:700;color:var(--accent);margin-right:auto}
+.favBatchBar button{padding:6px 11px;font-size:12.5px;border-radius:9px}
+.favBatchBar button.danger{color:#ff9b82;border-color:#ff9b8255}
+.tile.batchCard{position:relative;cursor:pointer;border-radius:12px;transition:outline-color .15s}
+.tile.batchCard.batchPicked{outline:2px solid var(--accent);outline-offset:2px}
+.batchTick{position:absolute;top:8px;right:8px;z-index:5;width:24px;height:24px;border-radius:50%;border:2px solid #ffffffcc;background:#101218b8;color:#17171a;font-size:14px;font-weight:800;display:grid;place-items:center;pointer-events:none}
+.tile.batchPicked .batchTick{background:var(--accent);border-color:var(--accent)}

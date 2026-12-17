@@ -122,7 +122,7 @@ object Feed {
         val offset = args.optInt("offset", 0)
         if (isTags) tags(url.toString(), offset)?.let { return it }
         if (isCreator) creatorPages.get(url.toString())?.let { return JSONObject().put("html", it) }
-        repeat(2) {
+        repeat(3) {
             val conn = url.openConnection() as HttpsURLConnection
             try {
                 conn.instanceFollowRedirects=false
@@ -132,11 +132,13 @@ object Feed {
                 val html=kind in listOf("profile","weeklyPage","creatorPage","searchPeople","searchChannels")
                 conn.useCaches=false
                 conn.setRequestProperty("Accept",if(html)"text/html" else "application/json, text/plain;q=0.8, */*;q=0.1")
-                conn.setRequestProperty("User-Agent","PGo/0.25.4")
+                conn.setRequestProperty("User-Agent","PGo/0.28.0")
                 val status=conn.responseCode
-                if(status in 300..399 && url.path.endsWith("/videos/upload")){
+                if(status in 300..399 && kind=="profile"){
                     val target=URL(url,conn.getHeaderField("Location") ?: return failure("redirect"))
-                    if(target.toString()!=url.toString().replace("/videos/upload","/videos"))return failure("redirect")
+                    val safeHost=target.protocol=="https"&&(target.port==-1||target.port==443)&&target.host.equals("www.pornhub.com",true)&&target.userInfo==null
+                    val safePath=Regex("""^/(model|users|pornstar|channels)/[\p{L}\p{N}_%-]{1,200}(?:/videos(?:/upload)?)?/?$""").matches(target.path)
+                    if(!safeHost||!safePath)return failure("redirect")
                     url=target
                     return@repeat
                 }

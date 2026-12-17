@@ -463,7 +463,12 @@ window.pgoInfinite=(()=>{
  }
  async function more(){
   if(!canLoad())return;
-  if(activeFilter?.profile){loadProfile(activeFilter,page+1,true);return}
+  if(activeFilter?.profile){
+   busy=true;sentinel.hidden=false;sentinel.textContent='正在加载第 '+(page+1)+' 页…';
+   try{await loadProfile(activeFilter,page+1,true)}
+   finally{busy=false;sync()}
+   return;
+  }
   busy=true;sentinel.hidden=false;sentinel.textContent='正在加载下一批…';
   moreCtrl?.abort();const ctrl=moreCtrl=new AbortController();
   const nextPage=page+1,reqOrder=sort.value,reqQuery=query,reqFilter=activeFilter,reqPersonal=personalized;
@@ -527,7 +532,8 @@ function selectFilter(f){
  input.value='';load(f.author?f.value:'',1,'relevance',f);
 }
 function chip(where,f){
- const btn=node('button','',f.label+' · '+f.value);
+ const clean=where===$('#chips')&&(f.kind==='categories[]'||f.kind==='tags[]');
+ const btn=node('button','',clean?f.value:f.label+' · '+f.value);
  btn.onclick=()=>selectFilter(f);where.append(btn);
 }
 for(const l of 'abcdefghijklmnopqrstuvwxyz0'){
@@ -582,7 +588,7 @@ $('#findAuthor').onclick=()=>person(true);$('#findStar').onclick=()=>person(fals
 $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof searchPeopleList==='function'?searchPeopleList($('#authorName').value):$('#findProfile').onclick())};
 
 $('#diagnose').onclick=async()=>{
- const report=['PGo 0.25.4',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.28.0',platform.name,'列表',activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页',...listTrace,note.textContent,mediaReport()].join(' · ');
  try{await navigator.clipboard.writeText(report);notify('诊断信息已复制')}catch{window.prompt('复制诊断信息',report)}
 };
 

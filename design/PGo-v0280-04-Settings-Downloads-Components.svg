@@ -1,0 +1,229 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 900" width="1240" height="900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b0c10"/><stop offset="100%" stop-color="#11131b"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffad59"/><stop offset="100%" stop-color="#ff8c42"/></linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity="0.55"/></filter>
+  </defs>
+  <rect width="1240" height="900" fill="url(#bg)"/>
+  <text x="44" y="44" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="22" font-weight="700">PGo Design System 2.0 · 04 工具面板与全局设计规范（设置 / 下载管理 / 组件库）</text>
+  <text x="44" y="68" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">所有按钮尺寸、圆角、色板、SVG 线宽与底部操作表全部统一，彻底消除跨页视觉割裂</text>
+
+  <!-- ==================== SCREEN 1: SETTINGS HUB ==================== -->
+  <g transform="translate(44, 96)" filter="url(#sh)">
+    <text x="180" y="-10" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">⑩ 设置总览（6 大分组子页 · 零长页滚屏）</text>
+    <rect width="360" height="752" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="732" rx="26" fill="#0c0d12"/>
+    <g transform="translate(10, 42)">
+      <text x="16" y="33" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="700">设置</text>
+      <rect x="66" y="16" width="54" height="20" rx="10" fill="#1c1f2b"/>
+      <text x="93" y="30" text-anchor="middle" fill="#ffad59" font-size="11" font-weight="700">v0.28</text>
+      <rect x="276" y="11" width="48" height="30" rx="15" fill="#161822"/>
+      <text x="300" y="30" text-anchor="middle" fill="#cfd3e0" font-size="12">完成</text>
+    </g>
+
+    <!-- 6 Grouped Subpage Rows (Unified SVG Rounded Badges) -->
+    <g transform="translate(24, 104)">
+      <!-- Row 1 -->
+      <rect width="312" height="66" rx="16" fill="#161822" stroke="#242736"/>
+      <rect x="12" y="15" width="36" height="36" rx="11" fill="#2b211a"/>
+      <circle cx="30" cy="33" r="8" fill="none" stroke="#ffad59" stroke-width="1.8"/>
+      <text x="60" y="30" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">外观与浏览</text>
+      <text x="60" y="48" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">主题配色 · 每行列数 · 动态预览 · 无限滚动</text>
+      <text x="296" y="38" text-anchor="end" fill="#62687d" font-size="18">›</text>
+
+      <!-- Row 2 -->
+      <g transform="translate(0, 76)">
+        <rect width="312" height="66" rx="16" fill="#161822" stroke="#242736"/>
+        <rect x="12" y="15" width="36" height="36" rx="11" fill="#2c1923"/>
+        <path d="M30 41 L23 34 C20 31 24 26 30 30 C36 26 40 31 37 34 Z" fill="#ff6b8b"/>
+        <text x="60" y="30" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">推荐与屏蔽</text>
+        <text x="60" y="48" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">推荐权重 · 兴趣画像 · 屏蔽作者与关键词</text>
+        <text x="296" y="38" text-anchor="end" fill="#62687d" font-size="18">›</text>
+      </g>
+
+      <!-- Row 3 -->
+      <g transform="translate(0, 152)">
+        <rect width="312" height="66" rx="16" fill="#161822" stroke="#242736"/>
+        <rect x="12" y="15" width="36" height="36" rx="11" fill="#231e33"/>
+        <rect x="23" y="31" width="14" height="10" rx="2.5" fill="none" stroke="#c3a6ff" stroke-width="1.7"/>
+        <path d="M26 31 V28 A4 4 0 0 1 34 28 V31" fill="none" stroke="#c3a6ff" stroke-width="1.7"/>
+        <text x="60" y="30" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">隐私与安全锁</text>
+        <text x="60" y="48" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">隐私模式 · 应用密码 · 指纹解锁 · 封面缓存</text>
+        <text x="296" y="38" text-anchor="end" fill="#62687d" font-size="18">›</text>
+      </g>
+
+      <!-- Row 4 -->
+      <g transform="translate(0, 228)">
+        <rect width="312" height="66" rx="16" fill="#161822" stroke="#242736"/>
+        <rect x="12" y="15" width="36" height="36" rx="11" fill="#182a2c"/>
+        <path d="M30 25 V37 M25 32.5 L30 37.5 L35 32.5 M23 41 H37" fill="none" stroke="#5ce0c8" stroke-width="1.7" stroke-linecap="round"/>
+        <text x="60" y="30" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">下载与存储</text>
+        <text x="60" y="48" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">默认清晰度 · 多任务并发 · 存储目录</text>
+        <text x="296" y="38" text-anchor="end" fill="#62687d" font-size="18">›</text>
+      </g>
+
+      <!-- Row 5 -->
+      <g transform="translate(0, 304)">
+        <rect width="312" height="66" rx="16" fill="#161822" stroke="#242736"/>
+        <rect x="12" y="15" width="36" height="36" rx="11" fill="#1b2436"/>
+        <path d="M23 30 H35 L32 27 M37 36 H25 L28 39" fill="none" stroke="#70b5ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="60" y="30" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">数据备份与同步</text>
+        <text x="60" y="48" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">加密 JSON 备份恢复 · 局域网双端同步</text>
+        <text x="296" y="38" text-anchor="end" fill="#62687d" font-size="18">›</text>
+      </g>
+
+      <!-- Row 6 -->
+      <g transform="translate(0, 380)">
+        <rect width="312" height="66" rx="16" fill="#161822" stroke="#242736"/>
+        <rect x="12" y="15" width="36" height="36" rx="11" fill="#2a241a"/>
+        <path d="M21 33 H25 L28 26 L32 40 L35 33 H39" fill="none" stroke="#ffad59" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="60" y="30" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">诊断与工具</text>
+        <text x="60" y="48" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">复制列表/竖屏诊断日志 · 播放自检 · 版本</text>
+        <text x="296" y="38" text-anchor="end" fill="#62687d" font-size="18">›</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- ==================== SCREEN 2: DOWNLOADS ==================== -->
+  <g transform="translate(440, 96)" filter="url(#sh)">
+    <text x="180" y="-10" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">⑪ 下载管理（双分段 + 引擎抽屉 + 离线连播）</text>
+    <rect width="360" height="752" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="732" rx="26" fill="#0c0d12"/>
+    <g transform="translate(10, 42)">
+      <text x="16" y="33" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="19" font-weight="700">下载管理</text>
+      <rect x="108" y="14" width="76" height="24" rx="12" fill="#172924"/>
+      <text x="146" y="30" text-anchor="middle" fill="#5ce0c8" font-size="10.5" font-weight="700">● 引擎就绪</text>
+      <rect x="214" y="11" width="56" height="30" rx="15" fill="url(#accent)"/>
+      <text x="242" y="30" text-anchor="middle" fill="#16161a" font-size="11.5" font-weight="700">＋ 新建</text>
+      <rect x="278" y="11" width="46" height="30" rx="15" fill="#161822"/>
+      <text x="301" y="30" text-anchor="middle" fill="#cfd3e0" font-size="12">关闭</text>
+    </g>
+
+    <!-- Segmented Switcher -->
+    <g transform="translate(24, 102)">
+      <rect width="312" height="36" rx="18" fill="#161822"/>
+      <rect x="3" y="3" width="153" height="30" rx="15" fill="url(#accent)"/>
+      <text x="79" y="22" text-anchor="middle" fill="#16161a" font-size="12.5" font-weight="700">下载中 (2)</text>
+      <text x="234" y="22" text-anchor="middle" fill="#8b92a6" font-size="12.5">已完成 (18)</text>
+    </g>
+
+    <!-- Active Download Task Card -->
+    <g transform="translate(24, 152)">
+      <rect width="312" height="106" rx="16" fill="#161822" stroke="#ffad5944"/>
+      <text x="14" y="26" fill="#fff" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700">Cosplay Studio 4K Special.mp4</text>
+      <text x="14" y="46" fill="#ffad59" font-size="11.5">1080p · 64% · 4.8 MB/s · 剩余 12s</text>
+      <rect x="14" y="60" width="284" height="6" rx="3" fill="#242736"/>
+      <rect x="14" y="60" width="182" height="6" rx="3" fill="url(#accent)"/>
+      <rect x="236" y="74" width="62" height="24" rx="12" fill="#2c1d22"/>
+      <text x="267" y="90" text-anchor="middle" fill="#ff8a7a" font-size="11">取消</text>
+    </g>
+
+    <!-- Waiting Queue -->
+    <text x="26" y="286" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="600">等待队列 (1)</text>
+    <g transform="translate(24, 298)">
+      <rect width="312" height="54" rx="14" fill="#161822" stroke="#242736"/>
+      <text x="14" y="24" fill="#e6e8f0" font-size="13">Evening Dance 1080p…</text>
+      <text x="14" y="42" fill="#8b92a6" font-size="11">等待中 · 上限 1080p</text>
+      <text x="294" y="32" text-anchor="end" fill="#62687d" font-size="16">×</text>
+    </g>
+
+    <!-- Completed Tab Preview Card -->
+    <g transform="translate(24, 384)">
+      <text x="2" y="14" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">「已完成」列表样式（带缩略图 + 一键连播）</text>
+      <g transform="translate(0, 26)">
+        <rect width="312" height="64" rx="14" fill="#161822" stroke="#242736"/>
+        <rect x="10" y="10" width="76" height="44" rx="8" fill="#282236"/>
+        <text x="96" y="28" fill="#fff" font-size="12.5" font-weight="600">Studio Behind Scenes.mp4</text>
+        <text x="96" y="46" fill="#8b92a6" font-size="11">342 MB · 1080p · 离线可播</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- ==================== SCREEN 3: DESIGN SYSTEM 2.0 SPEC SHEET ==================== -->
+  <g transform="translate(836, 96)" filter="url(#sh)">
+    <text x="180" y="-10" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">⑫ PGo Design System 2.0 统一规范卡</text>
+    <rect width="360" height="752" rx="34" fill="#12141c" stroke="#2a2d3a" stroke-width="2"/>
+
+    <!-- Section 1: Color Tokens -->
+    <g transform="translate(22, 32)">
+      <text x="0" y="16" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">1. 色彩令牌（Dark Tokens）</text>
+      <g transform="translate(0, 28)">
+        <rect width="54" height="36" rx="10" fill="#0c0d12" stroke="#2a2d3a"/><text x="27" y="50" text-anchor="middle" fill="#8b92a6" font-size="9.5">#0c0d12</text>
+        <rect x="64" width="54" height="36" rx="10" fill="#161822" stroke="#2a2d3a"/><text x="91" y="50" text-anchor="middle" fill="#8b92a6" font-size="9.5">#161822</text>
+        <rect x="128" width="54" height="36" rx="10" fill="#ffad59"/><text x="155" y="50" text-anchor="middle" fill="#ffad59" font-size="9.5">#ffad59</text>
+        <rect x="192" width="54" height="36" rx="10" fill="#ff6b8b"/><text x="219" y="50" text-anchor="middle" fill="#ff6b8b" font-size="9.5">#ff6b8b</text>
+        <rect x="256" width="54" height="36" rx="10" fill="#5ce0c8"/><text x="283" y="50" text-anchor="middle" fill="#5ce0c8" font-size="9.5">#5ce0c8</text>
+      </g>
+    </g>
+
+    <!-- Section 2: Unified 34px Circle Icon Spec -->
+    <g transform="translate(22, 126)">
+      <text x="0" y="16" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">2. 顶栏统一 34px 圆形纯 SVG 图标</text>
+      <text x="0" y="34" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">全站顶栏禁用文字按钮，仅使用 1.8px 描边 SVG</text>
+      <g transform="translate(0, 48)">
+        <circle cx="17" cy="17" r="17" fill="#27201a" stroke="#ffad5955"/>
+        <rect x="12" y="8.5" width="10" height="17" rx="2" fill="none" stroke="#ffad59" stroke-width="1.6"/>
+        <path d="M15.5 14 L19.5 17 L15.5 20 Z" fill="#ffad59"/>
+        <text x="17" y="48" text-anchor="middle" fill="#8b92a6" font-size="10">竖屏</text>
+
+        <g transform="translate(54, 0)">
+          <circle cx="17" cy="17" r="17" fill="#161822" stroke="#262938"/>
+          <circle cx="15.5" cy="15.5" r="5.5" fill="none" stroke="#d9dce6" stroke-width="1.7"/>
+          <line x1="19.8" y1="19.8" x2="23.5" y2="23.5" stroke="#d9dce6" stroke-width="1.7" stroke-linecap="round"/>
+          <text x="17" y="48" text-anchor="middle" fill="#8b92a6" font-size="10">搜索</text>
+        </g>
+        <g transform="translate(108, 0)">
+          <circle cx="17" cy="17" r="17" fill="#161822" stroke="#262938"/>
+          <path d="M23 17 A6 6 0 1 1 21.2 12.8 M23 11 V15 H19" fill="none" stroke="#d9dce6" stroke-width="1.6" stroke-linecap="round"/>
+          <text x="17" y="48" text-anchor="middle" fill="#8b92a6" font-size="10">刷新</text>
+        </g>
+        <g transform="translate(162, 0)">
+          <circle cx="17" cy="17" r="17" fill="#161822" stroke="#262938"/>
+          <path d="M17 11 V23 M11 17 H23" stroke="#d9dce6" stroke-width="1.8" stroke-linecap="round"/>
+          <text x="17" y="48" text-anchor="middle" fill="#8b92a6" font-size="10">添加</text>
+        </g>
+        <g transform="translate(216, 0)">
+          <circle cx="17" cy="17" r="17" fill="#161822" stroke="#262938"/>
+          <circle cx="11" cy="17" r="1.5" fill="#d9dce6"/><circle cx="17" cy="17" r="1.5" fill="#d9dce6"/><circle cx="23" cy="17" r="1.5" fill="#d9dce6"/>
+          <text x="17" y="48" text-anchor="middle" fill="#8b92a6" font-size="10">更多</text>
+        </g>
+        <g transform="translate(270, 0)">
+          <circle cx="17" cy="17" r="17" fill="#161822" stroke="#262938"/>
+          <path d="M9 17 Q17 9 25 17 Q17 25 9 17 Z" fill="none" stroke="#d9dce6" stroke-width="1.6"/>
+          <circle cx="17" cy="17" r="2.2" fill="#d9dce6"/>
+          <text x="17" y="48" text-anchor="middle" fill="#8b92a6" font-size="10">隐私</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- Section 3: Pill & Button Hierarchy -->
+    <g transform="translate(22, 252)">
+      <text x="0" y="16" fill="#fff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="700">3. 胶囊与按钮层级（32px 统一高度）</text>
+      <g transform="translate(0, 30)">
+        <rect width="84" height="32" rx="16" fill="url(#accent)"/><text x="42" y="20" text-anchor="middle" fill="#16161a" font-size="12" font-weight="700">主操作胶囊</text>
+        <rect x="94" width="84" height="32" rx="16" fill="#161822" stroke="#262938"/><text x="136" y="20" text-anchor="middle" fill="#e6e8f0" font-size="12">次级筛选</text>
+        <rect x="188" width="84" height="32" rx="16" fill="#2c1d22" stroke="#ff7b6b44"/><text x="230" y="20" text-anchor="middle" fill="#ff8a7a" font-size="12" font-weight="600">危险操作</text>
+      </g>
+    </g>
+
+    <!-- Section 4: Deduplication Checklist -->
+    <g transform="translate(22, 344)">
+      <rect width="316" height="372" rx="18" fill="#161822" stroke="#242736"/>
+      <text x="16" y="28" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13.5" font-weight="700">4. 全站去重与减法清单（彻底解决杂乱）</text>
+      <g transform="translate(16, 52)" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5" fill="#cfd3e0">
+        <text y="0">✓ 首页移除重复的「| 为你推荐」第二标题栏</text>
+        <text y="24">✓ 首页移除常驻大搜索框 → 顶栏 🔍 按需展开</text>
+        <text y="48">✓ 首页移除裸露的「复制诊断信息」按钮 → 进设置</text>
+        <text y="72">✓ 发现页分类瓷砖去掉冗余的「分类 · 」前缀</text>
+        <text y="96">✓ 发现页 3 Tab 改为统一圆角分段器，零文字漂移</text>
+        <text y="120">✓ 二级列表（分类/标签/搜索/动态）100% 同模板</text>
+        <text y="144">✓ 播放页 5 枚操作按钮统一纯 SVG、等宽居中</text>
+        <text y="168">✓ 全站所有「更多/危险」操作收进统一底部 Sheet</text>
+        <text y="192">✓ 收藏/历史/队列隐藏重复标题，统一顶栏竖屏入口</text>
+        <text y="216">✓ 全站圆角统一：卡片 16px / 封面 12px / 胶囊全圆</text>
+        <text y="240">✓ 统一 24×24 SVG 线宽 1.8px，彻底清除杂乱 Emoji</text>
+        <text y="264">✓ 统一返回栈：任意二级页返回精准回到上一页</text>
+      </g>
+    </g>
+  </g>
+</svg>

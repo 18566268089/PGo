@@ -1,0 +1,318 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 880" width="1160" height="880">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0c10"/>
+      <stop offset="100%" stop-color="#12141c"/>
+    </linearGradient>
+    <linearGradient id="heroCard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2b1e16"/>
+      <stop offset="55%" stop-color="#1b1822"/>
+      <stop offset="100%" stop-color="#171923"/>
+    </linearGradient>
+    <linearGradient id="accentBtn" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffad59"/>
+      <stop offset="100%" stop-color="#ff8c42"/>
+    </linearGradient>
+    <linearGradient id="av1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff8c69"/>
+      <stop offset="100%" stop-color="#b84a62"/>
+    </linearGradient>
+    <linearGradient id="av2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8b6bff"/>
+      <stop offset="100%" stop-color="#4e44b8"/>
+    </linearGradient>
+    <linearGradient id="av3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3ec7b0"/>
+      <stop offset="100%" stop-color="#1d7a8a"/>
+    </linearGradient>
+    <linearGradient id="av4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffad59"/>
+      <stop offset="100%" stop-color="#c96b2c"/>
+    </linearGradient>
+    <linearGradient id="av5" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f06595"/>
+      <stop offset="100%" stop-color="#8f3668"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1160" height="880" fill="url(#bgGrad)"/>
+
+  <!-- Header Title -->
+  <text x="48" y="48" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="22" font-weight="700">PGo · 「我的关注」页重构设计稿（v0.26.2）</text>
+  <text x="48" y="72" fill="#8f96aa" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">统一 52px 顶栏 + 动态聚合 Banner 卡 + 身份筛选胶囊 + 防误触卡片列表 + 底部溢出操作表</text>
+
+  <!-- ==================== LEFT PHONE: MAIN FOLLOWING LIST ==================== -->
+  <g transform="translate(56, 102)" filter="url(#shadow)">
+    <!-- Phone Frame -->
+    <rect x="0" y="0" width="360" height="726" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="706" rx="26" fill="#0f1016"/>
+
+    <!-- Status Bar -->
+    <text x="28" y="34" fill="#cfd3e0" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600">04:48</text>
+    <rect x="292" y="24" width="24" height="11" rx="3" fill="none" stroke="#cfd3e0" stroke-width="1.2"/>
+    <rect x="294" y="26" width="16" height="7" rx="1.5" fill="#70b5ff"/>
+
+    <!-- Top Bar (52px) -->
+    <g transform="translate(10, 44)">
+      <rect width="340" height="52" fill="#0f1016"/>
+      <text x="16" y="33" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="700">我的关注</text>
+      <!-- Count Badge -->
+      <rect x="104" y="16" width="30" height="20" rx="10" fill="#1c1f2b"/>
+      <text x="119" y="30" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">12</text>
+
+      <!-- Search Icon Button -->
+      <circle cx="274" cy="26" r="16" fill="#1a1d27"/>
+      <circle cx="272.5" cy="24.5" r="5.5" fill="none" stroke="#d9dce6" stroke-width="1.7"/>
+      <line x1="276.8" y1="28.8" x2="280.5" y2="32.5" stroke="#d9dce6" stroke-width="1.7" stroke-linecap="round"/>
+
+      <!-- Add Author Icon Button -->
+      <circle cx="314" cy="26" r="16" fill="#27201a" stroke="#ffad5966" stroke-width="1"/>
+      <line x1="314" y1="20" x2="314" y2="32" stroke="#ffad59" stroke-width="1.9" stroke-linecap="round"/>
+      <line x1="308" y1="26" x2="320" y2="26" stroke="#ffad59" stroke-width="1.9" stroke-linecap="round"/>
+    </g>
+
+    <!-- Hero Banner: Following Updates -->
+    <g transform="translate(24, 102)">
+      <rect width="312" height="74" rx="18" fill="url(#heroCard)" stroke="#ffad5944" stroke-width="1.2"/>
+      <!-- Left Pulse Icon -->
+      <circle cx="34" cy="37" r="20" fill="#ffad5922" stroke="#ffad5955" stroke-width="1"/>
+      <path d="M29 31 L41 37 L29 43 Z" fill="#ffad59"/>
+      <!-- Text -->
+      <text x="64" y="32" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14.5" font-weight="700">关注作者最新动态</text>
+      <text x="64" y="51" fill="#9ea5b8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">汇总 12 位关注新作 · 支持竖屏连刷</text>
+      <!-- CTA Pill -->
+      <rect x="234" y="22" width="66" height="30" rx="15" fill="url(#accentBtn)"/>
+      <text x="267" y="41" text-anchor="middle" fill="#17171a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">查看 ›</text>
+    </g>
+
+    <!-- Role Filter Chips Row -->
+    <g transform="translate(24, 188)">
+      <rect x="0" y="0" width="68" height="28" rx="14" fill="#ffad59"/>
+      <text x="34" y="18" text-anchor="middle" fill="#17171a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700">全部 12</text>
+
+      <rect x="76" y="0" width="62" height="28" rx="14" fill="#191c26"/>
+      <text x="107" y="18" text-anchor="middle" fill="#b7bdd0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">作者 7</text>
+
+      <rect x="146" y="0" width="72" height="28" rx="14" fill="#191c26"/>
+      <text x="182" y="18" text-anchor="middle" fill="#b7bdd0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">出演者 3</text>
+
+      <rect x="226" y="0" width="62" height="28" rx="14" fill="#191c26"/>
+      <text x="257" y="18" text-anchor="middle" fill="#b7bdd0" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">频道 2</text>
+    </g>
+
+    <!-- Author Cards List (Anti-Mistouch: no exposed unfollow button!) -->
+    <!-- Card 1 -->
+    <g transform="translate(24, 228)">
+      <rect width="312" height="66" rx="16" fill="#171923" stroke="#242736" stroke-width="1"/>
+      <circle cx="34" cy="33" r="21" fill="url(#av1)"/>
+      <text x="34" y="39" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">P</text>
+      <text x="66" y="29" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14.5" font-weight="700">Purple Bitch</text>
+      <rect x="158" y="16" width="44" height="17" rx="8.5" fill="#262134"/>
+      <text x="180" y="28" text-anchor="middle" fill="#c3a6ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="10">出演者</text>
+      <text x="66" y="48" fill="#8b92a6" font-family="Segoe UI, sans-serif" font-size="11.5">pornstar/purple-bitch</text>
+      <!-- Overflow ... button -->
+      <circle cx="288" cy="33" r="15" fill="#212432"/>
+      <circle cx="282" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="288" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="294" cy="33" r="1.5" fill="#9ea5b8"/>
+    </g>
+
+    <!-- Card 2 -->
+    <g transform="translate(24, 304)">
+      <rect width="312" height="66" rx="16" fill="#171923" stroke="#242736" stroke-width="1"/>
+      <circle cx="34" cy="33" r="21" fill="url(#av2)"/>
+      <text x="34" y="39" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">E</text>
+      <text x="66" y="29" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14.5" font-weight="700">Eva Elfie</text>
+      <rect x="134" y="16" width="34" height="17" rx="8.5" fill="#2a221c"/>
+      <text x="151" y="28" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="10">作者</text>
+      <text x="66" y="48" fill="#8b92a6" font-family="Segoe UI, sans-serif" font-size="11.5">model/eva-elfie</text>
+      <circle cx="288" cy="33" r="15" fill="#212432"/>
+      <circle cx="282" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="288" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="294" cy="33" r="1.5" fill="#9ea5b8"/>
+    </g>
+
+    <!-- Card 3 -->
+    <g transform="translate(24, 380)">
+      <rect width="312" height="66" rx="16" fill="#171923" stroke="#242736" stroke-width="1"/>
+      <circle cx="34" cy="33" r="21" fill="url(#av3)"/>
+      <text x="34" y="39" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">S</text>
+      <text x="66" y="29" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14.5" font-weight="700">Sweetie Fox</text>
+      <rect x="154" y="16" width="34" height="17" rx="8.5" fill="#2a221c"/>
+      <text x="171" y="28" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="10">作者</text>
+      <text x="66" y="48" fill="#8b92a6" font-family="Segoe UI, sans-serif" font-size="11.5">model/sweetie-fox</text>
+      <circle cx="288" cy="33" r="15" fill="#212432"/>
+      <circle cx="282" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="288" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="294" cy="33" r="1.5" fill="#9ea5b8"/>
+    </g>
+
+    <!-- Card 4 -->
+    <g transform="translate(24, 456)">
+      <rect width="312" height="66" rx="16" fill="#171923" stroke="#242736" stroke-width="1"/>
+      <circle cx="34" cy="33" r="21" fill="url(#av4)"/>
+      <text x="34" y="39" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">B</text>
+      <text x="66" y="29" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14.5" font-weight="700">Brazzers</text>
+      <rect x="132" y="16" width="34" height="17" rx="8.5" fill="#192a2c"/>
+      <text x="149" y="28" text-anchor="middle" fill="#5ce0c8" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="10">频道</text>
+      <text x="66" y="48" fill="#8b92a6" font-family="Segoe UI, sans-serif" font-size="11.5">channels/brazzers</text>
+      <circle cx="288" cy="33" r="15" fill="#212432"/>
+      <circle cx="282" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="288" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="294" cy="33" r="1.5" fill="#9ea5b8"/>
+    </g>
+
+    <!-- Card 5 -->
+    <g transform="translate(24, 532)">
+      <rect width="312" height="66" rx="16" fill="#171923" stroke="#242736" stroke-width="1"/>
+      <circle cx="34" cy="33" r="21" fill="url(#av5)"/>
+      <text x="34" y="39" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">M</text>
+      <text x="66" y="29" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14.5" font-weight="700">Mia Macie</text>
+      <rect x="144" y="16" width="34" height="17" rx="8.5" fill="#2a221c"/>
+      <text x="161" y="28" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="10">作者</text>
+      <text x="66" y="48" fill="#8b92a6" font-family="Segoe UI, sans-serif" font-size="11.5">model/mia-macie</text>
+      <circle cx="288" cy="33" r="15" fill="#212432"/>
+      <circle cx="282" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="288" cy="33" r="1.5" fill="#9ea5b8"/>
+      <circle cx="294" cy="33" r="1.5" fill="#9ea5b8"/>
+    </g>
+
+    <!-- Bottom Dock -->
+    <g transform="translate(10, 654)">
+      <rect width="340" height="62" rx="0" fill="#12141c"/>
+      <line x1="0" y1="0" x2="340" y2="0" stroke="#242736" stroke-width="1"/>
+      <text x="43" y="42" text-anchor="middle" fill="#7d8499" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">首页</text>
+      <text x="128" y="42" text-anchor="middle" fill="#7d8499" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">发现</text>
+      <text x="212" y="42" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11" font-weight="700">关注</text>
+      <text x="297" y="42" text-anchor="middle" fill="#7d8499" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">我的</text>
+      <!-- Dock icons -->
+      <path d="M36 22 L43 16 L50 22 V29 H36 Z" fill="none" stroke="#7d8499" stroke-width="1.6"/>
+      <rect x="121" y="16" width="6" height="6" rx="1" fill="none" stroke="#7d8499" stroke-width="1.5"/>
+      <rect x="129" y="16" width="6" height="6" rx="1" fill="none" stroke="#7d8499" stroke-width="1.5"/>
+      <rect x="121" y="24" width="6" height="6" rx="1" fill="none" stroke="#7d8499" stroke-width="1.5"/>
+      <rect x="129" y="24" width="6" height="6" rx="1" fill="none" stroke="#7d8499" stroke-width="1.5"/>
+      <path d="M212 29 L204.5 22 C201.5 19 205.5 14.5 212 19 C218.5 14.5 222.5 19 219.5 22 Z" fill="#ffad59"/>
+      <circle cx="297" cy="19" r="3.5" fill="none" stroke="#7d8499" stroke-width="1.6"/>
+      <path d="M290 29 C290 25 304 25 304 29" fill="none" stroke="#7d8499" stroke-width="1.6"/>
+    </g>
+  </g>
+
+  <!-- ==================== MIDDLE PHONE: SEARCH + OVERFLOW SHEET ==================== -->
+  <g transform="translate(456, 102)" filter="url(#shadow)">
+    <rect x="0" y="0" width="360" height="726" rx="34" fill="#0d0e13" stroke="#2a2d3a" stroke-width="2"/>
+    <rect x="10" y="10" width="340" height="706" rx="26" fill="#0f1016"/>
+
+    <!-- Status Bar -->
+    <text x="28" y="34" fill="#cfd3e0" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600">04:48</text>
+
+    <!-- Top Bar with Search Expanded -->
+    <g transform="translate(10, 44)">
+      <text x="16" y="33" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="20" font-weight="700">我的关注</text>
+      <rect x="104" y="16" width="30" height="20" rx="10" fill="#1c1f2b"/>
+      <text x="119" y="30" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="700">12</text>
+      <circle cx="274" cy="26" r="16" fill="#ffad5926" stroke="#ffad59" stroke-width="1"/>
+      <circle cx="272.5" cy="24.5" r="5.5" fill="none" stroke="#ffad59" stroke-width="1.7"/>
+      <line x1="276.8" y1="28.8" x2="280.5" y2="32.5" stroke="#ffad59" stroke-width="1.7" stroke-linecap="round"/>
+      <circle cx="314" cy="26" r="16" fill="#1a1d27"/>
+      <line x1="314" y1="20" x2="314" y2="32" stroke="#d9dce6" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="308" y1="26" x2="320" y2="26" stroke="#d9dce6" stroke-width="1.8" stroke-linecap="round"/>
+    </g>
+
+    <!-- Inline Filter Search Input -->
+    <g transform="translate(24, 102)">
+      <rect width="312" height="38" rx="19" fill="#181b25" stroke="#ffad5988" stroke-width="1.2"/>
+      <circle cx="22" cy="19" r="5" fill="none" stroke="#8b92a6" stroke-width="1.5"/>
+      <line x1="26" y1="23" x2="29" y2="26" stroke="#8b92a6" stroke-width="1.5" stroke-linecap="round"/>
+      <text x="38" y="23" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">purple</text>
+      <circle cx="292" cy="19" r="9" fill="#2a2e3e"/>
+      <text x="292" y="23" text-anchor="middle" fill="#cfd3e0" font-family="Segoe UI, sans-serif" font-size="11">×</text>
+    </g>
+
+    <!-- Filtered Result -->
+    <g transform="translate(24, 152)">
+      <rect width="312" height="66" rx="16" fill="#171923" stroke="#ffad5966" stroke-width="1.2"/>
+      <circle cx="34" cy="33" r="21" fill="url(#av1)"/>
+      <text x="34" y="39" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">P</text>
+      <text x="66" y="29" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14.5" font-weight="700">Purple Bitch</text>
+      <rect x="158" y="16" width="44" height="17" rx="8.5" fill="#262134"/>
+      <text x="180" y="28" text-anchor="middle" fill="#c3a6ff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="10">出演者</text>
+      <text x="66" y="48" fill="#8b92a6" font-family="Segoe UI, sans-serif" font-size="11.5">pornstar/purple-bitch</text>
+      <circle cx="288" cy="33" r="15" fill="#ffad5922"/>
+      <circle cx="282" cy="33" r="1.5" fill="#ffad59"/>
+      <circle cx="288" cy="33" r="1.5" fill="#ffad59"/>
+      <circle cx="294" cy="33" r="1.5" fill="#ffad59"/>
+    </g>
+
+    <!-- Dimmed Backdrop + Bottom Action Sheet (Anti-Mistouch Menu) -->
+    <rect x="10" y="240" width="340" height="476" rx="22" fill="#06070bcc"/>
+    <g transform="translate(18, 424)">
+      <rect width="324" height="284" rx="24" fill="#181a24" stroke="#2c3042" stroke-width="1"/>
+      <rect x="142" y="10" width="40" height="4" rx="2" fill="#3a3f54"/>
+      <text x="162" y="38" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15" font-weight="700">Purple Bitch</text>
+      <text x="162" y="56" text-anchor="middle" fill="#8b92a6" font-family="Segoe UI, sans-serif" font-size="11.5">出演者 · pornstar/purple-bitch</text>
+
+      <!-- Action 1 -->
+      <rect x="16" y="72" width="292" height="44" rx="13" fill="#222534"/>
+      <text x="162" y="99" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13.5" font-weight="600">进入作者主页</text>
+      <!-- Action 2 -->
+      <rect x="16" y="124" width="292" height="44" rx="13" fill="#222534"/>
+      <text x="162" y="151" text-anchor="middle" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13.5" font-weight="600">搜索该作者相关视频</text>
+      <!-- Action 3 (Unfollow - protected inside sheet!) -->
+      <rect x="16" y="176" width="292" height="44" rx="13" fill="#2c1d22" stroke="#ff7a6b44" stroke-width="1"/>
+      <text x="162" y="203" text-anchor="middle" fill="#ff8a7a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13.5" font-weight="700">取消关注</text>
+      <!-- Cancel -->
+      <rect x="16" y="228" width="292" height="42" rx="13" fill="#14161f"/>
+      <text x="162" y="254" text-anchor="middle" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13">取消</text>
+    </g>
+  </g>
+
+  <!-- ==================== RIGHT PANEL: DESIGN SPEC & EMPTY STATE ==================== -->
+  <g transform="translate(856, 102)">
+    <!-- Empty State Preview Card -->
+    <rect x="0" y="0" width="256" height="310" rx="22" fill="#141620" stroke="#262938" stroke-width="1.2"/>
+    <text x="18" y="30" fill="#ffad59" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="12" font-weight="700">空态设计（暂无关注）</text>
+    <circle cx="128" cy="112" r="36" fill="#1d202e" stroke="#2f344a" stroke-width="1.2"/>
+    <path d="M128 126 L114 113 C109 107 116 98 128 106 C140 98 147 107 142 113 Z" fill="none" stroke="#ffad59" stroke-width="2.2"/>
+    <text x="128" y="176" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="15" font-weight="700">还没有关注任何作者</text>
+    <text x="128" y="198" text-anchor="middle" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">关注喜欢的作者、出演者或频道</text>
+    <text x="128" y="216" text-anchor="middle" fill="#8b92a6" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5">随时聚合查看最新作品与竖屏连刷</text>
+    <rect x="44" y="242" width="168" height="40" rx="20" fill="url(#accentBtn)"/>
+    <text x="128" y="267" text-anchor="middle" fill="#17171a" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="13" font-weight="700">＋ 去搜索发现作者</text>
+
+    <!-- Design Highlights Card -->
+    <rect x="0" y="334" width="256" height="392" rx="22" fill="#141620" stroke="#262938" stroke-width="1.2"/>
+    <text x="18" y="366" fill="#ffffff" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14.5" font-weight="700">核心升级要点</text>
+
+    <g transform="translate(18, 386)" font-family="Segoe UI, Microsoft YaHei, sans-serif">
+      <circle cx="6" cy="7" r="4" fill="#ffad59"/>
+      <text x="18" y="11" fill="#eceef5" font-size="12.5" font-weight="600">1. 统一 52px 顶栏</text>
+      <text x="18" y="30" fill="#8b92a6" font-size="11.5">标题 + 关注总数徽章 +</text>
+      <text x="18" y="46" fill="#8b92a6" font-size="11.5">页内快速筛选 🔍 + 添加 ＋</text>
+
+      <circle cx="6" cy="75" r="4" fill="#ffad59"/>
+      <text x="18" y="79" fill="#eceef5" font-size="12.5" font-weight="600">2. 关注动态聚合 Banner</text>
+      <text x="18" y="98" fill="#8b92a6" font-size="11.5">暖橙微光视觉焦点卡，一键</text>
+      <text x="18" y="114" fill="#8b92a6" font-size="11.5">进入两层精简版「关注动态」</text>
+
+      <circle cx="6" cy="143" r="4" fill="#ffad59"/>
+      <text x="18" y="147" fill="#eceef5" font-size="12.5" font-weight="600">3. 身份胶囊筛选</text>
+      <text x="18" y="166" fill="#8b92a6" font-size="11.5">按 全部 / 作者 / 出演者 / 频道</text>
+      <text x="18" y="182" fill="#8b92a6" font-size="11.5">即时分类过滤，关注多也不乱</text>
+
+      <circle cx="6" cy="211" r="4" fill="#ffad59"/>
+      <text x="18" y="215" fill="#eceef5" font-size="12.5" font-weight="600">4. 防误触卡片与溢出菜单</text>
+      <text x="18" y="234" fill="#8b92a6" font-size="11.5">移除卡片上裸露的「取消关注」</text>
+      <text x="18" y="250" fill="#8b92a6" font-size="11.5">收进 ··· 底部操作表，整卡点</text>
+      <text x="18" y="266" fill="#8b92a6" font-size="11.5">击直达作者主页，体验更利落</text>
+
+      <circle cx="6" cy="295" r="4" fill="#ffad59"/>
+      <text x="18" y="299" fill="#eceef5" font-size="12.5" font-weight="600">5. 隐私模式与空态友好引导</text>
+      <text x="18" y="318" fill="#8b92a6" font-size="11.5">居中图标卡片 + 一键直达</text>
+      <text x="18" y="334" fill="#8b92a6" font-size="11.5">作者模糊搜索 / 退出隐私模式</text>
+    </g>
+  </g>
+</svg>

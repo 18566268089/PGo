@@ -376,3 +376,89 @@ body.catFeed.catSearchOpen header{display:block;margin:2px 0 8px}
 #chips.peopleResults .personCard{min-height:60px;padding:10px 12px;border-radius:14px;background:var(--panel)!important;text-align:left}
 #chips.peopleResults .peopleFallback{display:flex;gap:8px;padding-top:10px}
 #chips.peopleResults .peopleFallback button{min-height:36px;flex:1;background:var(--panel)!important;color:var(--muted)!important;font-size:12px}
+body.personalFeed #mobileTop{height:52px;gap:8px}
+body.personalFeed #mobileTop strong{margin-right:0;font-size:18px}
+body.personalFeed #mobileTop #verticalEntry{margin-left:auto;margin-right:0}
+body.personalFeed #personalTitle,body.personalFeed #queuePanel>h2{display:none!important}
+body.personalFeed #personal>.row:first-child{gap:6px;margin-bottom:8px;flex-wrap:wrap}
+body.personalFeed #personal>.row:first-child :is(button,select){height:32px;min-height:32px;padding:0 11px;border-radius:16px;font-size:12.5px;border:0;background:var(--panel);color:var(--text)}
+body.personalFeed #personal>.row:first-child button.primary{background:var(--accent);color:#17171a;font-weight:700}
+body.personalFeed #description{font-size:12px;margin:4px 0 10px}
+body.personalFeed #folders{gap:8px;margin-bottom:10px}
+body.personalFeed #folders button{border-radius:12px;font-size:13px;padding:8px 12px}
+#shelf .person{background:var(--panel);border-radius:14px;padding:8px 10px;gap:10px;align-items:center;margin-bottom:8px}
+#shelf .person>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:transparent!important;padding:0!important;text-align:left}
+#shelf .personMeta{display:flex;flex-direction:column;gap:2px;min-width:0}
+#shelf .personMeta b{font-size:14.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shelf .personMeta small{font-size:11.5px;color:var(--muted)}
+#shelf .unfollowPill{flex:none;height:30px;min-height:30px;padding:0 12px!important;border-radius:15px;font-size:12px!important;background:var(--bg)!important;color:var(--muted)!important}
+body.followHub #mobileTop{height:52px;gap:8px}
+body.followHub #mobileTop strong{margin-right:0;font-size:20px}
+body.followHub #mobileTop #followSearchBtn{margin-left:auto}
+#followSearchBtn,#followAddBtn{width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;border-radius:50%!important;display:grid!important;place-items:center;flex:none}
+#followSearchBtn{background:var(--panel)!important;color:var(--text)!important}
+#followSearchBtn.on{background:color-mix(in srgb,var(--accent) 20%,var(--panel))!important;color:var(--accent)!important;border:1px solid color-mix(in srgb,var(--accent) 60%,transparent)!important}
+#followAddBtn{background:color-mix(in srgb,var(--accent) 16%,var(--panel))!important;color:var(--accent)!important;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent)!important}
+#followSearchBtn svg,#followAddBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.followSearchRow{display:flex;align-items:center;gap:8px;margin-bottom:12px;background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:20px;padding:2px 8px 2px 14px}
+.followSearchRow input{flex:1;min-width:0;border:0!important;background:transparent!important;color:var(--text);height:36px;padding:0;font-size:14px;outline:none}
+.followSearchClear{width:26px!important;height:26px!important;min-height:26px!important;padding:0!important;border-radius:50%!important;background:var(--bg)!important;color:var(--muted)!important;font-size:15px;flex:none}
+.followHeroBanner{width:100%;display:flex;align-items:center;gap:12px;padding:14px;margin-bottom:12px;border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 18%,var(--panel)),var(--panel));border:1px solid color-mix(in srgb,var(--accent) 36%,var(--line));text-align:left}
+.followHeroIcon{width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 18%,var(--bg));color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.followHeroIcon svg{width:18px;height:18px}
+.followHeroText{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.followHeroText b{font-size:14.5px;color:#fff}
+.followHeroText small{font-size:11.5px;color:var(--muted)}
+.followHeroCta{flex:none;padding:6px 13px;border-radius:15px;background:var(--accent);color:#17171a;font-size:12px;font-weight:700}
+.followRoleRow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-bottom:12px;padding-bottom:2px}
+.followRolePill{flex:none;height:30px;min-height:30px;padding:0 12px!important;border-radius:15px;background:var(--panel)!important;color:var(--muted)!important;font-size:12px!important;border:0}
+.followRolePill.on{background:var(--accent)!important;color:#17171a!important;font-weight:700}
+#shelf .followCard{padding:10px 12px;border-radius:16px;border:1px solid color-mix(in srgb,var(--line) 75%,transparent);margin-bottom:9px}
+.followNameRow{display:flex;align-items:center;gap:6px;min-width:0}
+.followRoleTag{font-style:normal;font-size:10.5px;padding:1px 7px;border-radius:8px;flex:none;font-weight:600}
+.followRoleTag.author{background:color-mix(in srgb,var(--accent) 16%,var(--bg));color:var(--accent)}
+.followRoleTag.star{background:#262134;color:#c3a6ff}
+.followRoleTag.channel{background:#192a2c;color:#5ce0c8}
+.followMoreBtn{width:32px!important;height:32px!important;min-height:32px!important;padding:0!important;border-radius:50%!important;background:var(--bg)!important;color:var(--muted)!important;display:grid!important;place-items:center;flex:none}
+.followMoreBtn svg{width:18px;height:18px}
+.sheetMenuSub{display:block;text-align:center;color:var(--muted);font-size:11.5px;margin:-6px 0 10px}
+.sheetMenuBox button.danger{background:#2c1d22!important;color:#ff8a7a!important;border:1px solid #ff7a6b44!important;font-weight:700}
+.followEmptyCard{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:42px 24px;margin-top:24px;border-radius:22px;background:var(--panel);border:1px solid var(--line)}
+.followEmptyIcon{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:var(--bg);color:var(--accent);border:1px solid var(--line);margin-bottom:4px}
+.followEmptyIcon svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.followEmptyCard b{font-size:16px;color:#fff}
+.followEmptyCard small{font-size:12.5px;color:var(--muted);line-height:1.5;max-width:260px}
+.followEmptyCta{margin-top:8px;height:40px;padding:0 22px!important;border-radius:20px;font-weight:700}
+.followNoMatch{text-align:center;color:var(--muted);font-size:13px;padding:28px 0}
+
+/* === PGo Design System 2.0: Unified Tokens, Zero-Duplication & Pure SVG Polish === */
+#mobileTop{height:52px;gap:8px;align-items:center}
+#mobileTop>button:not(#back):not(.primary){width:34px!important;height:34px!important;min-height:34px!important;padding:0!important;border-radius:50%!important;background:var(--panel)!important;color:var(--text)!important;display:grid!important;place-items:center;flex:none}
+#mobileTop>button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#mobileTop #verticalEntry{background:color-mix(in srgb,var(--accent) 16%,var(--panel))!important;color:var(--accent)!important;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent)!important}
+body.homeFeed #mobileTop #verticalEntry{margin-left:auto;margin-right:0}
+body.homeFeed.catSearchOpen header{display:block;margin:2px 0 8px}
+body.homeFeed #homeMode,body.homeFeed #feedTools :is(#heading,#diagnose),body.homeFeed #match{display:none!important}
+body.homeFeed #feedTools{flex-wrap:nowrap;gap:6px;margin:2px 0 10px;align-items:center}
+body.homeFeed #feedTools :is(#filterToggle,#colsQuick){height:32px;min-height:32px;padding:0 12px;border:0;border-radius:16px;background:var(--panel);color:var(--text);font-size:12px;flex:none}
+body.homeFeed #mobileTabs{gap:18px;padding:2px 2px 6px}
+body.homeFeed #mobileTabs button{font-size:14.5px;padding:4px 0 7px}
+body.homeFeed #mobileTabs button.chosen{font-size:15.5px;color:var(--accent)}
+body.catalogOpen #categoryTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:18px;background:var(--panel);margin:4px 0 12px}
+body.catalogOpen #categoryTabs button{height:32px;min-height:32px;border-radius:15px;padding:0 8px!important;font-size:12.5px;color:var(--muted);background:transparent!important;border:0!important}
+body.catalogOpen #categoryTabs button::after{display:none!important}
+body.catalogOpen #categoryTabs button.chosen{background:var(--accent)!important;color:#16161a!important;font-weight:700}
+body.catalogOpen #chips:not(.peopleResults) button{border-radius:14px;font-weight:600;font-size:13px}
+body.profileFeed #mobileTop #verticalEntry{margin-left:auto;margin-right:0}
+body.profileFeed #feedTools :is(#heading,#diagnose),body.profileFeed #match{display:none!important}
+body.profileFeed #feedTools{flex-wrap:nowrap;gap:6px;margin:4px 0 10px;align-items:center}
+body.profileFeed #feedTools :is(#filterToggle,#colsQuick){height:32px;min-height:32px;padding:0 12px;border:0;border-radius:16px;background:var(--panel);color:var(--text);font-size:12px;flex:none}
+body.profileFeed #profile{border-radius:18px;padding:14px;margin:4px 0 10px}
+body.profileFeed #profileActions{display:flex!important;gap:8px;margin:0 0 10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+body.profileFeed #profileActions :is(#starProfile,#profileStar,#profileSearch,#moreProfiles){display:none!important}
+body.profileFeed #profileActions :is(#profileUploads,#profileVideos){height:32px;min-height:32px;padding:0 14px;border-radius:16px;border:0;background:var(--panel);color:var(--muted);font-size:12.5px;font-weight:600;flex:none}
+body.profileFeed #profileActions :is(#profileUploads,#profileVideos).on{background:var(--accent);color:#16161a;font-weight:700}
+.prefIcon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile .poster{border-radius:12px}
+#shelf .quick button{border-radius:16px}
+#shelf .offlineEntry{border-radius:16px}
