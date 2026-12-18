@@ -428,11 +428,16 @@ window.mobilePrefUI=(()=>{
  // 1. Appearance & Browse
  const themesEl=$('#themes');
  const bgPlayLabel=labelOf('#bgPlayPref'),bgPlayHint=nextSmall(bgPlayLabel);
+ const autoPipLabel=labelOf('#autoPipPref'),autoPipHint=nextSmall(autoPipLabel);
  move(subs.appearance,node('div','prefGroupTitle','主题风格'),themesEl,
   node('div','prefGroupTitle','列表与浏览体验'),
   labelOf('#compactPref'),labelOf('#colsPref'),labelOf('#infinitePref'),labelOf('#previewModePref'),labelOf('#motionPref'),
-  node('div','prefGroupTitle','播放与竖屏手势'),
+  node('div','prefGroupTitle','后台播放与画中画'),
   bgPlayLabel,bgPlayHint,
+  labelOf('#bgMaskPref'),labelOf('#bgNoisyPausePref'),labelOf('#bgAudioFocusPref'),
+  autoPipLabel,autoPipHint,
+  $('#bgBatteryRow'),
+  node('div','prefGroupTitle','竖屏手势快进'),
   labelOf('#vTapSeekPref'),labelOf('#vDblSeekPref'),
   $('#resetLook')?.closest('.row')||$('#resetLook')
  );

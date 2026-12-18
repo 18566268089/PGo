@@ -13,6 +13,8 @@ using System.Collections.Generic;
 static class SyncServer {
  static readonly object gate=new object();
  static TcpListener listener;
+ static UdpClient beacon;
+ const int DiscoveryPort=18924;
  static string pairingCode="",localSnapshot="{}",incomingSnapshot=null,bindAddr="";
  static DateTime expires=DateTime.MinValue;
 
@@ -43,7 +45,8 @@ static class SyncServer {
  }
  static void StopLocked(){
   try{if(listener!=null)listener.Stop();}catch{}
-  listener=null;pairingCode="";bindAddr="";expires=DateTime.MinValue;incomingSnapshot=null;
+  try{if(beacon!=null)beacon.Close();}catch{}
+  listener=null;beacon=null;pairingCode="";bindAddr="";expires=DateTime.MinValue;incomingSnapshot=null;
  }
  static void HandleClient(TcpClient client){
   using(client)try{
@@ -93,15 +96,23 @@ static class SyncServer {
     if(args.ContainsKey("snapshot"))localSnapshot=Convert.ToString(args["snapshot"]);
     return "{\"active\":"+(listener!=null?"true":"false")+"}";
    }
+   if(op=="discover"){
+    return Discover();
+   }
+   if(op=="push"){
+    return Push(args);
+   }
    if(op=="start"){
     StopLocked();
     localSnapshot=args.ContainsKey("snapshot")?Convert.ToString(args["snapshot"]):"{}";
     if(localSnapshot.Length>4194304)return "{\"error\":\"数据过大\"}";
+    string customCode=args.ContainsKey("code")?Convert.ToString(args["code"]).Trim():"";
+    bool persistent=args.ContainsKey("persistent")&&Convert.ToBoolean(args["persistent"]);
     try{
      var l=new TcpListener(IPAddress.Any,0);l.Start();
      listener=l;
-     pairingCode=GenerateCode();
-     expires=DateTime.UtcNow.AddMinutes(5);
+     pairingCode=Regex.IsMatch(customCode,@"^\d{6}$")?customCode:GenerateCode();
+     expires=persistent?DateTime.UtcNow.AddDays(365):DateTime.UtcNow.AddMinutes(5);
      bindAddr=LocalLanIp()+":"+((IPEndPoint)l.LocalEndpoint).Port;
      var th=new Thread(()=>{
       try{
@@ -112,13 +123,111 @@ static class SyncServer {
       }catch{}
      }){IsBackground=true};
      th.Start();
-     return Json(new{active=true,addr=bindAddr,code=pairingCode});
+     try{
+      var u=new UdpClient(DiscoveryPort);
+      beacon=u;
+      string addrSnap=bindAddr;
+      string hostSnap=Environment.MachineName??"Windows";
+      var ut=new Thread(()=>{
+       try{
+        var ep=new IPEndPoint(IPAddress.Any,0);
+        while(true){
+         var pkt=u.Receive(ref ep);
+         if(pkt!=null&&Encoding.ASCII.GetString(pkt).Trim()=="PGO-SYNC-DISCOVER"){
+          var resp=Encoding.UTF8.GetBytes(Json(new{addr=addrSnap,host=hostSnap}));
+          u.Send(resp,resp.Length,ep);
+         }
+        }
+       }catch{}
+      }){IsBackground=true};
+      ut.Start();
+     }catch{}
+     return Json(new{active=true,addr=bindAddr,code=pairingCode,persistent=persistent});
     }catch{StopLocked();return "{\"error\":\"无法打开局域网同步端口\"}";}
    }
    string inc=incomingSnapshot;
    incomingSnapshot=null;
    return Json(new{active=listener!=null,addr=bindAddr,code=pairingCode,incoming=inc});
   }
+ }
+ static readonly Regex privateIp=new Regex(@"^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.0\.0\.1)$");
+ static string Discover(){
+  string selfAddr;
+  lock(gate){selfAddr=bindAddr;}
+  try{
+   using(var u=new UdpClient()){
+    u.EnableBroadcast=true;u.Client.ReceiveTimeout=400;
+    var probe=Encoding.ASCII.GetBytes("PGO-SYNC-DISCOVER");
+    var targets=new HashSet<string>{"255.255.255.255"};
+    try{
+     foreach(var ni in NetworkInterface.GetAllNetworkInterfaces()){
+      if(ni.OperationalStatus!=OperationalStatus.Up||ni.NetworkInterfaceType==NetworkInterfaceType.Loopback)continue;
+      foreach(var ua in ni.GetIPProperties().UnicastAddresses){
+       if(ua.Address.AddressFamily!=AddressFamily.InterNetwork||ua.IPv4Mask==null)continue;
+       var ipB=ua.Address.GetAddressBytes();
+       if(!(ipB[0]==192&&ipB[1]==168||ipB[0]==10||ipB[0]==172&&ipB[1]>=16&&ipB[1]<=31))continue;
+       var maskB=ua.IPv4Mask.GetAddressBytes();
+       var bc=new byte[4];
+       for(int i=0;i<4;i++)bc[i]=(byte)(ipB[i]|(maskB[i]^255));
+       targets.Add(new IPAddress(bc).ToString());
+      }
+     }
+    }catch{}
+    foreach(var t in targets){
+     try{u.Send(probe,probe.Length,new IPEndPoint(IPAddress.Parse(t),DiscoveryPort));}catch{}
+    }
+    var deadline=DateTime.UtcNow.AddMilliseconds(1600);
+    var ep=new IPEndPoint(IPAddress.Any,0);
+    while(DateTime.UtcNow<deadline){
+     try{
+      var resp=u.Receive(ref ep);
+      var text=Encoding.UTF8.GetString(resp);
+      var obj=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(text);
+      string addr=obj!=null&&obj.ContainsKey("addr")?Convert.ToString(obj["addr"]).Trim():"";
+      if(string.IsNullOrEmpty(addr)||addr==selfAddr)continue;
+      var parts=addr.Split(':');int port;
+      if(parts.Length!=2||!privateIp.IsMatch(parts[0])||!int.TryParse(parts[1],out port)||port<1024||port>65535)continue;
+      string host=obj.ContainsKey("host")?Convert.ToString(obj["host"]):"设备";
+      return Json(new{addr=addr,host=host});
+     }catch(SocketException){}
+    }
+   }
+  }catch{}
+  return "{\"error\":\"未发现其他开启同步的局域网设备（已自动排除本机），请确认对方已开启同步主机且在同一 Wi-Fi\"}";
+ }
+ static string Push(Dictionary<string,object> args){
+  string addr=args!=null&&args.ContainsKey("addr")?Convert.ToString(args["addr"]).Trim():"";
+  string code=args!=null&&args.ContainsKey("code")?Convert.ToString(args["code"]).Trim():"";
+  string snap=args!=null&&args.ContainsKey("snapshot")?Convert.ToString(args["snapshot"]):"{}";
+  lock(gate){if(!string.IsNullOrEmpty(bindAddr)&&addr==bindAddr)return "{\"error\":\"目标地址是本机，请扫描或输入另一台设备的地址\"}";}
+  var parts=addr.Split(':');int port;
+  if(parts.Length!=2||!privateIp.IsMatch(parts[0])||!int.TryParse(parts[1],out port)||port<1024||port>65535)
+   return "{\"error\":\"仅支持局域网私有 IP:端口\"}";
+  if(!Regex.IsMatch(code,@"^\d{6}$"))return "{\"error\":\"请输入 6 位数字配对码\"}";
+  var payload=Encoding.UTF8.GetBytes(snap);
+  if(payload.Length>4194304)return "{\"error\":\"同步数据超过 4 MB 限制\"}";
+  try{
+   using(var c=new TcpClient()){
+    var ar=c.BeginConnect(parts[0],port,null,null);
+    if(!ar.AsyncWaitHandle.WaitOne(5000))return "{\"error\":\"连接超时，请确认同一 Wi-Fi 且对方已开启同步\"}";
+    c.EndConnect(ar);
+    c.ReceiveTimeout=10000;c.SendTimeout=10000;
+    using(var s=c.GetStream()){
+     var head=Encoding.ASCII.GetBytes("POST /sync HTTP/1.1\r\nHost: "+addr+"\r\nX-PGo-Sync-Code: "+code+"\r\nContent-Type: application/json\r\nContent-Length: "+payload.Length+"\r\nConnection: close\r\n\r\n");
+     s.Write(head,0,head.Length);s.Write(payload,0,payload.Length);s.Flush();
+     using(var ms=new MemoryStream()){
+      s.CopyTo(ms);
+      var text=Encoding.UTF8.GetString(ms.ToArray());
+      int split=text.IndexOf("\r\n\r\n",StringComparison.Ordinal);
+      if(split<0)return "{\"error\":\"对方响应无效\"}";
+      string statusLine=text.Substring(0,text.IndexOf("\r\n",StringComparison.Ordinal));
+      string body=text.Substring(split+4);
+      if(!statusLine.Contains(" 200 "))return "{\"error\":\"配对码错误或同步被拒绝\"}";
+      return Json(new{remote=body});
+     }
+    }
+   }
+  }catch{return "{\"error\":\"无法连接目标设备，请确认同一 Wi-Fi 且防火墙允许访问\"}";}
  }
  public static bool Test(){
   try{

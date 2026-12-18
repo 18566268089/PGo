@@ -25,7 +25,11 @@ const watchLog=(()=>{
   saved.delete(token-2);
   if(!recording||prefs.private)return 0;
   saved.set(token,{page,played:0});
-  return recent.find(i=>i.page===page)?.position||0;
+  const entry=recent.find(i=>i.page===page);
+  if(!entry)return 0;
+  const pos=entry.position||0;
+  if(pos<5000||(entry.watch?.ratio||0)>=0.95)return 0;
+  return pos;
  }
  return {begin,progress,forget:()=>saved.clear()};
 })();

@@ -228,13 +228,25 @@
   catch{notify('备份文件读取失败')}
  });
 
- // --- 2. Windows <-> Android LAN Sync ---
+ // --- 2. Cross-Device LAN Sync (Windows <-> Phone <-> Tablet + Auto Sync) ---
  const syncHostRow=$('#syncHostRow'),syncClientRow=$('#syncClientRow'),syncStatus=$('#syncStatus');
- if(syncHostRow&&syncClientRow){
-  syncHostRow.hidden=platform.mobile;
-  syncClientRow.hidden=!platform.mobile;
+ if(syncHostRow)syncHostRow.hidden=false;
+ if(syncClientRow)syncClientRow.hidden=false;
+ let syncPoll=0,hostCode='',hostAddr='',lastAutoSyncAt=0,autoSyncBusy=false,hostStartedOnce=false;
+ let syncPairCard=null;
+ function renderSyncPairCard(addr,code,persistent){
+  if(!addr||!code){syncPairCard?.remove();syncPairCard=null;return}
+  if(!syncPairCard){
+   syncPairCard=node('div','syncPairCard','');
+   const slot=$('#syncPairSlot');
+   if(slot)slot.append(syncPairCard);else syncStatus?.before(syncPairCard);
+  }
+  const pinFmt=String(code).replace(/^(\d{3})(\d{3})$/,'$1 $2');
+  const b1=node('div','syncPairBox',''),b2=node('div','syncPairBox pin','');
+  b1.append(node('small','','本机局域网地址（另一台设备点「扫描发现设备」自动获取）'),node('strong','',addr));
+  b2.append(node('small','','6 位配对码（AES-GCM 加密 · '+(persistent?'常驻在线':'5 分钟有效')+'）'),node('strong','',pinFmt));
+  syncPairCard.replaceChildren(b1,b2);
  }
- let syncPoll=0,hostCode='';
  async function packSync(text,code){
   if(crypto?.subtle&&code)try{return await encryptBackup(text,'pgo-lan:'+code)}catch{}
   return text;
@@ -248,8 +260,10 @@
   try{
    const res=await platform.sync({op:'status'});
    if(!res?.active){
-    clearInterval(syncPoll);syncPoll=0;hostCode='';
+    clearInterval(syncPoll);syncPoll=0;hostCode='';hostAddr='';
+    renderSyncPairCard('','');
     $('#syncStartHost').hidden=false;$('#syncStopHost').hidden=true;
+    if($('#syncCopyHost'))$('#syncCopyHost').hidden=true;
     if(syncStatus&&!syncStatus.textContent.includes('完成'))syncStatus.textContent='同步服务已关闭';
     return;
    }
@@ -262,42 +276,125 @@
    }
   }catch{}
  }
- $('#syncStartHost')?.addEventListener('click',async()=>{
+ async function startHost(silent=false){
   try{
-   const res=await platform.sync({op:'start',snapshot:snapshot()});
-   if(res?.error){syncStatus.textContent='启动失败：'+res.error;return}
-   hostCode=res.code||'';
+   const pin=(typeof prefs!=='undefined'&&/^\d{6}$/.test(prefs.syncPin||''))?prefs.syncPin:'';
+   const persistent=!!(typeof prefs!=='undefined'&&prefs.autoHostSync);
+   const res=await platform.sync({op:'start',snapshot:snapshot(),code:pin,persistent});
+   if(res?.error){if(!silent&&syncStatus)syncStatus.textContent='启动失败：'+res.error;return false}
+   hostCode=res.code||'';hostAddr=res.addr||'';
    if(hostCode&&crypto?.subtle){
     await platform.sync({op:'update',snapshot:await packSync(snapshot(),hostCode)});
    }
    $('#syncStartHost').hidden=true;$('#syncStopHost').hidden=false;
-   syncStatus.textContent='同步服务已开启（AES-GCM 加密 · 5 分钟有效）· 地址：'+res.addr+' · 配对码：'+res.code;
-   clearInterval(syncPoll);syncPoll=setInterval(pollHostSync,2000);
-  }catch{syncStatus.textContent='无法启动局域网同步服务'}
+   if($('#syncCopyHost'))$('#syncCopyHost').hidden=false;
+   renderSyncPairCard(res.addr,res.code,res.persistent);
+   if(syncStatus)syncStatus.textContent='同步主机已开启（UDP 自动发现已就绪 · '+(res.persistent?'常驻在线':'5 分钟有效')+'）';
+   clearInterval(syncPoll);syncPoll=setInterval(pollHostSync,2500);
+   return true;
+  }catch{if(!silent&&syncStatus)syncStatus.textContent='无法启动局域网同步服务';return false}
+ }
+ $('#syncStartHost')?.addEventListener('click',()=>startHost(false));
+ $('#syncCopyHost')?.addEventListener('click',async()=>{
+  if(!hostAddr||!hostCode)return;
+  const text=hostAddr+' '+hostCode;
+  try{await navigator.clipboard.writeText(text);notify('已复制地址与配对码')}
+  catch{notify(text)}
  });
  $('#syncStopHost')?.addEventListener('click',async()=>{
-  clearInterval(syncPoll);syncPoll=0;hostCode='';
+  clearInterval(syncPoll);syncPoll=0;hostCode='';hostAddr='';
+  renderSyncPairCard('','');
   try{await platform.sync({op:'stop'})}catch{}
   $('#syncStartHost').hidden=false;$('#syncStopHost').hidden=true;
+  if($('#syncCopyHost'))$('#syncCopyHost').hidden=true;
   syncStatus.textContent='同步服务已关闭';
  });
+ function parseSyncPaste(raw){
+  const addrM=raw.match(/((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01])|127\.0\.0)\.\d{1,3}\.\d{1,3}:\d{4,5})/);
+  const codeM=raw.match(/(?:^|\D)(\d{6})(?:\D|$)/);
+  if(addrM&&codeM){
+   if($('#syncAddr'))$('#syncAddr').value=addrM[1];
+   if($('#syncCode'))$('#syncCode').value=codeM[1];
+   return true;
+  }
+  return false;
+ }
+ $('#syncAddr')?.addEventListener('input',e=>{parseSyncPaste(e.target.value)});
+ $('#syncDiscoverBtn')?.addEventListener('click',async()=>{
+  const btn=$('#syncDiscoverBtn');
+  btn.disabled=true;
+  syncStatus.textContent='正在扫描局域网内已开启同步的电脑/手机/平板…';
+  try{
+   const res=await platform.sync({op:'discover'});
+   if(res?.error){syncStatus.textContent=res.error;return}
+   if(res?.addr){
+    $('#syncAddr').value=res.addr;
+    if(typeof prefs!=='undefined'){prefs.lastSyncAddr=res.addr;savePrefs()}
+    syncStatus.textContent='已发现设备「'+(res.host||'局域网设备')+'」('+res.addr+')，请输入 6 位配对码';
+    $('#syncCode')?.focus();
+   }
+  }catch{syncStatus.textContent='局域网扫描失败，请手动输入对方地址'}
+  finally{btn.disabled=false}
+ });
+ async function pushToHost(addr,code,silent=false){
+  const body=await packSync(snapshot(),code);
+  const res=await platform.sync({op:'push',addr,code,snapshot:body});
+  if(res?.error)return {ok:false,error:res.error};
+  if(res?.remote){
+   if(typeof prefs!=='undefined'&&(prefs.lastSyncAddr!==addr||prefs.lastSyncCode!==code)){
+    prefs.lastSyncAddr=addr;prefs.lastSyncCode=code;savePrefs();
+   }
+   const merged=mergeData(await unpackSync(res.remote,code),'merge');
+   lastAutoSyncAt=Date.now();
+   if(syncStatus)syncStatus.textContent='双向加密同步成功！当前共 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
+   if(!silent)notify('局域网同步成功');
+   else notify('已自动同步局域网数据');
+   return {ok:true,merged};
+  }
+  return {ok:false,error:'对方未返回数据'};
+ }
  $('#syncConnect')?.addEventListener('click',async()=>{
+  parseSyncPaste(($('#syncAddr').value||'')+' '+($('#syncCode').value||''));
   const addr=$('#syncAddr').value.trim(),code=$('#syncCode').value.trim();
-  if(!addr||!code){syncStatus.textContent='请输入电脑端地址和 6 位配对码';return}
-  syncStatus.textContent='正在与电脑端加密同步…';
+  if(!addr||!code){syncStatus.textContent='请输入对方地址和 6 位配对码';return}
+  syncStatus.textContent='正在与目标设备加密同步…';
   $('#syncConnect').disabled=true;
   try{
-   const body=await packSync(snapshot(),code);
-   const res=await platform.sync({op:'push',addr,code,snapshot:body});
-   if(res?.error){syncStatus.textContent='同步失败：'+res.error;return}
-   if(res?.remote){
-    const merged=mergeData(await unpackSync(res.remote,code),'merge');
-    syncStatus.textContent='双向加密同步成功！当前共 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
-    notify('局域网同步成功');
-   }
-  }catch{syncStatus.textContent='连接失败或配对码不匹配，请确认同一 Wi-Fi 且电脑端已开启同步'}
+   const r=await pushToHost(addr,code,false);
+   if(!r.ok)syncStatus.textContent='同步失败：'+r.error;
+  }catch{syncStatus.textContent='连接失败或配对码不匹配，请确认同一 Wi-Fi 且对方已开启同步主机'}
   finally{$('#syncConnect').disabled=false}
  });
+ async function autoSyncNow(silent=true){
+  if(autoSyncBusy||typeof prefs==='undefined'||!prefs.autoSync)return;
+  const code=prefs.syncPin||prefs.lastSyncCode||'';
+  if(!/^\d{6}$/.test(code))return;
+  if(silent&&Date.now()-lastAutoSyncAt<5*60*1000)return;
+  autoSyncBusy=true;
+  try{
+   let target=prefs.lastSyncAddr||'';
+   if(target){
+    const r=await pushToHost(target,code,true).catch(()=>({ok:false}));
+    if(r.ok)return;
+   }
+   const disc=await platform.sync({op:'discover'}).catch(()=>null);
+   if(disc?.addr&&disc.addr!==hostAddr){
+    await pushToHost(disc.addr,code,true).catch(()=>{});
+   }
+  }finally{autoSyncBusy=false}
+ }
+ document.addEventListener?.('visibilitychange',()=>{
+  if(document.visibilityState==='visible')setTimeout(()=>autoSyncNow(true),1200);
+ });
+ window.pgoLanSync={
+  startHost,autoSyncNow,
+  onPrefsRestored(){
+   if(hostStartedOnce)return;
+   hostStartedOnce=true;
+   if(prefs.autoHostSync)setTimeout(()=>startHost(true),1200);
+   if(prefs.autoSync)setTimeout(()=>autoSyncNow(true),2200);
+  }
+ };
 
  // --- 3. App Lock (PIN + Android Biometric) ---
  let bioAvailable=false,unlocked=true,leftAt=0,initialCheckDone=false;
@@ -317,6 +414,7 @@
  function showLock(triggerBio=true){
   if(!lockEnabled()||!overlay)return;
   unlocked=false;
+  window.pgoVideo?.suspend?.();
   document.body.classList.add('locked');
   overlay.hidden=false;lockErr.textContent='';pinInput.value='';
   bioBtn.hidden=!(bioAvailable&&prefs.lockBio);
@@ -329,6 +427,7 @@
   if(overlay)overlay.hidden=true;
   if(pinInput)pinInput.value='';
   if(lockErr)lockErr.textContent='';
+  window.pgoVideo?.resume?.();
  }
  async function verifyPin(input){
   if(!lockEnabled())return true;

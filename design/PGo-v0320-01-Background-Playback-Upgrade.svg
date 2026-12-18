@@ -1,0 +1,425 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 980" width="1640" height="980" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0D0A09"/>
+      <stop offset="100%" stop-color="#17110F"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#221916"/>
+      <stop offset="100%" stop-color="#181210"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F28B72"/>
+      <stop offset="100%" stop-color="#FFAD59"/>
+    </linearGradient>
+    <linearGradient id="notifNormal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2E201C"/>
+      <stop offset="60%" stop-color="#1F1614"/>
+      <stop offset="100%" stop-color="#15100F"/>
+    </linearGradient>
+    <linearGradient id="notifPrivate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1F2128"/>
+      <stop offset="100%" stop-color="#14161B"/>
+    </linearGradient>
+    <linearGradient id="thumbGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6E3A2F"/>
+      <stop offset="50%" stop-color="#B85C47"/>
+      <stop offset="100%" stop-color="#3A1D18"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect width="1640" height="980" fill="url(#bgGrad)"/>
+
+  <!-- Header -->
+  <g transform="translate(48, 36)">
+    <rect x="0" y="0" width="44" height="44" rx="12" fill="url(#accentGrad)"/>
+    <polygon points="17,13 32,22 17,31" fill="#15100E"/>
+    <text x="58" y="21" fill="#F5ECE8" font-size="22" font-weight="700">PGo v0.32.0 · 后台播放升级设计稿</text>
+    <text x="58" y="42" fill="#9E8C85" font-size="13">Android mediaPlayback 前台保活服务 · MediaSession 锁屏与通知栏控制 · 隐私脱敏 · 蓝牙耳机线控与音频焦点管理</text>
+    <rect x="1352" y="6" width="192" height="32" rx="16" fill="#261C19" stroke="#3D2D28" stroke-width="1"/>
+    <circle cx="1370" cy="22" r="5" fill="#4ADE80"/>
+    <text x="1384" y="27" fill="#E8D7D0" font-size="12" font-weight="600">Android 8.0+ / Media3</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 1: Lockscreen & Notification (Normal Mode)                      -->
+  <!-- ===================================================================== -->
+  <g transform="translate(48, 108)">
+    <text x="0" y="0" fill="#F28B72" font-size="14" font-weight="700">01 · 锁屏与系统通知栏（普通模式）</text>
+    <text x="0" y="20" fill="#8C7A73" font-size="12">MediaStyle 富媒体通知卡片 · 支持进度拖拽、切集、快进退与音频设备标识</text>
+
+    <!-- Phone Frame 1 -->
+    <rect x="0" y="34" width="364" height="760" rx="36" fill="#120E0D" stroke="#342622" stroke-width="2" filter="url(#shadow)"/>
+    <!-- Lockscreen Time -->
+    <text x="182" y="102" fill="#F5ECE8" font-size="52" font-weight="300" text-anchor="middle">03:54</text>
+    <text x="182" y="128" fill="#A6948D" font-size="13" text-anchor="middle">12月18日 星期五 · 已锁屏</text>
+
+    <!-- Status bar -->
+    <text x="28" y="62" fill="#C4B5AE" font-size="11">5G</text>
+    <text x="336" y="62" fill="#C4B5AE" font-size="11" text-anchor="end">86%</text>
+
+    <!-- Android 13+ Media Notification Card -->
+    <g transform="translate(18, 160)">
+      <rect width="328" height="196" rx="24" fill="url(#notifNormal)" stroke="#4A352E" stroke-width="1"/>
+
+      <!-- Top Row: App Badge + Output Device Pill -->
+      <circle cx="26" cy="26" r="10" fill="url(#accentGrad)"/>
+      <polygon points="23,22 30,26 23,30" fill="#15100E"/>
+      <text x="44" y="30" fill="#E8D7D0" font-size="12" font-weight="600">PGo</text>
+
+      <rect x="196" y="14" width="116" height="24" rx="12" fill="#3B2B26"/>
+      <circle cx="210" cy="26" r="4" fill="#FFAD59"/>
+      <text x="220" y="30" fill="#F5ECE8" font-size="11">AirPods Pro</text>
+
+      <!-- Middle Row: Cover + Title + Play/Pause FAB -->
+      <rect x="18" y="48" width="54" height="54" rx="12" fill="url(#thumbGrad)"/>
+      <polygon points="40,66 54,75 40,84" fill="#FFFFFF" opacity="0.85"/>
+
+      <text x="84" y="68" fill="#FFF7F4" font-size="14" font-weight="700">Cosplay Studio Behind...</text>
+      <text x="84" y="88" fill="#B8A39B" font-size="12">Yui Peachpie · 后台播放中</text>
+
+      <!-- Play/Pause Rounded Square Button -->
+      <rect x="266" y="52" width="44" height="44" rx="14" fill="#F28B72"/>
+      <rect x="281" y="65" width="4.5" height="18" rx="2" fill="#18100E"/>
+      <rect x="290.5" y="65" width="4.5" height="18" rx="2" fill="#18100E"/>
+
+      <!-- Seekbar Row -->
+      <text x="18" y="128" fill="#B8A39B" font-size="11">04:18</text>
+      <rect x="58" y="122" width="212" height="4" rx="2" fill="#3E2E29"/>
+      <rect x="58" y="122" width="96" height="4" rx="2" fill="#FFAD59"/>
+      <circle cx="154" cy="124" r="6" fill="#FFF7F4"/>
+      <text x="278" y="128" fill="#B8A39B" font-size="11">11:45</text>
+
+      <!-- Bottom Controls Row -->
+      <g transform="translate(0, 146)" fill="#F5ECE8" text-anchor="middle">
+        <!-- Prev -->
+        <g transform="translate(44, 16)">
+          <rect x="-10" y="-7" width="2.5" height="14" rx="1" fill="#E8D7D0"/>
+          <polygon points="8,-7 -5,0 8,7" fill="#E8D7D0"/>
+        </g>
+        <!-- Rewind 10s -->
+        <text x="108" y="21" fill="#E8D7D0" font-size="12" font-weight="600">-10s</text>
+        <!-- Forward 10s -->
+        <text x="164" y="21" fill="#E8D7D0" font-size="12" font-weight="600">+10s</text>
+        <!-- Next -->
+        <g transform="translate(220, 16)">
+          <polygon points="-8,-7 5,0 -8,7" fill="#E8D7D0"/>
+          <rect x="7" y="-7" width="2.5" height="14" rx="1" fill="#E8D7D0"/>
+        </g>
+        <!-- Close / Stop Service -->
+        <g transform="translate(284, 16)">
+          <circle cx="0" cy="0" r="14" fill="#3A2925"/>
+          <line x1="-5" y1="-5" x2="5" y2="5" stroke="#F28B72" stroke-width="2" stroke-linecap="round"/>
+          <line x1="5" y1="-5" x2="-5" y2="5" stroke="#F28B72" stroke-width="2" stroke-linecap="round"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- Callout Annotations -->
+    <g transform="translate(18, 386)">
+      <rect width="328" height="170" rx="18" fill="#1A1311" stroke="#2F231F"/>
+      <text x="16" y="28" fill="#F28B72" font-size="13" font-weight="700">核心能力说明</text>
+      <text x="16" y="54" fill="#E8D7D0" font-size="12">• 点击卡片空白处：一键拉起 PGo 回到当前视频</text>
+      <text x="16" y="78" fill="#E8D7D0" font-size="12">• 拖动进度条：通过 MediaSession 直接 Seek</text>
+      <text x="16" y="102" fill="#E8D7D0" font-size="12">• 上一部 / 下一部：联动播放队列或竖屏连播池</text>
+      <text x="16" y="126" fill="#E8D7D0" font-size="12">• 右下角 × 按钮：停止播放并销毁前台服务</text>
+      <text x="16" y="150" fill="#9E8C85" font-size="11">• 快进/后退秒数自动读取设置中的单击快进配置</text>
+    </g>
+
+    <!-- Compact Collapsed Notification Preview -->
+    <g transform="translate(18, 578)">
+      <text x="4" y="0" fill="#9E8C85" font-size="12" font-weight="600">折叠态通知栏（下拉前）</text>
+      <rect x="0" y="12" width="328" height="68" rx="18" fill="#231916" stroke="#3D2D28"/>
+      <rect x="12" y="24" width="44" height="44" rx="10" fill="url(#thumbGrad)"/>
+      <text x="68" y="42" fill="#FFF7F4" font-size="13" font-weight="600">Cosplay Studio Behind...</text>
+      <text x="68" y="60" fill="#9E8C85" font-size="11">PGo · Yui Peachpie</text>
+      <!-- Compact buttons -->
+      <rect x="236" y="34" width="4" height="16" rx="1.5" fill="#F5ECE8"/>
+      <rect x="244" y="34" width="4" height="16" rx="1.5" fill="#F5ECE8"/>
+      <polygon points="274,35 286,42 274,49" fill="#E8D7D0"/>
+      <rect x="288" y="35" width="2.5" height="14" rx="1" fill="#E8D7D0"/>
+      <line x1="304" y1="37" x2="314" y2="47" stroke="#F28B72" stroke-width="2" stroke-linecap="round"/>
+      <line x1="314" y1="37" x2="304" y2="47" stroke="#F28B72" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <!-- Bottom indicator -->
+    <rect x="132" y="776" width="100" height="4" rx="2" fill="#4A3B36"/>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 2: Privacy Mode Notification                                    -->
+  <!-- ===================================================================== -->
+  <g transform="translate(442, 108)">
+    <text x="0" y="0" fill="#93C5FD" font-size="14" font-weight="700">02 · 通知栏隐私脱敏（隐私模式 / 始终脱敏）</text>
+    <text x="0" y="20" fill="#8C7A73" font-size="12">自动隐藏真实标题、作者名与封面缩略图 · 公共场合防社死</text>
+
+    <!-- Phone Frame 2 -->
+    <rect x="0" y="34" width="364" height="760" rx="36" fill="#101216" stroke="#29303D" stroke-width="2" filter="url(#shadow)"/>
+    <text x="182" y="102" fill="#E5E9F0" font-size="52" font-weight="300" text-anchor="middle">03:54</text>
+    <text x="182" y="128" fill="#8B95A5" font-size="13" text-anchor="middle">隐私保护已激活 · 锁屏仅显示中性状态</text>
+
+    <!-- Privacy Media Notification Card -->
+    <g transform="translate(18, 160)">
+      <rect width="328" height="196" rx="24" fill="url(#notifPrivate)" stroke="#333C4D" stroke-width="1"/>
+
+      <!-- Top Row -->
+      <circle cx="26" cy="26" r="10" fill="#3B4559"/>
+      <path d="M22,26 Q26,21 30,26 Q26,31 22,26 Z" fill="none" stroke="#93C5FD" stroke-width="1.5"/>
+      <text x="44" y="30" fill="#CBD5E1" font-size="12" font-weight="600">媒体服务</text>
+
+      <rect x="210" y="14" width="102" height="24" rx="12" fill="#262D3B"/>
+      <circle cx="224" cy="26" r="4" fill="#93C5FD"/>
+      <text x="234" y="30" fill="#CBD5E1" font-size="11">蓝牙音频</text>
+
+      <!-- Middle Row: Generic Audio Icon (NO thumbnail!) -->
+      <rect x="18" y="48" width="54" height="54" rx="12" fill="#252C3A" stroke="#384256"/>
+      <!-- Minimal audio wave bars -->
+      <rect x="33" y="69" width="4" height="14" rx="2" fill="#93C5FD"/>
+      <rect x="43" y="61" width="4" height="26" rx="2" fill="#93C5FD"/>
+      <rect x="53" y="66" width="4" height="18" rx="2" fill="#93C5FD"/>
+
+      <text x="84" y="68" fill="#F1F5F9" font-size="14" font-weight="700">音频播放中</text>
+      <text x="84" y="88" fill="#94A3B8" font-size="12">隐私模式 · 已隐藏标题与封面</text>
+
+      <!-- Play/Pause Button -->
+      <rect x="266" y="52" width="44" height="44" rx="14" fill="#3B82F6"/>
+      <rect x="281" y="65" width="4.5" height="18" rx="2" fill="#FFFFFF"/>
+      <rect x="290.5" y="65" width="4.5" height="18" rx="2" fill="#FFFFFF"/>
+
+      <!-- Seekbar -->
+      <text x="18" y="128" fill="#94A3B8" font-size="11">04:18</text>
+      <rect x="58" y="122" width="212" height="4" rx="2" fill="#2E3748"/>
+      <rect x="58" y="122" width="96" height="4" rx="2" fill="#60A5FA"/>
+      <circle cx="154" cy="124" r="6" fill="#F8FAFC"/>
+      <text x="278" y="128" fill="#94A3B8" font-size="11">11:45</text>
+
+      <!-- Bottom Controls -->
+      <g transform="translate(0, 146)" text-anchor="middle">
+        <g transform="translate(44, 16)">
+          <rect x="-10" y="-7" width="2.5" height="14" rx="1" fill="#CBD5E1"/>
+          <polygon points="8,-7 -5,0 8,7" fill="#CBD5E1"/>
+        </g>
+        <text x="108" y="21" fill="#CBD5E1" font-size="12" font-weight="600">-10s</text>
+        <text x="164" y="21" fill="#CBD5E1" font-size="12" font-weight="600">+10s</text>
+        <g transform="translate(220, 16)">
+          <polygon points="-8,-7 5,0 -8,7" fill="#CBD5E1"/>
+          <rect x="7" y="-7" width="2.5" height="14" rx="1" fill="#CBD5E1"/>
+        </g>
+        <g transform="translate(284, 16)">
+          <circle cx="0" cy="0" r="14" fill="#2A3242"/>
+          <line x1="-5" y1="-5" x2="5" y2="5" stroke="#93C5FD" stroke-width="2" stroke-linecap="round"/>
+          <line x1="5" y1="-5" x2="-5" y2="5" stroke="#93C5FD" stroke-width="2" stroke-linecap="round"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- Comparison Table -->
+    <g transform="translate(18, 386)">
+      <rect width="328" height="248" rx="18" fill="#161A22" stroke="#283040"/>
+      <text x="16" y="28" fill="#93C5FD" font-size="13" font-weight="700">脱敏策略对照</text>
+
+      <text x="16" y="56" fill="#94A3B8" font-size="11">字段</text>
+      <text x="102" y="56" fill="#94A3B8" font-size="11">普通模式</text>
+      <text x="206" y="56" fill="#94A3B8" font-size="11">脱敏模式</text>
+      <line x1="16" y1="66" x2="312" y2="66" stroke="#262F3F"/>
+
+      <text x="16" y="90" fill="#E2E8F0" font-size="12">标题</text>
+      <text x="102" y="90" fill="#CBD5E1" font-size="11">视频原标题</text>
+      <text x="206" y="90" fill="#93C5FD" font-size="11">音频播放中</text>
+
+      <text x="16" y="122" fill="#E2E8F0" font-size="12">副标题</text>
+      <text x="102" y="122" fill="#CBD5E1" font-size="11">作者名称</text>
+      <text x="206" y="122" fill="#93C5FD" font-size="11">隐私模式</text>
+
+      <text x="16" y="154" fill="#E2E8F0" font-size="12">封面大图</text>
+      <text x="102" y="154" fill="#CBD5E1" font-size="11">视频封面</text>
+      <text x="206" y="154" fill="#93C5FD" font-size="11">纯色波形图标</text>
+
+      <text x="16" y="186" fill="#E2E8F0" font-size="12">蓝牙车载</text>
+      <text x="102" y="186" fill="#CBD5E1" font-size="11">同步元数据</text>
+      <text x="206" y="186" fill="#93C5FD" font-size="11">同步脱敏文本</text>
+
+      <text x="16" y="218" fill="#E2E8F0" font-size="12">锁屏可见</text>
+      <text x="102" y="218" fill="#CBD5E1" font-size="11">PUBLIC</text>
+      <text x="206" y="218" fill="#93C5FD" font-size="11">隐藏敏感内容</text>
+    </g>
+
+    <rect x="132" y="776" width="100" height="4" rx="2" fill="#323B4B"/>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 3: Settings -> Playback -> Background Playback Section          -->
+  <!-- ===================================================================== -->
+  <g transform="translate(836, 108)">
+    <text x="0" y="0" fill="#FFAD59" font-size="14" font-weight="700">03 · 设置 → 播放与画质（后台播放配置）</text>
+    <text x="0" y="20" fill="#8C7A73" font-size="12">清晰的层级收纳 · 支持脱敏策略、耳机断开暂停、音频焦点与电池保活引导</text>
+
+    <!-- Phone Frame 3 -->
+    <rect x="0" y="34" width="364" height="760" rx="36" fill="#140F0E" stroke="#342622" stroke-width="2" filter="url(#shadow)"/>
+
+    <!-- Top App Bar -->
+    <g transform="translate(18, 56)">
+      <rect x="0" y="0" width="68" height="32" rx="16" fill="#261C19"/>
+      <text x="34" y="21" fill="#F28B72" font-size="12" font-weight="600" text-anchor="middle">‹ 设置</text>
+      <text x="164" y="22" fill="#FFF7F4" font-size="16" font-weight="700" text-anchor="middle">播放与画质</text>
+      <rect x="272" y="0" width="56" height="32" rx="16" fill="#261C19"/>
+      <text x="300" y="21" fill="#E8D7D0" font-size="12" text-anchor="middle">完成</text>
+    </g>
+
+    <!-- Section Label -->
+    <text x="24" y="118" fill="#9E8C85" font-size="12" font-weight="600">后台播放与系统保活</text>
+
+    <!-- Settings Card 1: Main Switches -->
+    <g transform="translate(18, 130)">
+      <rect width="328" height="340" rx="20" fill="url(#cardGrad)" stroke="#332521"/>
+
+      <!-- Row 1: Main Toggle -->
+      <text x="16" y="30" fill="#FFF7F4" font-size="14" font-weight="600">开启后台播放</text>
+      <text x="16" y="48" fill="#9E8C85" font-size="11">切到后台或锁屏后保持音频播放并启动保活服务</text>
+      <!-- Toggle ON -->
+      <rect x="266" y="20" width="46" height="26" rx="13" fill="#F28B72"/>
+      <circle cx="299" cy="33" r="10" fill="#FFF7F4"/>
+      <line x1="16" y1="66" x2="312" y2="66" stroke="#2D211D"/>
+
+      <!-- Row 2: Media Notification Privacy -->
+      <text x="16" y="94" fill="#FFF7F4" font-size="13" font-weight="600">通知栏隐私脱敏</text>
+      <text x="16" y="112" fill="#9E8C85" font-size="11">隐藏通知栏与锁屏卡片中的真实标题和封面</text>
+      <!-- Segmented Pill -->
+      <g transform="translate(16, 124)">
+        <rect width="296" height="32" rx="10" fill="#15100E" stroke="#2E221E"/>
+        <rect x="3" y="3" width="96" height="26" rx="8" fill="#F28B72"/>
+        <text x="51" y="20" fill="#18100E" font-size="11" font-weight="700" text-anchor="middle">跟随隐私模式</text>
+        <text x="148" y="20" fill="#B8A39B" font-size="11" text-anchor="middle">始终脱敏</text>
+        <text x="245" y="20" fill="#B8A39B" font-size="11" text-anchor="middle">显示原信息</text>
+      </g>
+      <line x1="16" y1="172" x2="312" y2="172" stroke="#2D211D"/>
+
+      <!-- Row 3: Becoming Noisy -->
+      <text x="16" y="200" fill="#FFF7F4" font-size="13" font-weight="600">耳机断开自动暂停</text>
+      <text x="16" y="218" fill="#9E8C85" font-size="11">拔出耳机或蓝牙断开时立即暂停，避免外放尴尬</text>
+      <rect x="266" y="192" width="46" height="26" rx="13" fill="#F28B72"/>
+      <circle cx="299" cy="205" r="10" fill="#FFF7F4"/>
+      <line x1="16" y1="236" x2="312" y2="236" stroke="#2D211D"/>
+
+      <!-- Row 4: Audio Focus -->
+      <text x="16" y="264" fill="#FFF7F4" font-size="13" font-weight="600">响应系统音频焦点</text>
+      <text x="16" y="282" fill="#9E8C85" font-size="11">来电或其他应用发声时自动暂停，结束后不突兀外放</text>
+      <rect x="266" y="256" width="46" height="26" rx="13" fill="#F28B72"/>
+      <circle cx="299" cy="269" r="10" fill="#FFF7F4"/>
+      <line x1="16" y1="300" x2="312" y2="300" stroke="#2D211D"/>
+
+      <!-- Row 5: Headphone Controls Hint -->
+      <text x="16" y="324" fill="#C4B5AE" font-size="11">🎧 蓝牙/线控：单击暂停 · 双击下一部 · 三击上一部</text>
+    </g>
+
+    <!-- Settings Card 2: Battery Optimization -->
+    <g transform="translate(18, 490)">
+      <rect width="328" height="122" rx="20" fill="url(#cardGrad)" stroke="#3D2A24"/>
+      <rect x="16" y="16" width="84" height="22" rx="11" fill="#3B251F"/>
+      <text x="58" y="31" fill="#FFAD59" font-size="11" font-weight="700" text-anchor="middle">防查杀建议</text>
+      <text x="16" y="60" fill="#FFF7F4" font-size="14" font-weight="600">忽略系统电池优化</text>
+      <text x="16" y="79" fill="#9E8C85" font-size="11">防止锁屏后被系统省电策略中断后台播放</text>
+      <rect x="16" y="90" width="296" height="22" rx="8" fill="#2A1E1A"/>
+      <text x="164" y="105" fill="#F28B72" font-size="11" font-weight="600" text-anchor="middle">前往系统电池设置（当前：受限） ›</text>
+    </g>
+
+    <!-- Settings Card 3: Existing Gesture Settings Preview -->
+    <g transform="translate(18, 630)">
+      <rect width="328" height="118" rx="20" fill="#191311" stroke="#2A201C"/>
+      <text x="16" y="28" fill="#9E8C85" font-size="12" font-weight="600">竖屏手势快进配置（已有）</text>
+      <text x="16" y="56" fill="#E8D7D0" font-size="12">左右区域单击快进/退</text>
+      <rect x="242" y="40" width="70" height="24" rx="8" fill="#261C19"/>
+      <text x="277" y="56" fill="#F28B72" font-size="12" text-anchor="middle">10 秒 ▾</text>
+      <text x="16" y="92" fill="#E8D7D0" font-size="12">左右区域双击快进/退</text>
+      <rect x="242" y="76" width="70" height="24" rx="8" fill="#261C19"/>
+      <text x="277" y="92" fill="#F28B72" font-size="12" text-anchor="middle">30 秒 ▾</text>
+    </g>
+
+    <rect x="132" y="776" width="100" height="4" rx="2" fill="#4A3B36"/>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 4: Architecture & Lifecycle Flow                                -->
+  <!-- ===================================================================== -->
+  <g transform="translate(1230, 108)">
+    <text x="0" y="0" fill="#4ADE80" font-size="14" font-weight="700">04 · 技术架构与生命周期流转</text>
+    <text x="0" y="20" fill="#8C7A73" font-size="12">Android 前台服务 + MediaSession 联动</text>
+
+    <rect x="0" y="34" width="362" height="760" rx="24" fill="#15100F" stroke="#2E231F" stroke-width="1.5"/>
+
+    <!-- Step 1 -->
+    <g transform="translate(18, 56)">
+      <rect width="326" height="104" rx="16" fill="#201815" stroke="#3B2B26"/>
+      <rect x="14" y="14" width="24" height="24" rx="8" fill="#F28B72"/>
+      <text x="26" y="31" fill="#18100E" font-size="13" font-weight="700" text-anchor="middle">1</text>
+      <text x="48" y="31" fill="#FFF7F4" font-size="14" font-weight="700">切后台 / 锁屏触发</text>
+      <text x="14" y="56" fill="#C4B5AE" font-size="11">• 检测 prefs.bgPlay == true 且正在播放</text>
+      <text x="14" y="75" fill="#C4B5AE" font-size="11">• 启动 MediaPlaybackService（mediaPlayback）</text>
+      <text x="14" y="94" fill="#C4B5AE" font-size="11">• 解绑 TextureView 画面渲染以省电，音频不中断</text>
+    </g>
+
+    <!-- Arrow -->
+    <line x1="181" y1="164" x2="181" y2="188" stroke="#F28B72" stroke-width="2"/>
+    <polygon points="175,184 187,184 181,192" fill="#F28B72"/>
+
+    <!-- Step 2 -->
+    <g transform="translate(18, 196)">
+      <rect width="326" height="122" rx="16" fill="#201815" stroke="#3B2B26"/>
+      <rect x="14" y="14" width="24" height="24" rx="8" fill="#FFAD59"/>
+      <text x="26" y="31" fill="#18100E" font-size="13" font-weight="700" text-anchor="middle">2</text>
+      <text x="48" y="31" fill="#FFF7F4" font-size="14" font-weight="700">MediaSession 与通知栏同步</text>
+      <text x="14" y="56" fill="#C4B5AE" font-size="11">• 实时同步播放状态、时长、进度与倍速</text>
+      <text x="14" y="75" fill="#C4B5AE" font-size="11">• 根据隐私脱敏策略填充真实元数据或中性占位</text>
+      <text x="14" y="94" fill="#C4B5AE" font-size="11">• 接管蓝牙耳机 / 锁屏控件 / 系统媒体中心按键</text>
+      <text x="14" y="112" fill="#9E8C85" font-size="11">• 兼容 Android 8~16（含 Android 14+ 权限声明）</text>
+    </g>
+
+    <!-- Arrow -->
+    <line x1="181" y1="322" x2="181" y2="346" stroke="#FFAD59" stroke-width="2"/>
+    <polygon points="175,342 187,342 181,350" fill="#FFAD59"/>
+
+    <!-- Step 3 -->
+    <g transform="translate(18, 354)">
+      <rect width="326" height="122" rx="16" fill="#201815" stroke="#3B2B26"/>
+      <rect x="14" y="14" width="24" height="24" rx="8" fill="#93C5FD"/>
+      <text x="26" y="31" fill="#101520" font-size="13" font-weight="700" text-anchor="middle">3</text>
+      <text x="48" y="31" fill="#FFF7F4" font-size="14" font-weight="700">安全中断与音频焦点</text>
+      <text x="14" y="56" fill="#C4B5AE" font-size="11">• AUDIO_BECOMING_NOISY：拔耳机/断蓝牙即暂停</text>
+      <text x="14" y="75" fill="#C4B5AE" font-size="11">• AudioFocus：来电或微信语音时自动暂停播放</text>
+      <text x="14" y="94" fill="#C4B5AE" font-size="11">• 通知栏「上一部/下一部」回传 JS 切换队列视频</text>
+      <text x="14" y="112" fill="#C4B5AE" font-size="11">• 通知栏「×」停止播放并立即移除前台通知</text>
+    </g>
+
+    <!-- Arrow -->
+    <line x1="181" y1="480" x2="181" y2="504" stroke="#93C5FD" stroke-width="2"/>
+    <polygon points="175,500 187,500 181,508" fill="#93C5FD"/>
+
+    <!-- Step 4 -->
+    <g transform="translate(18, 512)">
+      <rect width="326" height="104" rx="16" fill="#201815" stroke="#3B2B26"/>
+      <rect x="14" y="14" width="24" height="24" rx="8" fill="#4ADE80"/>
+      <text x="26" y="31" fill="#0F1F15" font-size="13" font-weight="700" text-anchor="middle">4</text>
+      <text x="48" y="31" fill="#FFF7F4" font-size="14" font-weight="700">返回前台无缝衔接</text>
+      <text x="14" y="56" fill="#C4B5AE" font-size="11">• 重新绑定 TextureView 画面，零缓冲继续播放</text>
+      <text x="14" y="75" fill="#C4B5AE" font-size="11">• 后台已自动连播切集时，前台同步更新标题与封面</text>
+      <text x="14" y="94" fill="#C4B5AE" font-size="11">• 停止播放/关闭播放器时自动撤销前台服务</text>
+    </g>
+
+    <!-- Manifest & Files Summary -->
+    <g transform="translate(18, 636)">
+      <rect width="326" height="136" rx="16" fill="#1A1412" stroke="#2D221E"/>
+      <text x="14" y="26" fill="#F28B72" font-size="12" font-weight="700">涉及新增 / 修改模块</text>
+      <text x="14" y="50" fill="#D4C5BE" font-size="11">• AndroidManifest.xml：MEDIA_PLAYBACK 权限与服务</text>
+      <text x="14" y="70" fill="#D4C5BE" font-size="11">• android/MediaPlaybackService.kt：前台服务与通知栏</text>
+      <text x="14" y="90" fill="#D4C5BE" font-size="11">• android/Playback.kt：MediaSession、耳机/焦点监听</text>
+      <text x="14" y="110" fill="#D4C5BE" font-size="11">• shared/settings.js &amp; index.html：后台播放子设置项</text>
+    </g>
+  </g>
+
+  <!-- Footer -->
+  <text x="48" y="944" fill="#6E5D56" font-size="12">PGo Design System · D:\zhouh\PGo\design\PGo-v0320-01-Background-Playback-Upgrade.svg · 待确认后按 v0.32.0 实施</text>
+</svg>

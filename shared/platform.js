@@ -83,6 +83,7 @@ const platform=(()=>{
 
  return Object.freeze({
   playback:mobile?args=>rpc('playback',args):null,
+  battery:mobile?args=>rpc('battery',args):null,
   biometric:mobile?args=>rpc('biometric',args):null,
   exportFile:mobile?(name,content)=>rpc('exportFile',{name,content}):null,
   sync:args=>rpc?rpc('sync',args):json('sync',{method:'POST',headers:{'Content-Type':'application/json','X-PGo-Sync':'1'},body:JSON.stringify(args)}),

@@ -1,4 +1,4 @@
-$('#hostInfo').textContent='PGo '+'0.31.1'+' · '+platform.name;
+$('#hostInfo').textContent='PGo '+'0.36.1'+' · '+platform.name;
 const themes=[
  ['琥珀','#ffad59','#101115','#191b22'],
  ['海盐','#7dcaff','#0b1521','#152639'],
@@ -17,6 +17,7 @@ const colChoices=platform.mobile?[0,1,2,3]:[0,2,3,4,5,6];
 const previewModes=['auto','frames','off'];
 const vTapSeekChoices=[5,10,15,20,30];
 const vDblSeekChoices=[15,20,30,45,60];
+const bgMaskChoices=['follow','always','off'];
 const weightKeys=[['history','观看兴趣',7],['saved','收藏相似',6],['follow','关注作者',5],['related','相关主题',4],['explore','探索发现',2]];
 const weightPresets={
  balanced:{history:7,saved:6,follow:5,related:4,explore:2},
@@ -32,7 +33,7 @@ function normalizeWeights(w){
  }
  return out;
 }
-let prefs={quality:'best',dlConcurrency:2,mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,cols:0,infinite:true,previewMode:'auto',vTapSeek:10,vDblSeek:30,bgPlay:false,recWeights:normalizeWeights(),lockHash:'',lockSalt:'',lockBio:false,lockTimeout:60,motion:true,private:false};
+let prefs={quality:'best',dlConcurrency:2,mode:'custom',hideMM:true,hideFF:true,theme:0,compact:false,cols:0,infinite:true,previewMode:'auto',vTapSeek:10,vDblSeek:30,bgPlay:false,bgMask:'follow',bgNoisyPause:true,bgAudioFocus:true,autoPip:false,lastSyncAddr:'',lastSyncCode:'',syncPin:'',autoHostSync:false,autoSync:false,recWeights:normalizeWeights(),lockHash:'',lockSalt:'',lockBio:false,lockTimeout:60,motion:true,private:false};
 function fillColSelect(sel){
  if(!sel)return;
  sel.replaceChildren(...colChoices.map(n=>{
@@ -49,11 +50,16 @@ function restorePrefs(p){
  const dlConcurrency=[1,2,3].includes(Number(p?.dlConcurrency))?Number(p.dlConcurrency):2;
  const vTapSeek=vTapSeekChoices.includes(Number(p?.vTapSeek))?Number(p.vTapSeek):10;
  const vDblSeek=vDblSeekChoices.includes(Number(p?.vDblSeek))?Number(p.vDblSeek):30;
+ const bgMask=bgMaskChoices.includes(p?.bgMask)?p.bgMask:'follow';
+ const lastSyncAddr=typeof p?.lastSyncAddr==='string'?p.lastSyncAddr.slice(0,64):'';
+ const lastSyncCode=typeof p?.lastSyncCode==='string'&&/^\d{6}$/.test(p.lastSyncCode)?p.lastSyncCode:'';
+ const syncPin=typeof p?.syncPin==='string'&&/^\d{6}$/.test(p.syncPin)?p.syncPin:'';
  const lockTimeout=[-1,0,60,300].includes(Number(p?.lockTimeout))?Number(p.lockTimeout):60;
- prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',dlConcurrency,mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,cols,infinite:p?.infinite!==false,previewMode,vTapSeek,vDblSeek,bgPlay:p?.bgPlay===true,recWeights:normalizeWeights(p?.recWeights),lockHash:typeof p?.lockHash==='string'?p.lockHash:'',lockSalt:typeof p?.lockSalt==='string'?p.lockSalt:'',lockBio:p?.lockBio===true,lockTimeout,motion:p?.motion!==false,private:p?.private===true};
+ prefs={diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',dlConcurrency,mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,cols,infinite:p?.infinite!==false,previewMode,vTapSeek,vDblSeek,bgPlay:p?.bgPlay===true,bgMask,bgNoisyPause:p?.bgNoisyPause!==false,bgAudioFocus:p?.bgAudioFocus!==false,autoPip:p?.autoPip===true,lastSyncAddr,lastSyncCode,syncPin,autoHostSync:p?.autoHostSync===true,autoSync:p?.autoSync===true,recWeights:normalizeWeights(p?.recWeights),lockHash:typeof p?.lockHash==='string'?p.lockHash:'',lockSalt:typeof p?.lockSalt==='string'?p.lockSalt:'',lockBio:p?.lockBio===true,lockTimeout,motion:p?.motion!==false,private:p?.private===true};
  applyPrefs();refreshHome();
  if(dlConcurrency!==2&&platform.downloads)platform.downloads.request(new URLSearchParams({op:'concurrency',value:String(dlConcurrency)})).catch(()=>{});
  window.pgoLock?.onPrefsRestored?.();
+ window.pgoLanSync?.onPrefsRestored?.();
 }
 function applyPrefs(){
  $('#defaultQuality').value=prefs.quality;
@@ -81,7 +87,17 @@ function applyPrefs(){
  if($('#vTapSeekPref'))$('#vTapSeekPref').value=String(prefs.vTapSeek||10);
  if($('#vDblSeekPref'))$('#vDblSeekPref').value=String(prefs.vDblSeek||30);
  if($('#bgPlayPref'))$('#bgPlayPref').checked=!!prefs.bgPlay;
- window.pgoVideo?.vprefs?.({tapSeekSec:prefs.vTapSeek||10,dblSeekSec:prefs.vDblSeek||30,bgPlay:!!prefs.bgPlay});
+ if($('#bgMaskPref'))$('#bgMaskPref').value=prefs.bgMask||'follow';
+ if($('#bgNoisyPausePref'))$('#bgNoisyPausePref').checked=prefs.bgNoisyPause!==false;
+ if($('#bgAudioFocusPref'))$('#bgAudioFocusPref').checked=prefs.bgAudioFocus!==false;
+ if($('#autoPipPref'))$('#autoPipPref').checked=!!prefs.autoPip;
+ if($('#syncAddr')&&!$('#syncAddr').value&&prefs.lastSyncAddr)$('#syncAddr').value=prefs.lastSyncAddr;
+ if($('#syncCode')&&!$('#syncCode').value&&(prefs.syncPin||prefs.lastSyncCode))$('#syncCode').value=prefs.syncPin||prefs.lastSyncCode;
+ if($('#syncPinPref')&&document.activeElement!==$('#syncPinPref'))$('#syncPinPref').value=prefs.syncPin||'';
+ if($('#autoHostSyncPref'))$('#autoHostSyncPref').checked=!!prefs.autoHostSync;
+ if($('#autoSyncPref'))$('#autoSyncPref').checked=!!prefs.autoSync;
+ if($('#bgBatteryRow'))$('#bgBatteryRow').hidden=!platform.battery;
+ window.pgoVideo?.vprefs?.({tapSeekSec:prefs.vTapSeek||10,dblSeekSec:prefs.vDblSeek||30,bgPlay:!!prefs.bgPlay,bgMask:prefs.bgMask||'follow',bgNoisyPause:prefs.bgNoisyPause!==false,bgAudioFocus:prefs.bgAudioFocus!==false,autoPip:!!prefs.autoPip,private:!!prefs.private});
  renderRecV2Controls();
  window.pgoInfinite?.sync?.();
  body.classList.toggle('private',prefs.private);
@@ -123,6 +139,39 @@ $('#previewModePref').onchange=e=>{if(previewModes.includes(e.target.value)){pre
 if($('#vTapSeekPref'))$('#vTapSeekPref').onchange=e=>{const n=Number(e.target.value);if(vTapSeekChoices.includes(n)){prefs.vTapSeek=n;savePrefs()}};
 if($('#vDblSeekPref'))$('#vDblSeekPref').onchange=e=>{const n=Number(e.target.value);if(vDblSeekChoices.includes(n)){prefs.vDblSeek=n;savePrefs()}};
 if($('#bgPlayPref'))$('#bgPlayPref').onchange=e=>{prefs.bgPlay=e.target.checked;savePrefs()};
+if($('#bgMaskPref'))$('#bgMaskPref').onchange=e=>{if(bgMaskChoices.includes(e.target.value)){prefs.bgMask=e.target.value;savePrefs()}};
+if($('#bgNoisyPausePref'))$('#bgNoisyPausePref').onchange=e=>{prefs.bgNoisyPause=e.target.checked;savePrefs()};
+if($('#bgAudioFocusPref'))$('#bgAudioFocusPref').onchange=e=>{prefs.bgAudioFocus=e.target.checked;savePrefs()};
+if($('#autoPipPref'))$('#autoPipPref').onchange=e=>{prefs.autoPip=e.target.checked;savePrefs()};
+if($('#syncPinPref'))$('#syncPinPref').onchange=e=>{
+ const v=e.target.value.replace(/\D/g,'').slice(0,6);
+ e.target.value=v;
+ if(!v||v.length===6){
+  prefs.syncPin=v;savePrefs();
+  if(!$('#syncStopHost')?.hidden)window.pgoLanSync?.startHost?.(true);
+ }
+ else notify('固定配对码需为 6 位数字或留空');
+};
+if($('#autoHostSyncPref'))$('#autoHostSyncPref').onchange=e=>{
+ prefs.autoHostSync=e.target.checked;savePrefs();
+ if(prefs.autoHostSync)window.pgoLanSync?.startHost?.(true);
+};
+if($('#autoSyncPref'))$('#autoSyncPref').onchange=e=>{
+ prefs.autoSync=e.target.checked;savePrefs();
+ if(prefs.autoSync)window.pgoLanSync?.autoSyncNow?.(false);
+};
+async function refreshBatteryStatus(){
+ if(!platform.battery||!$('#bgBatteryHint'))return;
+ try{
+  const r=await platform.battery({op:'status'});
+  $('#bgBatteryHint').textContent=r?.ignoring?'已允许后台无限制运行':'当前受系统省电限制，建议放行';
+ }catch{}
+}
+if($('#bgBatteryBtn'))$('#bgBatteryBtn').onclick=async()=>{
+ if(!platform.battery)return;
+ try{await platform.battery({op:'open'});setTimeout(refreshBatteryStatus,1200)}catch{}
+};
+if(platform.battery)setTimeout(refreshBatteryStatus,800);
 function renderRecV2Controls(){
  const box=$('#recV2Prefs');if(!box)return;
  box.hidden=prefs.private;

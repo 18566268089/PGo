@@ -132,7 +132,7 @@ object Feed {
                 val html=kind in listOf("profile","weeklyPage","creatorPage","searchPeople","searchChannels")
                 conn.useCaches=false
                 conn.setRequestProperty("Accept",if(html)"text/html" else "application/json, text/plain;q=0.8, */*;q=0.1")
-                conn.setRequestProperty("User-Agent","PGo/0.31.1")
+                conn.setRequestProperty("User-Agent","PGo/0.36.1")
                 val status=conn.responseCode
                 if(status in 300..399 && kind=="profile"){
                     val target=URL(url,conn.getHeaderField("Location") ?: return failure("redirect"))
@@ -189,8 +189,203 @@ object Feed {
 
 object LanSync {
     private val privateIp = Regex("""^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.0\.0\.1)$""")
+    private val gate = Any()
+    private var server: java.net.ServerSocket? = null
+    private var beacon: java.net.DatagramSocket? = null
+    private var pairingCode = ""
+    private var localSnapshot = "{}"
+    private var incomingSnapshot: String? = null
+    private var bindAddr = ""
+    private var expiresAt = 0L
+
+    private fun localLanIp(): String {
+        runCatching {
+            val ifaces = java.net.NetworkInterface.getNetworkInterfaces()
+            while (ifaces.hasMoreElements()) {
+                val ni = ifaces.nextElement()
+                if (!ni.isUp || ni.isLoopback) continue
+                val addrs = ni.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val ip = addrs.nextElement().hostAddress ?: continue
+                    if (ip.indexOf(':') < 0 && privateIp.matches(ip)) return ip
+                }
+            }
+        }
+        return "127.0.0.1"
+    }
+    private fun generateCode(): String = (100000 + java.security.SecureRandom().nextInt(900000)).toString()
+    private fun fixedEquals(a: String, b: String): Boolean {
+        if (a.length != b.length) return false
+        var d = 0
+        for (i in a.indices) d = d or (a[i].code xor b[i].code)
+        return d == 0
+    }
+    private fun stopLocked() {
+        runCatching { server?.close() }
+        runCatching { beacon?.close() }
+        server = null; beacon = null; pairingCode = ""; bindAddr = ""; expiresAt = 0L; incomingSnapshot = null
+    }
+    fun stop() { synchronized(gate) { stopLocked() } }
+    private fun writeHttp(out: java.io.OutputStream, status: Int, body: String) {
+        val data = body.toByteArray(Charsets.UTF_8)
+        val head = "HTTP/1.1 $status ${if (status == 200) "OK" else "Error"}\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: ${data.size}\r\n\r\n".toByteArray(Charsets.US_ASCII)
+        out.write(head); out.write(data); out.flush()
+    }
+    private fun handleClient(client: java.net.Socket) {
+        client.use { sock ->
+            runCatching {
+                sock.soTimeout = 8000
+                val inp = sock.getInputStream()
+                val out = sock.getOutputStream()
+                val head = StringBuilder()
+                while (head.length < 8192) {
+                    val b = inp.read(); if (b < 0) break
+                    head.append(b.toChar())
+                    if (b == 10 && head.length >= 4 && head.substring(head.length - 4) == "\r\n\r\n") break
+                }
+                val h = head.toString()
+                val line = h.substringBefore("\r\n").split(" ")
+                if (line.size != 3 || line[0] != "POST" || line[1] != "/sync") {
+                    writeHttp(out, 404, """{"error":"not_found"}"""); return
+                }
+                val codeMatch = Regex("""(?im)^X-PGo-Sync-Code:\s*(\d{6})\r?$""").find(h)
+                val lenMatch = Regex("""(?im)^Content-Length:\s*(\d+)\r?$""").find(h)
+                val len = lenMatch?.groupValues?.get(1)?.toIntOrNull() ?: -1
+                if (codeMatch == null || len < 2 || len > 4194304) {
+                    writeHttp(out, 400, """{"error":"bad_request"}"""); return
+                }
+                val reply = synchronized(gate) {
+                    if (server == null || System.currentTimeMillis() > expiresAt) {
+                        stopLocked(); writeHttp(out, 410, """{"error":"expired"}"""); return
+                    }
+                    if (!fixedEquals(codeMatch.groupValues[1], pairingCode)) {
+                        writeHttp(out, 403, """{"error":"配对码错误"}"""); return
+                    }
+                    localSnapshot
+                }
+                val buf = ByteArray(len)
+                var pos = 0
+                while (pos < len) {
+                    val n = inp.read(buf, pos, len - pos); if (n <= 0) return; pos += n
+                }
+                val body = String(buf, Charsets.UTF_8)
+                synchronized(gate) { if (server != null) incomingSnapshot = body }
+                writeHttp(out, 200, reply)
+            }
+        }
+    }
+    fun handle(args: JSONObject): JSONObject {
+        val op = args.optString("op", "status")
+        if (op == "discover") return discover()
+        if (op == "push") return push(args)
+        synchronized(gate) {
+            if (server != null && System.currentTimeMillis() > expiresAt) stopLocked()
+            if (op == "stop") { stopLocked(); return JSONObject().put("active", false) }
+            if (op == "update") {
+                if (args.has("snapshot")) localSnapshot = args.optString("snapshot", "{}")
+                return JSONObject().put("active", server != null)
+            }
+            if (op == "start") {
+                stopLocked()
+                localSnapshot = args.optString("snapshot", "{}")
+                if (localSnapshot.length > 4194304) return failure("数据过大")
+                val customCode = args.optString("code", "").trim()
+                val persistent = args.optBoolean("persistent", false)
+                return try {
+                    val ss = java.net.ServerSocket(0)
+                    server = ss
+                    pairingCode = if (customCode.matches(Regex("\\d{6}"))) customCode else generateCode()
+                    expiresAt = System.currentTimeMillis() + if (persistent) 365L * 86400_000L else 5L * 60_000L
+                    bindAddr = "${localLanIp()}:${ss.localPort}"
+                    val addrSnap = bindAddr
+                    val hostSnap = (android.os.Build.MODEL ?: "Android").take(32)
+                    Thread {
+                        runCatching {
+                            while (!ss.isClosed) {
+                                val c = ss.accept()
+                                Thread { handleClient(c) }.apply { isDaemon = true }.start()
+                            }
+                        }
+                    }.apply { isDaemon = true }.start()
+                    runCatching {
+                        val u = java.net.DatagramSocket(18924)
+                        beacon = u
+                        Thread {
+                            val buf = ByteArray(256)
+                            runCatching {
+                                while (!u.isClosed) {
+                                    val pkt = java.net.DatagramPacket(buf, buf.size)
+                                    u.receive(pkt)
+                                    val msg = String(pkt.data, 0, pkt.length, Charsets.US_ASCII).trim()
+                                    if (msg == "PGO-SYNC-DISCOVER") {
+                                        val resp = JSONObject().put("addr", addrSnap).put("host", hostSnap).toString().toByteArray(Charsets.UTF_8)
+                                        u.send(java.net.DatagramPacket(resp, resp.size, pkt.address, pkt.port))
+                                    }
+                                }
+                            }
+                        }.apply { isDaemon = true }.start()
+                    }
+                    JSONObject().put("active", true).put("addr", bindAddr).put("code", pairingCode).put("persistent", persistent)
+                } catch (_: Exception) {
+                    stopLocked(); failure("无法打开局域网同步端口")
+                }
+            }
+            val inc = incomingSnapshot
+            incomingSnapshot = null
+            return JSONObject().put("active", server != null).put("addr", bindAddr).put("code", pairingCode).apply {
+                if (inc != null) put("incoming", inc)
+            }
+        }
+    }
+    fun discover(): JSONObject {
+        val selfAddr = synchronized(gate) { bindAddr }
+        val sock = java.net.DatagramSocket()
+        return try {
+            sock.broadcast = true
+            sock.soTimeout = 400
+            val probe = "PGO-SYNC-DISCOVER".toByteArray(Charsets.US_ASCII)
+            val targets = linkedSetOf("255.255.255.255")
+            runCatching {
+                val ifaces = java.net.NetworkInterface.getNetworkInterfaces()
+                while (ifaces.hasMoreElements()) {
+                    val ni = ifaces.nextElement()
+                    if (!ni.isUp || ni.isLoopback) continue
+                    for (ia in ni.interfaceAddresses) {
+                        ia.broadcast?.hostAddress?.let { if (it.indexOf(':') < 0) targets.add(it) }
+                    }
+                }
+            }
+            for (ip in targets) {
+                runCatching {
+                    val pkt = java.net.DatagramPacket(probe, probe.size, java.net.InetAddress.getByName(ip), 18924)
+                    sock.send(pkt)
+                }
+            }
+            val deadline = System.currentTimeMillis() + 1600L
+            val buf = ByteArray(1024)
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    val resp = java.net.DatagramPacket(buf, buf.size)
+                    sock.receive(resp)
+                    val json = JSONObject(String(resp.data, 0, resp.length, Charsets.UTF_8))
+                    val addr = json.optString("addr").trim()
+                    if (addr.isEmpty() || addr == selfAddr) continue
+                    val parts = addr.split(":")
+                    if (parts.size != 2 || !privateIp.matches(parts[0]) || (parts[1].toIntOrNull() ?: 0) !in 1024..65535) continue
+                    return JSONObject().put("addr", addr).put("host", json.optString("host", "设备"))
+                } catch (_: java.net.SocketTimeoutException) {}
+            }
+            failure("未发现其他开启同步的局域网设备（已排除本机），请确认对方已开启同步主机且在同一 Wi-Fi")
+        } catch (_: Exception) {
+            failure("局域网扫描失败，请手动输入对方地址")
+        } finally {
+            runCatching { sock.close() }
+        }
+    }
     fun push(args: JSONObject): JSONObject {
         val addr = args.optString("addr").trim()
+        val selfAddr = synchronized(gate) { bindAddr }
+        if (selfAddr.isNotEmpty() && addr == selfAddr) return failure("目标地址是本机，请扫描或输入另一台设备的地址")
         val code = args.optString("code").trim()
         val snapshot = args.optString("snapshot")
         val parts = addr.split(":")

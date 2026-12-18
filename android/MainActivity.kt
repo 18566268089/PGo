@@ -95,8 +95,29 @@ class MainActivity: Activity() {
                 val op=req.optString("op")
                 val args=req.optJSONObject("args") ?: return
                 if(op=="playback"){
+                    if(args.optString("action")=="vprefs"&&args.optBoolean("bgPlay",false)&&android.os.Build.VERSION.SDK_INT>=33&&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&
+                        !getPreferences(0).getBoolean("asked_bg_notif",false)){
+                        getPreferences(0).edit().putBoolean("asked_bg_notif",true).apply()
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),16)
+                    }
                     val result=runCatching{playback.command(args)}.getOrElse{failure("playback")}
                     channel.postMessage(WebMessage(JSONObject().put("id",id).put("result",result).toString()))
+                    return
+                }
+                if(op=="battery"){
+                    val sub=args.optString("op","status")
+                    val pm=getSystemService(android.os.PowerManager::class.java)
+                    val ignoring=pm?.isIgnoringBatteryOptimizations(packageName)==true
+                    if(sub=="open"){
+                        val opened=runCatching{
+                            startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            true
+                        }.getOrDefault(false)
+                        channel.postMessage(WebMessage(JSONObject().put("id",id).put("result",JSONObject().put("ignoring",ignoring).put("opened",opened)).toString()))
+                    }else{
+                        channel.postMessage(WebMessage(JSONObject().put("id",id).put("result",JSONObject().put("ignoring",ignoring)).toString()))
+                    }
                     return
                 }
                 if(op=="biometric"){
@@ -136,7 +157,7 @@ class MainActivity: Activity() {
                             "read"->store.access(null)
                             "save"->store.access(args)
                             "feed"->Feed.load(args)
-                            "sync"->LanSync.push(args)
+                            "sync"->LanSync.handle(args)
                             "download"->Downloads.request(this@MainActivity,args)
                             else->failure("input")
                         }
@@ -272,6 +293,10 @@ class MainActivity: Activity() {
             if(typeof section!=='undefined'&&section!=='discover'){document.querySelector('#discover').click();return true}
             return false})()"""){ if(it!="true")moveTaskToBack(true) }
     }
+    override fun onUserLeaveHint(){
+        super.onUserLeaveHint()
+        if(playback.shouldAutoPip())playback.enterPip(true)
+    }
     override fun onPictureInPictureModeChanged(pip:Boolean,config:android.content.res.Configuration){
         super.onPictureInPictureModeChanged(pip,config);playback.pip(pip)
     }
@@ -281,6 +306,7 @@ class MainActivity: Activity() {
     override fun onResume(){super.onResume();web.onResume()}
     override fun onDestroy(){
         runCatching{connectivity.unregisterNetworkCallback(changes)}
+        LanSync.stop()
         playback.destroy()
         picker?.onReceiveValue(null);picker=null;port?.close();port=null
         feeds.shutdownNow();disk.shutdown();web.destroy();super.onDestroy()

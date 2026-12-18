@@ -1,9 +1,13 @@
 package app.pgo.mobile
 
 import android.app.*
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -13,7 +17,11 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Icon
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.*
 import android.text.TextUtils
 import android.util.Rational
@@ -122,6 +130,170 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private var tapSeekMs=10_000L
     private var dblSeekMs=30_000L
     private var bgPlay=false
+    private var bgMask="follow" // follow | always | off
+    private var bgNoisyPause=true
+    private var bgAudioFocus=true
+    private var autoPip=false
+    private var metaTitle=""
+    private var metaAuthor=""
+    private var metaCover:Bitmap?=null
+    private var mediaSession:MediaSession?=null
+    private var pipReceiverRegistered=false
+    private var headsetClicks=0
+    private val headsetClickCommit=Runnable{
+        val n=headsetClicks;headsetClicks=0
+        when(n){
+            1->togglePlay()
+            2->js("mediaNav('next')")
+            else->if(n>=3)js("mediaNav('prev')")
+        }
+    }
+    private val pipReceiver=object:BroadcastReceiver(){
+        override fun onReceive(context:Context?,intent:Intent?){
+            when(intent?.action){
+                "app.pgo.mobile.PIP_TOGGLE"->{togglePlay();updatePipParams()}
+                "app.pgo.mobile.PIP_NEXT"->js("mediaNav('next')")
+            }
+        }
+    }
+    private fun isNotificationMasked():Boolean=when(bgMask){
+        "always"->true
+        "off"->false
+        else->privateMode
+    }
+    private fun ensureMediaSession():MediaSession{
+        mediaSession?.let{return it}
+        val s=MediaSession(host,"PGoMediaSession")
+        s.setCallback(object:MediaSession.Callback(){
+            override fun onPlay(){handler.post{player?.play();syncMediaSession()}}
+            override fun onPause(){handler.post{player?.pause();syncMediaSession()}}
+            override fun onSeekTo(pos:Long){handler.post{player?.seekTo(pos.coerceAtLeast(0));syncMediaSession()}}
+            override fun onFastForward(){handler.post{seekBy(tapSeekMs);syncMediaSession()}}
+            override fun onRewind(){handler.post{seekBy(-tapSeekMs);syncMediaSession()}}
+            override fun onSkipToNext(){handler.post{js("mediaNav('next')")}}
+            override fun onSkipToPrevious(){handler.post{js("mediaNav('prev')")}}
+            override fun onStop(){handler.post{stopBackgroundPlayback()}}
+            override fun onMediaButtonEvent(mediaButtonIntent:Intent):Boolean{
+                val ke=if(Build.VERSION.SDK_INT>=33)mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT,KeyEvent::class.java)
+                else @Suppress("DEPRECATION") mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                if(ke!=null&&ke.action==KeyEvent.ACTION_DOWN&&ke.repeatCount==0){
+                    when(ke.keyCode){
+                        KeyEvent.KEYCODE_HEADSETHOOK,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE->{
+                            headsetClicks++
+                            handler.removeCallbacks(headsetClickCommit)
+                            if(headsetClicks>=3)handler.post(headsetClickCommit)
+                            else handler.postDelayed(headsetClickCommit,380)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_NEXT->{handler.post{js("mediaNav('next')")};return true}
+                        KeyEvent.KEYCODE_MEDIA_PREVIOUS->{handler.post{js("mediaNav('prev')")};return true}
+                    }
+                }
+                return super.onMediaButtonEvent(mediaButtonIntent)
+            }
+        })
+        mediaSession=s
+        MediaPlaybackService.sessionToken=s.sessionToken
+        MediaPlaybackService.actionListener={act->
+            handler.post{
+                when(act){
+                    MediaPlaybackService.ACTION_TOGGLE->{togglePlay();syncMediaSession()}
+                    MediaPlaybackService.ACTION_REW->{seekBy(-tapSeekMs);syncMediaSession()}
+                    MediaPlaybackService.ACTION_FWD->{seekBy(tapSeekMs);syncMediaSession()}
+                    MediaPlaybackService.ACTION_NEXT->js("mediaNav('next')")
+                    MediaPlaybackService.ACTION_PREV->js("mediaNav('prev')")
+                    MediaPlaybackService.ACTION_STOP->stopBackgroundPlayback()
+                }
+            }
+        }
+        return s
+    }
+    private fun syncMediaSession(forceNotify:Boolean=false){
+        val p=player
+        if(p==null||task==null){
+            mediaSession?.isActive=false
+            MediaPlaybackService.stop(host)
+            return
+        }
+        val s=ensureMediaSession()
+        val masked=isNotificationMasked()
+        val playingNow=p.playWhenReady&&p.playbackState!=Player.STATE_ENDED
+        val actions=PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+            PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_STOP
+        val st=PlaybackState.Builder()
+            .setActions(actions)
+            .setState(
+                when{
+                    p.playbackState==Player.STATE_BUFFERING->PlaybackState.STATE_BUFFERING
+                    playingNow->PlaybackState.STATE_PLAYING
+                    else->PlaybackState.STATE_PAUSED
+                },
+                p.currentPosition.coerceAtLeast(0),
+                if(playingNow)p.playbackParameters.speed else 0f
+            ).build()
+        s.setPlaybackState(st)
+        val md=MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE,if(masked)"黑猫正在喵喵叫" else metaTitle.ifBlank{"PGo 播放中"})
+            .putString(MediaMetadata.METADATA_KEY_ARTIST,if(masked)"点击投喂小零食" else metaAuthor.ifBlank{"PGo"})
+            .putLong(MediaMetadata.METADATA_KEY_DURATION,p.duration.coerceAtLeast(0))
+        if(!masked)metaCover?.let{md.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,it)}
+        s.setMetadata(md.build())
+        s.isActive=bgPlay||!foreground||playingNow
+        MediaPlaybackService.currentTitle=metaTitle
+        MediaPlaybackService.currentAuthor=metaAuthor
+        MediaPlaybackService.currentCover=if(masked)null else metaCover
+        MediaPlaybackService.isPlaying=playingNow
+        MediaPlaybackService.privacyMasked=masked
+        MediaPlaybackService.tapSeekSec=(tapSeekMs/1000L).toInt().coerceAtLeast(1)
+        if((forceNotify||MediaPlaybackService.running)&&bgPlay){
+            MediaPlaybackService.startOrUpdate(host)
+        }else if(!bgPlay&&MediaPlaybackService.running){
+            MediaPlaybackService.stop(host)
+        }
+    }
+    private fun stopBackgroundPlayback(){
+        player?.pause()
+        mediaSession?.isActive=false
+        MediaPlaybackService.stop(host)
+    }
+    private fun loadMetaCover(url:String){
+        if(url.isBlank()||isNotificationMasked()){metaCover=null;return}
+        val seq=generation
+        preloadWorker.execute{
+            val bmp=runCatching{
+                val c=URL(url).openConnection().apply{connectTimeout=4000;readTimeout=5000}
+                c.getInputStream().use{BitmapFactory.decodeStream(it)}
+            }.getOrNull()?:return@execute
+            handler.post{if(seq==generation){metaCover=bmp;if(MediaPlaybackService.running||!foreground)syncMediaSession()}}
+        }
+    }
+    private fun buildPipParams():PictureInPictureParams{
+        val clamped=ratio.coerceIn(0.42f,2.39f)
+        val r=Rational((clamped*1000).roundToInt(),1000)
+        val playingNow=player?.playWhenReady==true&&player?.playbackState!=Player.STATE_ENDED
+        val piFlags=PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val togglePi=PendingIntent.getBroadcast(host,201,Intent("app.pgo.mobile.PIP_TOGGLE").setPackage(host.packageName),piFlags)
+        val nextPi=PendingIntent.getBroadcast(host,202,Intent("app.pgo.mobile.PIP_NEXT").setPackage(host.packageName),piFlags)
+        val actions=listOf(
+            RemoteAction(Icon.createWithResource(host,if(playingNow)android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play),if(playingNow)"暂停" else "播放",if(playingNow)"暂停" else "播放",togglePi),
+            RemoteAction(Icon.createWithResource(host,android.R.drawable.ic_media_next),"下一部","下一部",nextPi)
+        )
+        return PictureInPictureParams.Builder().setAspectRatio(r).setActions(actions).build()
+    }
+    private fun updatePipParams(){
+        if(inPip&&Build.VERSION.SDK_INT>=26){
+            runCatching{host.setPictureInPictureParams(buildPipParams())}
+        }
+    }
+    fun enterPip(silent:Boolean=false):Boolean{
+        if(player==null||task==null||!host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))return false
+        if(Build.VERSION.SDK_INT<26)return false
+        val ok=runCatching{host.enterPictureInPictureMode(buildPipParams())}.getOrDefault(false)
+        if(!ok&&!silent)Toast.makeText(host,"系统未允许画中画",Toast.LENGTH_SHORT).show()
+        return ok
+    }
+    fun shouldAutoPip():Boolean=autoPip&&player?.playWhenReady==true&&player?.playbackState!=Player.STATE_ENDED&&!inPip&&!mini
     private var vLiked=false
     private fun seekBy(deltaMs:Long){
         val p=player?:return
@@ -449,7 +621,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         toggle.visibility=View.VISIBLE;full.visibility=View.VISIBLE
         immersiveBtn.visibility=if(vDocked&&portfolio==0)View.VISIBLE else View.GONE
         exitVertBtn.visibility=if(vDocked&&portfolio==0)View.VISIBLE else View.GONE
-        loopModeBtn.visibility=if(vDocked&&portfolio==0)View.VISIBLE else View.GONE
+        loopModeBtn.visibility=if(!mini&&!inPip&&(!vertical||portfolio==0))View.VISIBLE else View.GONE
         val display=show&&!mini&&!inPip&&!(vertical&&portfolio==1)
         val vTopAlways=vDocked&&portfolio==0
         bar.setBackgroundColor(if(vDocked)0x6608090e.toInt() else 0xb0121319.toInt())
@@ -535,7 +707,11 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         }
         override fun onLongPress(e:MotionEvent){
             if(mini||screenLocked||seekTarget>=0||vDragAxis!=0||player?.isPlaying!=true)return
-            holding=true;player?.setPlaybackSpeed(2f);showHint("⏩ 2× 快进中")
+            holding=true
+            val fastRate=if(rate>=2f)3f else 2f
+            box.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            player?.setPlaybackSpeed(fastRate)
+            showHint("⏩ ${fastRate.toInt()}× 倍速播放中")
         }
         override fun onScroll(start:MotionEvent?,e:MotionEvent,dx:Float,dy:Float):Boolean{
             if(start==null||holding||mini||screenLocked)return false
@@ -718,12 +894,12 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         action(lockButton){screenLocked=true;controls(true);tapHintUntil=SystemClock.elapsedRealtime()+900;showHint("已锁定屏幕")}
         unlockButton.minHeight=dp(40)
         unlockButton.setOnClickListener{screenLocked=false;controls(true);tapHintUntil=SystemClock.elapsedRealtime()+800;showHint("已解锁")}
-        action(pipButton){
-            if(player!=null){
-                val params=PictureInPictureParams.Builder().setAspectRatio(Rational(16,9)).build()
-                if(!runCatching{host.enterPictureInPictureMode(params)}.getOrDefault(false))
-                    Toast.makeText(host,"系统未允许画中画",Toast.LENGTH_SHORT).show()
-            }
+        action(pipButton){enterPip(false)}
+        runCatching{
+            val f=IntentFilter().apply{addAction("app.pgo.mobile.PIP_TOGGLE");addAction("app.pgo.mobile.PIP_NEXT")}
+            if(Build.VERSION.SDK_INT>=33)host.registerReceiver(pipReceiver,f,Context.RECEIVER_NOT_EXPORTED)
+            else @Suppress("DEPRECATION") host.registerReceiver(pipReceiver,f)
+            pipReceiverRegistered=true
         }
         action(speed){
             val rates=listOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
@@ -802,6 +978,18 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 bgPlay=a.optBoolean("bgPlay",false)
                 player?.setWakeMode(if(bgPlay)C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
             }
+            if(a.has("bgMask"))bgMask=a.optString("bgMask","follow")
+            if(a.has("bgNoisyPause")){
+                bgNoisyPause=a.optBoolean("bgNoisyPause",true)
+                player?.setHandleAudioBecomingNoisy(bgNoisyPause)
+            }
+            if(a.has("bgAudioFocus")){
+                bgAudioFocus=a.optBoolean("bgAudioFocus",true)
+                player?.setAudioAttributes(AudioAttributes.DEFAULT,bgAudioFocus)
+            }
+            if(a.has("autoPip"))autoPip=a.optBoolean("autoPip",false)
+            if(a.has("private"))privateMode=a.optBoolean("private",false)
+            if(player!=null)syncMediaSession()
             return JSONObject()
         }
         val token=a.getInt("serial")
@@ -812,12 +1000,20 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             if(a.has("tapSeekSec"))tapSeekMs=a.optInt("tapSeekSec",10).coerceIn(1,120)*1000L
             if(a.has("dblSeekSec"))dblSeekMs=a.optInt("dblSeekSec",30).coerceIn(1,300)*1000L
             if(a.has("bgPlay"))bgPlay=a.optBoolean("bgPlay",false)
+            if(a.has("bgMask"))bgMask=a.optString("bgMask","follow")
+            if(a.has("bgNoisyPause"))bgNoisyPause=a.optBoolean("bgNoisyPause",true)
+            if(a.has("bgAudioFocus"))bgAudioFocus=a.optBoolean("bgAudioFocus",true)
+            if(a.has("autoPip"))autoPip=a.optBoolean("autoPip",false)
+            metaTitle=a.optString("title","")
+            metaAuthor=a.optString("author","")
+            metaCover=null
             val coverUrl=a.optString("cover","")
             require(id.matches(Regex("[a-zA-Z0-9_-]{4,100}")))
             val hitPre=if(preId==id&&prePlayer!=null&&preSource!=null)Triple(prePlayer!!,preSource!!,true) else null
             if(hitPre!=null){prePlayer=null;preId="";preSource=null}
             val hitWarm=warmPool.remove(id)?.takeIf{SystemClock.elapsedRealtime()-it.time<120000&&it.sources.isNotEmpty()}
             close(keepWarm=true);played=0;covered=0;startedAt=0;serial=token;vertical=isVert
+            if(coverUrl.isNotEmpty())loadMetaCover(coverUrl)
             openAt=SystemClock.elapsedRealtime();prepareAt=openAt;firstFrameLogged=false
             if(isVert){
                 val dir=if(swipeDir==0)-1 else swipeDir
@@ -880,6 +1076,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 vAuthorText.text=a.optString("authorLine","")
                 vTitleText.text=a.optString("title","")
                 val tags=a.optString("tags","")
+                if(a.optString("title","").isNotBlank())metaTitle=a.optString("title","")
+                if(a.optString("author","").isNotBlank())metaAuthor=a.optString("author","")
                 vTagsText.text=tags
                 vTagsText.visibility=if(tags.isEmpty())View.GONE else View.VISIBLE
                 vLike.visibility=if(priv)View.GONE else View.VISIBLE
@@ -948,8 +1146,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     }
     private fun attachPlayer(it:ExoPlayer){
         player=it;it.setVideoTextureView(screen);it.volume=1f
-        it.setAudioAttributes(AudioAttributes.DEFAULT,true)
-        it.setHandleAudioBecomingNoisy(true)
+        it.setAudioAttributes(AudioAttributes.DEFAULT,bgAudioFocus)
+        it.setHandleAudioBecomingNoisy(bgNoisyPause)
         it.setWakeMode(if(bgPlay)C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
         it.addListener(object:Player.Listener{
             override fun onIsPlayingChanged(isPlaying:Boolean){
@@ -975,9 +1173,10 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             override fun onPlaybackStateChanged(state:Int){
                 if(state==Player.STATE_ENDED){
                     save()
-                    if(vertical&&!mini){
+                    if(!mini){
                         if(vertLoop){it.seekTo(0);it.play()}
-                        else js("verticalSwipe('next')")
+                        else if(vertical)js("verticalSwipe('next')")
+                        else js("mediaNav('next')")
                     }else controls(true)
                 }
             }
@@ -988,18 +1187,20 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val sz=p.videoSize
         if(sz.height>0&&sz.width>0){ratio=sz.width*sz.pixelWidthHeightRatio/sz.height;resize()}
         quality.text=if(src.height>0)"${src.height}p" else "默认"
+        if(pos>=5000L){tapHintUntil=SystemClock.elapsedRealtime()+1600;showHint("已续播至 "+time(pos))}
         if(pos>0)p.seekTo(pos)
         p.setPlaybackSpeed(rate)
         p.playWhenReady=play&&(foreground||inPip||bgPlay)
-        switched=false;showHint("");controls(false);layout();handler.removeCallbacks(tick);handler.post(tick)
+        switched=false;if(pos<5000L)showHint("");controls(false);layout();syncMediaSession();handler.removeCallbacks(tick);handler.post(tick)
     }
     private fun prepare(t:Transfer,src:Source,pos:Long,play:Boolean){
         prepareAt=SystemClock.elapsedRealtime()
         val source=buildMediaSource(t,src)
         val p=player?:ExoPlayer.Builder(host).setTrackSelector(trackSelector(vertical)).setLoadControl(fastLoadControl(false)).build().also{attachPlayer(it)}
         quality.text=if(src.height>0)"${src.height}p" else "默认"
+        if(pos>=5000L){tapHintUntil=SystemClock.elapsedRealtime()+1600;showHint("已续播至 "+time(pos))}
         p.setMediaSource(source,pos);p.setPlaybackSpeed(rate);p.prepare();p.playWhenReady=play&&(foreground||inPip||bgPlay)
-        switched=false;controls(!vertical);handler.removeCallbacks(tick);handler.post(tick)
+        switched=false;controls(!vertical);syncMediaSession();handler.removeCallbacks(tick);handler.post(tick)
     }
     private var playingState:Boolean?=null
     private val tick=object:Runnable{
@@ -1015,6 +1216,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             if(playingState!=on){
                 playingState=on;toggle.text=if(on)"暂停" else "播放"
                 js("state($serial,$on)")
+                syncMediaSession()
+                updatePipParams()
             }
             box.keepScreenOn=p.isPlaying
             if(!switched&&p.playWhenReady&&p.playbackState==Player.STATE_BUFFERING&&foreground){
@@ -1046,10 +1249,32 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         mini=false;vertical=false;portfolio=0;if(immersive){immersive=false;js("verticalImmersive(false)")};suspended=false;screenLocked=false;holding=false;seeking=false;seekTarget=-1;adjustMode=0;seek.progress=0;showHint("")
         vPoster.visibility=View.GONE;vPoster.setImageDrawable(null);unlockButton.visibility=View.GONE
         if(landscape)fullscreen(false)
+        if(!keepWarm){mediaSession?.isActive=false;MediaPlaybackService.stop(host)}
         layout();controls(false)
     }
     fun keepsBackgroundAudio():Boolean=bgPlay&&player?.playWhenReady==true
-    fun foreground(){foreground=true}
-    fun background(){foreground=false;save();if(!bgPlay)player?.pause()}
-    fun destroy(){clearPreload();close();worker.shutdownNow();preloadWorker.shutdownNow();handler.removeCallbacksAndMessages(null)}
+    fun foreground(){
+        foreground=true
+        player?.setVideoTextureView(screen)
+        if(MediaPlaybackService.running&&!bgPlay)MediaPlaybackService.stop(host)
+    }
+    fun background(){
+        foreground=false;save()
+        if(bgPlay&&player?.playWhenReady==true&&player?.playbackState!=Player.STATE_ENDED){
+            if(!inPip)player?.clearVideoTextureView(screen)
+            syncMediaSession(forceNotify=true)
+        }else if(!inPip){
+            player?.pause()
+            MediaPlaybackService.stop(host)
+        }
+    }
+    fun destroy(){
+        clearPreload();close()
+        if(pipReceiverRegistered){runCatching{host.unregisterReceiver(pipReceiver)};pipReceiverRegistered=false}
+        handler.removeCallbacks(headsetClickCommit)
+        MediaPlaybackService.actionListener=null
+        MediaPlaybackService.stop(host)
+        mediaSession?.release();mediaSession=null
+        worker.shutdownNow();preloadWorker.shutdownNow();handler.removeCallbacksAndMessages(null)
+    }
 }

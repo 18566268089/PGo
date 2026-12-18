@@ -96,7 +96,7 @@ window.pgoCredits=(()=>{
   const go=node('button','',''),text=node('span','',f.value);
   text.append(node('small','',f.label+(f.profile?' · 查看主页':' · 搜索作品')));
   go.append(avatar(f),text);
-  go.onclick=()=>f.profile?loadProfile(f,1,false):selectFilter(f);
+  go.onclick=()=>f.profile?loadProfile(f,1,false):f.author?openProfile(f.value,f.label==='频道'?'channels':'model'):selectFilter(f);
   row.append(go);
   if(!prefs.private){
    const follow=node('button','','');

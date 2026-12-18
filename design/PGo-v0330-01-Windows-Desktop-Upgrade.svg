@@ -1,0 +1,528 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1160" width="1800" height="1160" font-family="'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif">
+  <defs>
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0C10"/>
+      <stop offset="100%" stop-color="#14131A"/>
+    </linearGradient>
+    <linearGradient id="winBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14151C"/>
+      <stop offset="100%" stop-color="#101116"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FF927C"/>
+      <stop offset="100%" stop-color="#FFAD59"/>
+    </linearGradient>
+    <linearGradient id="heroBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#221A20"/>
+      <stop offset="55%" stop-color="#352126"/>
+      <stop offset="100%" stop-color="#5B312B"/>
+    </linearGradient>
+    <linearGradient id="cardThumb1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3E2A35"/>
+      <stop offset="100%" stop-color="#6A3C38"/>
+    </linearGradient>
+    <linearGradient id="cardThumb2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#243342"/>
+      <stop offset="100%" stop-color="#3F586E"/>
+    </linearGradient>
+    <linearGradient id="cardThumb3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2E263D"/>
+      <stop offset="100%" stop-color="#574173"/>
+    </linearGradient>
+    <linearGradient id="cardThumb4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#233834"/>
+      <stop offset="100%" stop-color="#3E6359"/>
+    </linearGradient>
+    <filter id="winShadow" x="-8%" y="-8%" width="116%" height="116%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <rect width="1800" height="1160" fill="url(#canvasBg)"/>
+
+  <!-- Header -->
+  <g transform="translate(44, 30)">
+    <rect width="46" height="46" rx="12" fill="url(#accent)"/>
+    <polygon points="18,13 34,23 18,33" fill="#141112"/>
+    <text x="62" y="21" fill="#F8F5F2" font-size="24" font-weight="700">PGo v0.33.0 · Windows 桌面端体验全面升级设计稿</text>
+    <text x="62" y="43" fill="#9A9CA8" font-size="13">统一视觉语言 · 播放页重构与剧场沉浸体验 · 全套媒体键盘快捷键与 HUD 浮层 · 推荐算法 3.0 与局域网一键同步卡片</text>
+    <rect x="1488" y="6" width="224" height="34" rx="17" fill="#1E1F29" stroke="#313344"/>
+    <circle cx="1508" cy="23" r="5" fill="#FFAD59"/>
+    <text x="1522" y="28" fill="#E6E7EE" font-size="12" font-weight="600">Windows 10/11 · WebView2</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 1: Upgraded Desktop Home Shell (Top-Left)                       -->
+  <!-- ===================================================================== -->
+  <g transform="translate(44, 102)">
+    <text x="0" y="0" fill="#FFAD59" font-size="14" font-weight="700">01 · 桌面首页与主壳层升级（磨砂顶栏 · 清晰导航 · 卡片悬浮快捷操作）</text>
+
+    <g transform="translate(0, 16)" filter="url(#winShadow)">
+      <rect width="836" height="486" rx="16" fill="url(#winBg)" stroke="#2C2E3C" stroke-width="1.5"/>
+
+      <!-- Left Sidebar -->
+      <rect x="1" y="1" width="152" height="484" rx="15" fill="#171821"/>
+      <rect x="138" y="1" width="15" height="484" fill="#171821"/>
+      <line x1="153" y1="1" x2="153" y2="485" stroke="#252735"/>
+
+      <!-- Brand -->
+      <rect x="16" y="14" width="26" height="26" rx="7" fill="url(#accent)"/>
+      <polygon points="26,21 35,27 26,33" fill="#141112"/>
+      <text x="50" y="33" fill="#FFFFFF" font-size="17" font-weight="800">P<tspan fill="#FFAD59">Go</tspan></text>
+      <rect x="116" y="16" width="24" height="22" rx="6" fill="#232533"/>
+      <text x="128" y="31" fill="#A0A4B4" font-size="12" text-anchor="middle">☰</text>
+
+      <!-- Nav Items -->
+      <text x="18" y="64" fill="#707487" font-size="10" font-weight="600">发现</text>
+      <rect x="10" y="72" width="132" height="30" rx="8" fill="#2D2322" stroke="#4D352E"/>
+      <text x="24" y="91" fill="#FFAD59" font-size="12" font-weight="700">⌂  首页推荐</text>
+      <text x="24" y="120" fill="#B8BBC8" font-size="12">✦  为你推荐</text>
+      <text x="24" y="148" fill="#B8BBC8" font-size="12">♡  我的关注</text>
+      <text x="24" y="176" fill="#B8BBC8" font-size="12">⊞  分类与标签</text>
+      <text x="24" y="204" fill="#B8BBC8" font-size="12">◉  作者与出演者</text>
+
+      <text x="18" y="236" fill="#707487" font-size="10" font-weight="600">我的播放</text>
+      <text x="24" y="258" fill="#B8BBC8" font-size="12">☆  收藏夹</text>
+      <text x="24" y="286" fill="#B8BBC8" font-size="12">◷  观看历史</text>
+      <text x="24" y="314" fill="#B8BBC8" font-size="12">☰  播放队列</text>
+      <rect x="114" y="302" width="24" height="16" rx="8" fill="#282A38"/>
+      <text x="126" y="314" fill="#FFAD59" font-size="10" text-anchor="middle">4</text>
+      <text x="24" y="342" fill="#B8BBC8" font-size="12">↓  下载管理</text>
+      <text x="24" y="370" fill="#B8BBC8" font-size="12">▤  本地视频</text>
+
+      <text x="18" y="400" fill="#707487" font-size="10" font-weight="600">系统</text>
+      <text x="24" y="422" fill="#B8BBC8" font-size="12">⚙  设置与同步</text>
+
+      <!-- Sidebar Footer -->
+      <line x1="12" y1="438" x2="140" y2="438" stroke="#262836"/>
+      <circle cx="24" cy="460" r="4" fill="#4ADE80"/>
+      <text x="34" y="458" fill="#E6E7EE" font-size="11" font-weight="600">Windows · 0.33.0</text>
+      <text x="34" y="472" fill="#7E8294" font-size="10">局域网同步就绪</text>
+
+      <!-- Top Glass Header -->
+      <rect x="154" y="1" width="681" height="52" rx="0" fill="#181922"/>
+      <line x1="154" y1="53" x2="835" y2="53" stroke="#252735"/>
+
+      <!-- Back + Search Pill -->
+      <rect x="168" y="13" width="28" height="28" rx="8" fill="#222431"/>
+      <text x="182" y="31" fill="#C4C7D4" font-size="14" text-anchor="middle">‹</text>
+
+      <rect x="206" y="11" width="330" height="32" rx="10" fill="#222431" stroke="#313447"/>
+      <text x="220" y="31" fill="#8C90A3" font-size="12">🔍  搜索视频、作者或粘贴链接…</text>
+      <rect x="478" y="17" width="48" height="20" rx="5" fill="#191B25" stroke="#34374A"/>
+      <text x="502" y="31" fill="#9DA1B3" font-size="10" text-anchor="middle">Ctrl+K</text>
+
+      <!-- Top Right Quick Actions + Window Controls -->
+      <rect x="556" y="13" width="28" height="28" rx="8" fill="#222431"/>
+      <text x="570" y="31" fill="#C4C7D4" font-size="12" text-anchor="middle">?</text>
+      <rect x="590" y="13" width="28" height="28" rx="8" fill="#222431"/>
+      <text x="604" y="31" fill="#C4C7D4" font-size="12" text-anchor="middle">◷</text>
+      <rect x="624" y="13" width="68" height="28" rx="8" fill="#222431"/>
+      <text x="658" y="31" fill="#C4C7D4" font-size="11" text-anchor="middle">隐私模式</text>
+
+      <line x1="704" y1="15" x2="704" y2="39" stroke="#2B2D3D"/>
+      <text x="726" y="31" fill="#A0A4B4" font-size="12" text-anchor="middle">—</text>
+      <text x="762" y="31" fill="#A0A4B4" font-size="12" text-anchor="middle">□</text>
+      <text x="798" y="31" fill="#F28B72" font-size="13" text-anchor="middle">×</text>
+
+      <!-- Hero Spotlight Banner -->
+      <g transform="translate(172, 68)">
+        <rect width="644" height="148" rx="14" fill="url(#heroBg)" stroke="#472E2A"/>
+        <rect x="20" y="18" width="76" height="20" rx="6" fill="#FFAD5928"/>
+        <text x="58" y="32" fill="#FFAD59" font-size="10" font-weight="700" text-anchor="middle">★ 为你精选</text>
+        <text x="20" y="64" fill="#FFFFFF" font-size="20" font-weight="700">Cosplay Studio Behind The Scenes · 4K 60fps</text>
+        <text x="20" y="86" fill="#D4C2BC" font-size="12">Yui Peachpie · 18:42 · 匹配兴趣：cosplay · 4K</text>
+        <rect x="20" y="102" width="96" height="30" rx="8" fill="url(#accent)"/>
+        <text x="68" y="121" fill="#181210" font-size="12" font-weight="700" text-anchor="middle">▶ 立即播放</text>
+        <rect x="126" y="102" width="84" height="30" rx="8" fill="#FFFFFF18" stroke="#FFFFFF28"/>
+        <text x="168" y="121" fill="#F5ECE8" font-size="11" text-anchor="middle">+ 加入队列</text>
+        <!-- Dots -->
+        <rect x="572" y="124" width="22" height="5" rx="2.5" fill="#FFAD59"/>
+        <circle cx="604" cy="126.5" r="3" fill="#FFFFFF66"/>
+        <circle cx="616" cy="126.5" r="3" fill="#FFFFFF66"/>
+      </g>
+
+      <!-- Feed Toolbar -->
+      <g transform="translate(172, 230)">
+        <rect x="0" y="0" width="72" height="26" rx="13" fill="#2E221E"/>
+        <text x="36" y="17" fill="#FFAD59" font-size="11" font-weight="700" text-anchor="middle">为你推荐</text>
+        <text x="96" y="17" fill="#9A9CA8" font-size="11" text-anchor="middle">推荐</text>
+        <text x="136" y="17" fill="#9A9CA8" font-size="11" text-anchor="middle">热门</text>
+        <text x="176" y="17" fill="#9A9CA8" font-size="11" text-anchor="middle">最新</text>
+
+        <rect x="464" y="0" width="54" height="26" rx="8" fill="#20222E"/>
+        <text x="491" y="17" fill="#C8CAD6" font-size="11" text-anchor="middle">筛选 ▾</text>
+        <rect x="524" y="0" width="60" height="26" rx="8" fill="#20222E"/>
+        <text x="554" y="17" fill="#C8CAD6" font-size="11" text-anchor="middle">4 列 ▾</text>
+        <rect x="590" y="0" width="54" height="26" rx="8" fill="#20222E"/>
+        <text x="617" y="17" fill="#C8CAD6" font-size="11" text-anchor="middle">↻ 刷新</text>
+      </g>
+
+      <!-- 4-Column Modern Video Cards -->
+      <g transform="translate(172, 270)">
+        <!-- Card 1 (Hovered State showing quick overlay actions) -->
+        <g transform="translate(0, 0)">
+          <rect width="152" height="92" rx="10" fill="url(#cardThumb1)" stroke="#FFAD59" stroke-width="1.5"/>
+          <rect x="8" y="8" width="38" height="16" rx="5" fill="#00000099"/>
+          <text x="27" y="19" fill="#FFAD59" font-size="9" font-weight="700" text-anchor="middle">HD 60</text>
+          <!-- Hover Quick Actions -->
+          <rect x="82" y="8" width="20" height="20" rx="6" fill="#000000AA"/>
+          <text x="92" y="22" fill="#FF6B8B" font-size="11" text-anchor="middle">♥</text>
+          <rect x="105" y="8" width="20" height="20" rx="6" fill="#000000AA"/>
+          <text x="115" y="22" fill="#FFAD59" font-size="11" text-anchor="middle">☆</text>
+          <rect x="128" y="8" width="20" height="20" rx="6" fill="#000000AA"/>
+          <text x="138" y="22" fill="#FFFFFF" font-size="12" text-anchor="middle">+</text>
+          <rect x="108" y="70" width="36" height="16" rx="5" fill="#000000BB"/>
+          <text x="126" y="81" fill="#FFFFFF" font-size="9" text-anchor="middle">12:34</text>
+          <text x="0" y="110" fill="#FFAD59" font-size="11" font-weight="600">Anime Cosplay Special…</text>
+          <text x="0" y="126" fill="#8C90A3" font-size="10">Yui Peachpie · 84万次播放</text>
+          <text x="0" y="142" fill="#F28B72" font-size="9">关注 · Yui Peachpie</text>
+        </g>
+
+        <!-- Card 2 -->
+        <g transform="translate(164, 0)">
+          <rect width="152" height="92" rx="10" fill="url(#cardThumb2)"/>
+          <rect x="108" y="70" width="36" height="16" rx="5" fill="#000000BB"/>
+          <text x="126" y="81" fill="#FFFFFF" font-size="9" text-anchor="middle">24:10</text>
+          <!-- Resume progress bar on card -->
+          <rect x="0" y="88" width="152" height="4" rx="2" fill="#00000080"/>
+          <rect x="0" y="88" width="84" height="4" rx="2" fill="#FFAD59"/>
+          <text x="0" y="110" fill="#ECEEF4" font-size="11" font-weight="600">Midnight Studio Vlog…</text>
+          <text x="0" y="126" fill="#8C90A3" font-size="10">Purple Bitch · 续播 13:15</text>
+          <text x="0" y="142" fill="#9A9CA8" font-size="9">观看兴趣 · cosplay</text>
+        </g>
+
+        <!-- Card 3 -->
+        <g transform="translate(328, 0)">
+          <rect width="152" height="92" rx="10" fill="url(#cardThumb3)"/>
+          <rect x="108" y="70" width="36" height="16" rx="5" fill="#000000BB"/>
+          <text x="126" y="81" fill="#FFFFFF" font-size="9" text-anchor="middle">09:48</text>
+          <text x="0" y="110" fill="#ECEEF4" font-size="11" font-weight="600">Neon Lights Stage Cut…</text>
+          <text x="0" y="126" fill="#8C90A3" font-size="10">Studio Aria · 31万次播放</text>
+          <text x="0" y="142" fill="#9A9CA8" font-size="9">探索发现</text>
+        </g>
+
+        <!-- Card 4 -->
+        <g transform="translate(492, 0)">
+          <rect width="152" height="92" rx="10" fill="url(#cardThumb4)"/>
+          <rect x="108" y="70" width="36" height="16" rx="5" fill="#000000BB"/>
+          <text x="126" y="81" fill="#FFFFFF" font-size="9" text-anchor="middle">16:05</text>
+          <text x="0" y="110" fill="#ECEEF4" font-size="11" font-weight="600">Summer Beach Tour 4K</text>
+          <text x="0" y="126" fill="#8C90A3" font-size="10">Eva Elfie · 120万次播放</text>
+          <text x="0" y="142" fill="#9A9CA8" font-size="9">收藏相似 · 4K</text>
+        </g>
+      </g>
+
+      <!-- Bottom hint strip -->
+      <rect x="172" y="438" width="644" height="32" rx="8" fill="#1B1D27" stroke="#282A38"/>
+      <text x="188" y="458" fill="#9EA2B3" font-size="11">✨ 升级点：首页卡片支持悬浮快捷 喜欢/收藏/加队列、已看视频底部断点进度条、切回首页不强制刷新</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 2: Desktop Player Page Redesign (Top-Right)                     -->
+  <!-- ===================================================================== -->
+  <g transform="translate(918, 102)">
+    <text x="0" y="0" fill="#FF927C" font-size="14" font-weight="700">02 · 桌面播放页重构（沉浸双栏 · 快捷键 HUD 浮层 · 统一单行操作栏）</text>
+
+    <g transform="translate(0, 16)" filter="url(#winShadow)">
+      <rect width="836" height="486" rx="16" fill="url(#winBg)" stroke="#2C2E3C" stroke-width="1.5"/>
+
+      <!-- Left Main Stage -->
+      <g transform="translate(20, 20)">
+        <rect width="546" height="306" rx="12" fill="#090A0F" stroke="#2B2D3B"/>
+        <!-- Video Content Visual -->
+        <rect x="2" y="2" width="542" height="302" rx="11" fill="url(#heroBg)" opacity="0.45"/>
+
+        <!-- Center Keyboard Shortcut HUD Pill -->
+        <rect x="193" y="122" width="160" height="44" rx="22" fill="#0D0E14DD" stroke="#FFAD5988" stroke-width="1.2"/>
+        <text x="273" y="149" fill="#FFF7F0" font-size="14" font-weight="700" text-anchor="middle">⏩  +10s · 04:28</text>
+
+        <!-- Bottom Floating Controls Overlay -->
+        <rect x="10" y="256" width="526" height="42" rx="10" fill="#0E1017CC"/>
+        <rect x="20" y="264" width="506" height="4" rx="2" fill="#35384A"/>
+        <rect x="20" y="264" width="210" height="4" rx="2" fill="#FFAD59"/>
+        <circle cx="230" cy="266" r="5" fill="#FFFFFF"/>
+
+        <text x="24" y="289" fill="#FFFFFF" font-size="12">⏸  04:28 / 18:42</text>
+        <text x="348" y="289" fill="#D2D5E0" font-size="11">🔊 80%</text>
+        <text x="404" y="289" fill="#FFAD59" font-size="11" font-weight="700">1.25×</text>
+        <text x="452" y="289" fill="#D2D5E0" font-size="11">画中画</text>
+        <text x="502" y="289" fill="#D2D5E0" font-size="12">⛶</text>
+
+        <!-- Video Title & Meta -->
+        <text x="0" y="332" fill="#FFFFFF" font-size="17" font-weight="700">Cosplay Studio Behind The Scenes · 4K 60fps</text>
+        <text x="0" y="352" fill="#8C90A3" font-size="11">18:42 · 2026-12-16 · 84.2 万次播放 · 评分 94.8%</text>
+
+        <!-- Unified Single-Row Action Bar -->
+        <g transform="translate(0, 366)">
+          <rect x="0" y="0" width="76" height="32" rx="9" fill="#341B24" stroke="#FF6B8B66"/>
+          <text x="38" y="20" fill="#FF6B8B" font-size="12" font-weight="600" text-anchor="middle">♥ 喜欢</text>
+
+          <rect x="84" y="0" width="76" height="32" rx="9" fill="#212330"/>
+          <text x="122" y="20" fill="#E6E7EE" font-size="12" text-anchor="middle">☆ 收藏</text>
+
+          <rect x="168" y="0" width="76" height="32" rx="9" fill="#212330"/>
+          <text x="206" y="20" fill="#E6E7EE" font-size="12" text-anchor="middle">+ 队列</text>
+
+          <rect x="252" y="0" width="92" height="32" rx="9" fill="url(#accent)"/>
+          <text x="298" y="20" fill="#181210" font-size="12" font-weight="700" text-anchor="middle">↓ 一键下载</text>
+
+          <rect x="352" y="0" width="88" height="32" rx="9" fill="#212330"/>
+          <text x="396" y="20" fill="#C8CAD6" font-size="11" text-anchor="middle">影院模式 (T)</text>
+
+          <rect x="448" y="0" width="46" height="32" rx="9" fill="#212330"/>
+          <text x="471" y="20" fill="#C8CAD6" font-size="11" text-anchor="middle">迷你</text>
+
+          <rect x="502" y="0" width="44" height="32" rx="9" fill="#212330"/>
+          <text x="524" y="20" fill="#C8CAD6" font-size="12" text-anchor="middle">•••</text>
+        </g>
+
+        <!-- Author Card -->
+        <g transform="translate(0, 410)">
+          <rect width="546" height="52" rx="12" fill="#1B1D27" stroke="#292B3A"/>
+          <circle cx="28" cy="26" r="17" fill="#FF927C"/>
+          <text x="28" y="31" fill="#1A1210" font-size="14" font-weight="800" text-anchor="middle">Y</text>
+          <text x="56" y="23" fill="#FFFFFF" font-size="13" font-weight="700">Yui Peachpie</text>
+          <text x="56" y="40" fill="#8C90A3" font-size="11">上传者 · 点击查看公开主页与全部作品</text>
+          <rect x="454" y="11" width="78" height="30" rx="9" fill="#2E221E" stroke="#FFAD5966"/>
+          <text x="493" y="30" fill="#FFAD59" font-size="12" font-weight="600" text-anchor="middle">✓ 已关注</text>
+        </g>
+      </g>
+
+      <!-- Right Rail (Related / Queue) -->
+      <g transform="translate(584, 20)">
+        <text x="0" y="18" fill="#FFAD59" font-size="13" font-weight="700">相关推荐</text>
+        <rect x="0" y="24" width="54" height="2.5" rx="1" fill="#FFAD59"/>
+        <text x="78" y="18" fill="#8C90A3" font-size="13">播放队列 · 4</text>
+        <line x1="0" y1="27" x2="232" y2="27" stroke="#262836"/>
+
+        <!-- Rail Item 1 -->
+        <g transform="translate(0, 40)">
+          <rect width="104" height="62" rx="8" fill="url(#cardThumb2)"/>
+          <text x="114" y="18" fill="#ECEEF4" font-size="11" font-weight="600">Cosplay Behind</text>
+          <text x="114" y="34" fill="#ECEEF4" font-size="11" font-weight="600">Part 2 · 4K</text>
+          <text x="114" y="52" fill="#8C90A3" font-size="10">Yui Peachpie · 14:20</text>
+        </g>
+        <!-- Rail Item 2 -->
+        <g transform="translate(0, 114)">
+          <rect width="104" height="62" rx="8" fill="url(#cardThumb3)"/>
+          <text x="114" y="18" fill="#ECEEF4" font-size="11" font-weight="600">Neon Stage Live</text>
+          <text x="114" y="34" fill="#ECEEF4" font-size="11" font-weight="600">Director Cut</text>
+          <text x="114" y="52" fill="#8C90A3" font-size="10">Purple Bitch · 19:05</text>
+        </g>
+        <!-- Rail Item 3 -->
+        <g transform="translate(0, 188)">
+          <rect width="104" height="62" rx="8" fill="url(#cardThumb4)"/>
+          <text x="114" y="18" fill="#ECEEF4" font-size="11" font-weight="600">Studio Lighting</text>
+          <text x="114" y="34" fill="#ECEEF4" font-size="11" font-weight="600">60fps Showcase</text>
+          <text x="114" y="52" fill="#8C90A3" font-size="10">Eva Elfie · 11:12</text>
+        </g>
+
+        <!-- Mini Player Preview Box -->
+        <g transform="translate(0, 294)">
+          <text x="0" y="0" fill="#9A9CA8" font-size="11" font-weight="600">桌面迷你悬浮窗（升级后）</text>
+          <rect x="0" y="10" width="232" height="156" rx="12" fill="#171923" stroke="#3D322E" stroke-width="1.5"/>
+          <rect x="8" y="18" width="216" height="106" rx="8" fill="url(#cardThumb1)"/>
+          <text x="116" y="75" fill="#FFFFFFAA" font-size="11" text-anchor="middle">无遮挡纯净画面 · 可拖拽缩放</text>
+          <!-- Clean icon-only mini bar -->
+          <text x="14" y="148" fill="#ECEEF4" font-size="11">Cosplay Studio…</text>
+          <text x="150" y="149" fill="#FFAD59" font-size="13">⏸</text>
+          <text x="174" y="149" fill="#D2D5E0" font-size="13">⏭</text>
+          <text x="196" y="149" fill="#D2D5E0" font-size="13">⤢</text>
+          <text x="216" y="149" fill="#F28B72" font-size="13">×</text>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 3: Full Keyboard Shortcut Matrix (Bottom-Left)                  -->
+  <!-- ===================================================================== -->
+  <g transform="translate(44, 628)">
+    <text x="0" y="0" fill="#93C5FD" font-size="14" font-weight="700">03 · 全套桌面快捷键体系（按下自动弹出半透明 HUD 提示 · 输入框内自动让位）</text>
+
+    <rect x="0" y="16" width="836" height="466" rx="16" fill="#14161F" stroke="#2A2D3D" stroke-width="1.5"/>
+
+    <!-- Column 1: Playback -->
+    <g transform="translate(24, 42)">
+      <text x="0" y="0" fill="#FFAD59" font-size="13" font-weight="700">播放控制</text>
+      <g transform="translate(0, 18)">
+        <rect width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="17" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">Space / K</text>
+        <text x="88" y="17" fill="#D2D5E0" font-size="12">播放 / 暂停</text>
+
+        <rect y="36" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="53" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">← / →</text>
+        <text x="88" y="53" fill="#D2D5E0" font-size="12">快退 / 快进 10 秒</text>
+
+        <rect y="72" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="89" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">Shift+←/→</text>
+        <text x="88" y="89" fill="#D2D5E0" font-size="12">快退 / 快进 30 秒</text>
+
+        <rect y="108" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="125" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">↑ / ↓</text>
+        <text x="88" y="125" fill="#D2D5E0" font-size="12">音量 +10% / -10%</text>
+
+        <rect y="144" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="161" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">[  /  ]</text>
+        <text x="88" y="161" fill="#D2D5E0" font-size="12">倍速 -0.25× / +0.25×</text>
+
+        <rect y="180" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="197" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">0</text>
+        <text x="88" y="197" fill="#D2D5E0" font-size="12">重置倍速为 1.0×</text>
+
+        <rect y="216" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="233" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">V</text>
+        <text x="88" y="233" fill="#D2D5E0" font-size="12">静音 / 取消静音</text>
+      </g>
+    </g>
+
+    <!-- Column 2: Window & View -->
+    <g transform="translate(296, 42)">
+      <text x="0" y="0" fill="#93C5FD" font-size="13" font-weight="700">画面与窗口</text>
+      <g transform="translate(0, 18)">
+        <rect width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="17" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">F</text>
+        <text x="88" y="17" fill="#D2D5E0" font-size="12">进入 / 退出全屏</text>
+
+        <rect y="36" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="53" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">T</text>
+        <text x="88" y="53" fill="#D2D5E0" font-size="12">切换影院宽屏模式</text>
+
+        <rect y="72" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="89" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">M / I</text>
+        <text x="88" y="89" fill="#D2D5E0" font-size="12">切换迷你悬浮窗</text>
+
+        <rect y="108" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="125" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">P</text>
+        <text x="88" y="125" fill="#D2D5E0" font-size="12">切换画中画 (PiP)</text>
+
+        <rect y="144" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="161" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">N / Shift+N</text>
+        <text x="88" y="161" fill="#D2D5E0" font-size="12">下一部 / 上一部</text>
+
+        <rect y="180" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="197" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">Esc</text>
+        <text x="88" y="197" fill="#D2D5E0" font-size="12">退出影院/关闭弹窗</text>
+      </g>
+    </g>
+
+    <!-- Column 3: Interaction & Global -->
+    <g transform="translate(568, 42)">
+      <text x="0" y="0" fill="#4ADE80" font-size="13" font-weight="700">互动与全局</text>
+      <g transform="translate(0, 18)">
+        <rect width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="17" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">L</text>
+        <text x="88" y="17" fill="#D2D5E0" font-size="12">喜欢 / 取消喜欢</text>
+
+        <rect y="36" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="53" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">S</text>
+        <text x="88" y="53" fill="#D2D5E0" font-size="12">打开收藏夹</text>
+
+        <rect y="72" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="89" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">Ctrl + K</text>
+        <text x="88" y="89" fill="#D2D5E0" font-size="12">聚焦顶部搜索框</text>
+
+        <rect y="108" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="125" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">F5 / Ctrl+R</text>
+        <text x="88" y="125" fill="#D2D5E0" font-size="12">刷新当前列表</text>
+
+        <rect y="144" width="74" height="26" rx="6" fill="#212433" stroke="#383C52"/><text x="37" y="161" fill="#FFF" font-size="11" font-weight="600" text-anchor="middle">?</text>
+        <text x="88" y="161" fill="#D2D5E0" font-size="12">打开快捷键速查表</text>
+      </g>
+    </g>
+
+    <!-- Bottom HUD Style Showcase -->
+    <g transform="translate(24, 344)">
+      <rect width="788" height="114" rx="12" fill="#1A1C28" stroke="#2B2E40"/>
+      <text x="18" y="28" fill="#FFAD59" font-size="12" font-weight="700">快捷键视觉反馈 HUD（操作时在播放器中央优雅淡入，800ms 后淡出）</text>
+      <rect x="18" y="46" width="142" height="38" rx="19" fill="#0C0D12E0" stroke="#FFAD5966"/>
+      <text x="89" y="70" fill="#FFF" font-size="12" font-weight="600" text-anchor="middle">🔊 音量 80%</text>
+
+      <rect x="176" y="46" width="142" height="38" rx="19" fill="#0C0D12E0" stroke="#FFAD5966"/>
+      <text x="247" y="70" fill="#FFF" font-size="12" font-weight="600" text-anchor="middle">⏩ 倍速 1.5×</text>
+
+      <rect x="334" y="46" width="142" height="38" rx="19" fill="#0C0D12E0" stroke="#FF6B8B88"/>
+      <text x="405" y="70" fill="#FF6B8B" font-size="12" font-weight="600" text-anchor="middle">♥ 已喜欢</text>
+
+      <rect x="492" y="46" width="142" height="38" rx="19" fill="#0C0D12E0" stroke="#93C5FD88"/>
+      <text x="563" y="70" fill="#93C5FD" font-size="12" font-weight="600" text-anchor="middle">⛶ 影院模式</text>
+
+      <rect x="650" y="46" width="120" height="38" rx="19" fill="#0C0D12E0" stroke="#4ADE8088"/>
+      <text x="710" y="70" fill="#4ADE80" font-size="12" font-weight="600" text-anchor="middle">🔇 已静音</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL 4: Settings / Rec 3.0 / LAN Sync Card (Bottom-Right)            -->
+  <!-- ===================================================================== -->
+  <g transform="translate(918, 628)">
+    <text x="0" y="0" fill="#4ADE80" font-size="14" font-weight="700">04 · 桌面设置页同步升级（推荐算法 3.0 卡片 · 局域网同步大号配对面板）</text>
+
+    <rect x="0" y="16" width="836" height="466" rx="16" fill="#14161F" stroke="#2A2D3D" stroke-width="1.5"/>
+
+    <!-- Left Pref Nav -->
+    <g transform="translate(18, 34)">
+      <text x="12" y="18" fill="#FFF" font-size="18" font-weight="700">设置</text>
+      <g transform="translate(0, 38)">
+        <text x="12" y="22" fill="#9A9CA8" font-size="12">◐  外观与主题</text>
+        <text x="12" y="56" fill="#9A9CA8" font-size="12">✦  推荐算法与屏蔽</text>
+        <text x="12" y="90" fill="#9A9CA8" font-size="12">▶  播放与快捷键</text>
+        <text x="12" y="124" fill="#9A9CA8" font-size="12">↓  下载与目录</text>
+        <rect x="0" y="140" width="144" height="32" rx="8" fill="#2E221E"/>
+        <text x="12" y="160" fill="#FFAD59" font-size="12" font-weight="700">⇄  数据与局域网同步</text>
+        <text x="12" y="196" fill="#9A9CA8" font-size="12">🛡  隐私与安全锁</text>
+      </g>
+      <line x1="154" y1="0" x2="154" y2="430" stroke="#252836"/>
+    </g>
+
+    <!-- Right Content: LAN Sync Hero Card + Rec 3.0 Preview -->
+    <g transform="translate(190, 34)">
+      <!-- LAN Sync Active Pairing Card -->
+      <rect width="624" height="202" rx="14" fill="#1A1D29" stroke="#363B52"/>
+      <text x="20" y="30" fill="#FFFFFF" font-size="15" font-weight="700">Windows ↔ Android 局域网一键同步</text>
+      <rect x="466" y="14" width="138" height="24" rx="12" fill="#163022"/>
+      <circle cx="480" cy="26" r="4" fill="#4ADE80"/>
+      <text x="492" y="30" fill="#4ADE80" font-size="11" font-weight="600">UDP 自动发现已就绪</text>
+
+      <!-- Big Address + Big PIN boxes -->
+      <rect x="20" y="48" width="330" height="74" rx="10" fill="#12141D" stroke="#2A2E40"/>
+      <text x="34" y="68" fill="#8C90A3" font-size="11">本机局域网地址（手机端点击「扫描发现」可自动获取）</text>
+      <text x="34" y="102" fill="#FFFFFF" font-size="22" font-weight="700" font-family="Consolas, monospace">192.168.1.105:49218</text>
+
+      <rect x="364" y="48" width="240" height="74" rx="10" fill="#261D1A" stroke="#FFAD5966"/>
+      <text x="378" y="68" fill="#FFAD59" font-size="11">6 位一次性配对码（AES-GCM 加密）</text>
+      <text x="378" y="104" fill="#FFAD59" font-size="26" font-weight="800" letter-spacing="4" font-family="Consolas, monospace">842 916</text>
+
+      <!-- Action buttons -->
+      <rect x="20" y="138" width="136" height="34" rx="9" fill="url(#accent)"/>
+      <text x="88" y="159" fill="#181210" font-size="12" font-weight="700" text-anchor="middle">📋 复制地址与配对码</text>
+      <rect x="168" y="138" width="108" height="34" rx="9" fill="#2A2024" stroke="#F28B7266"/>
+      <text x="222" y="159" fill="#F28B72" font-size="12" font-weight="600" text-anchor="middle">关闭同步服务</text>
+      <text x="292" y="159" fill="#8C90A3" font-size="11">同步范围：收藏、关注、历史、断点、推荐兴趣与屏蔽词</text>
+
+      <!-- Rec 3.0 Desktop Card Preview -->
+      <g transform="translate(0, 220)">
+        <rect width="624" height="208" rx="14" fill="#1A1D29" stroke="#2D3145"/>
+        <text x="20" y="30" fill="#FFFFFF" font-size="15" font-weight="700">推荐算法 3.0 · 兴趣画像与屏蔽（桌面端同步对齐移动端设计）</text>
+        <text x="20" y="50" fill="#8C90A3" font-size="11">点击标签上的 × 即时移除跑偏兴趣，支持自定义兴趣与作者/标签/关键词精准屏蔽</text>
+
+        <!-- Interest Chips -->
+        <g transform="translate(20, 66)">
+          <rect width="88" height="28" rx="14" fill="#35201C" stroke="#F28B72"/>
+          <text x="44" y="18" fill="#FFAD59" font-size="11" font-weight="600" text-anchor="middle">★ cosplay ×</text>
+
+          <rect x="98" width="76" height="28" rx="14" fill="#35201C" stroke="#F28B72"/>
+          <text x="136" y="18" fill="#FFAD59" font-size="11" font-weight="600" text-anchor="middle">★ 4K ×</text>
+
+          <rect x="184" width="136" height="28" rx="14" fill="#232636" stroke="#363B52"/>
+          <text x="252" y="18" fill="#E6E7EE" font-size="11" text-anchor="middle">出演 · Yui Peachpie ×</text>
+
+          <rect x="330" width="96" height="28" rx="14" fill="#232636" stroke="#363B52"/>
+          <text x="378" y="18" fill="#E6E7EE" font-size="11" text-anchor="middle">pov (14.2) ×</text>
+
+          <rect x="436" width="106" height="28" rx="14" fill="#232636" stroke="#363B52"/>
+          <text x="489" y="18" fill="#E6E7EE" font-size="11" text-anchor="middle">anime (11.8) ×</text>
+        </g>
+
+        <!-- Clean Pill Input Row -->
+        <g transform="translate(20, 112)">
+          <rect width="410" height="36" rx="10" fill="#12141D" stroke="#2D3145"/>
+          <text x="14" y="22" fill="#7D8194" font-size="12">手动添加想看的主题或标签…</text>
+          <rect x="422" width="84" height="36" rx="10" fill="url(#accent)"/>
+          <text x="464" y="22" fill="#181210" font-size="12" font-weight="700" text-anchor="middle">+ 添加兴趣</text>
+          <rect x="516" width="88" height="36" rx="10" fill="#232636"/>
+          <text x="560" y="22" fill="#D2D5E0" font-size="11" text-anchor="middle">清空喜欢</text>
+        </g>
+
+        <text x="20" y="176" fill="#8C90A3" font-size="11">提示：同步支持桌面端隐藏仅移动端的竖屏手势/后台保活设置，保持桌面设置界面干净精炼。</text>
+      </g>
+    </g>
+  </g>
+
+  <text x="44" y="1136" fill="#686C7E" font-size="12">PGo Design System · D:\zhouh\PGo\design\PGo-v0330-01-Windows-Desktop-Upgrade.svg · 待确认后按 v0.33.0 实施</text>
+</svg>

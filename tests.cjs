@@ -84,7 +84,7 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
  get('#expand').onclick();assert.equal(get('#viewer').className,'');
  assert.equal(get('#downloadVideo').hidden,false);
  get('#save').onclick();assert.equal(get('#count').textContent,0);
- get('#back').onclick();get('#discover').onclick();pending.shift().send({videos:[video]});await tick();assert.equal(get('#feed').hidden,false);
+ get('#back').onclick();get('#discover').onclick();assert.equal(pending.length,0);assert.equal(get('#feed').hidden,false);
  get('form input').value='a & b';get('form').onsubmit({preventDefault(){}});
  assert.match(pending[0].url,/q=a\+%26\+b&page=1&sort=relevance/);
  get('#retry').onclick();pending[1].send({videos:[]});await tick();pending[0].send({videos:[video]});await tick();
@@ -242,6 +242,7 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
  get('#closeMini').onclick();
  console.log('Following, search history, privacy, ranking and cinema passed');
  pending.shift().send({video});await tick();ctx.restore({});get('#discover').onclick();
+ if(!pending.length)get('#discover').onclick();
  const mixed=[video,{...video,url:video.url+'1',categories:[{category:'Gay'}]},{...video,url:video.url+'2',tags:[{tag_name:'lesbian'}]}];
  pending.shift().send({videos:mixed});await tick();
  assert.equal(grid.children.length,1);assert.match(get('#note').textContent,/筛除 2/);
@@ -253,6 +254,7 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
  assert.equal(ctx.hiddenByPreference({title:'同学',author:'Gay',pornstars:['Lesbian']}),false);
  get('form input').value='query';get('form').onsubmit({preventDefault(){}});pending.shift().send({videos:mixed});await tick();
  assert.equal(grid.children.length,3);
+ get('#discover').onclick();assert.equal(pending.length,0);
  get('#discover').onclick();pending.shift().send({videos:mixed});await tick();
  const full=[...mixed,{...video,url:video.url+'3',orientation:'transgender'}];
  for(const [mode,count] of [['transgender',1],['straight',1],['gay',1],['lesbian',1],['all',4],['custom',2]]){

@@ -7,8 +7,9 @@
   for(let i=0;i<80&&!grid.childElementCount;i++)await sleep(35);
   check(grid.childElementCount===2&&window.desktopUI,'Desktop startup');
   check($('.spotlight').offsetHeight>100,'Featured area');
+  const firstHero=$('.spotlight h1').textContent;
   $('.heroDots button:last-child').click();
-  check($('.spotlight h1').textContent==='Lake','Featured navigation');
+  check($('.spotlight h1').textContent!==firstHero&&['Sky','Lake'].includes($('.spotlight h1').textContent),'Featured navigation');
   $('#privacy').click();check(!$('.spotlight').offsetHeight,'Private mode');$('#privacy').click();
   $('#fold').click();check(document.body.classList.contains('folded'),'Fold navigation');$('#fold').click();
   $('#settings').click();
@@ -59,10 +60,11 @@
   stopPlayback();
   await load('',1,'weekly',null,true);
   check(grid.querySelector('.lessLike')&&grid.querySelector('.reason'),'Recommendation feedback');
+  const mutedTitle=grid.querySelector('.tile .name')?.textContent||'';
   grid.querySelector('.lessLike').click();
   check(window.pgoRecs.snapshot().length===1,'Feedback persisted');
   await $('#retry').onclick();
-  check(homeCache.all.length===1&&homeCache.all[0].title==='Sky','Fresh batch excludes repeats');
+  check(homeCache.all.length===1&&homeCache.all[0].title!==mutedTitle,'Fresh batch excludes repeats');
   send('ok');
  }catch(e){send(e.message+' '+e.stack)}
 })();

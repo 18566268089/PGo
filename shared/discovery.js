@@ -66,8 +66,11 @@ function savedDialog(people){
   const remove=node('button','',people?'取消关注':'删除');
   go.onclick=()=>{
    dialog.close();
-   if(people&&entry.profile){openProfile('https://www.pornhub.com/'+entry.profile,'model',entry.tab);return}
-   if(people){input.value='';load(entry.author?entry.value:'',1,'newest',entry)}
+   if(people&&(entry.profile||entry.author)){
+    openProfile(entry.profile?'https://www.pornhub.com/'+entry.profile:entry.value,entry.label==='频道'?'channels':'model',entry.tab);
+    return;
+   }
+   if(people){input.value='';load('',1,'newest',entry)}
    else{input.value=entry;openInput()}
   };
   remove.onclick=()=>{
