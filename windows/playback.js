@@ -26,7 +26,7 @@ window.pgoVideo=(()=>{
   close();
   const token=++serial;let resume=watchLog.begin(token,r.page)/1000;
   const s=active={token};
-  const id=videoKey(r.page);
+  const id=sites.get(r.site||'ph').videoKey(r.page);
   const alive=()=>active===s;
   const duration=(currentItem?.duration||'').split(':').reduce((a,b)=>a*60+Number(b),0);
   let played=0,covered=0,since=null,speed=1,last=0;

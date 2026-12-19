@@ -1,23 +1,102 @@
 function openInput(link,summary){
  try{
  if(!link&&profileRef(input.value.trim()))return openProfile(input.value.trim());
- const r=route(link||input.value.trim());
+ const target=link||input.value.trim();
+ if(sites.get().id==='xv'&&!summary){
+  const cat=target.match(/^https:\/\/www\.xvideos\.com\/c\/([a-zA-Z0-9_-]{1,80})\/?$/);
+  if(cat)return selectFilter({kind:'categories[]',value:cat[1],label:'分类'});
+ }
+ const site=sites.get(summary?.site??(/^https?:\/\//i.test(target)?storedIdentity(target).site:undefined));
+ if(!sites.allowed(site.id))throw Error('来源已停用');
+ const r=site.route(link||input.value.trim());
  if(r.search){rememberSearch(input.value.trim());load(input.value.trim(),1,'relevance');return}
+ const native=site.capabilities.nativePlayback&&window.pgoVideo;
+ if(site.capabilities.directEmbed)summary={...summary,title:summary?.title||'XV · '+r.siteId};
+ if(!native&&!site.capabilities.localDemo&&(!site.capabilities.embed||!r.url))throw Error('此来源暂无可用播放器');
+ if(summary&&(summary.uid!==undefined&&summary.uid!==r.uid||summary.siteId!==undefined&&summary.siteId!==r.siteId))throw Error('视频来源不匹配');
+ summary={title:'链接视频',...summary,site:r.site,siteId:r.siteId,uid:r.uid,url:r.page};
  if(stage.hidden||mini)savedY=scrollY;
  window.scrollTo(0,0);
- clear('embed');startPlayback({page:r.page,raw:summary||{url:r.page,title:'链接视频'},title:summary?.title||'链接视频'});
+ clear('embed');startPlayback({site:r.site,siteId:r.siteId,uid:r.uid,page:r.page,raw:summary,thumb:summary.thumb||'',title:summary.title});
+ if(site.capabilities.localDemo){
+  const v=document.createElement('video');v.autoplay=true;v.muted=true;v.controls=true;
+  stage.append(v);msg.textContent='本地模拟播放 · 无远程媒体';
+  drawProbe(v,currentItem.title);return;
+ }
  original.href=r.page;original.hidden=false;
- if(window.pgoVideo){window.pgoVideo.open(r);details(r,summary);return}
+ if(site.capabilities.directEmbed){
+  $('#details').hidden=false;$('#title').textContent=currentItem.title;
+  $('#meta').textContent=[summary.duration,Number.isFinite(summary.views)?formatViews(summary.views)+' 次播放':'',summary.publish_date,summary.quality].filter(Boolean).join(' · ');
+  $('#creatorRow')?.replaceChildren();$('#facets').replaceChildren();
+  for(const kind of ['categories[]','tags[]'])for(const value of site.names(summary,kind).slice(0,10)){
+   chip($('#facets'),{site:site.id,kind,label:labels[kind],value});
+  }
+  $('#detailState').textContent='XV 嵌入播放器 · 请在画面内点击播放';
+  window.pgoSiteFollows?.renderCreators(currentItem);
+  webPlayer(r);return;
+ }
+ if(site.lookup){openOfficial(site,r);return}
+ if(native){window.pgoVideo.open(r);details(r,summary);return}
  webPlayer(r);details(r,summary);
  }catch(e){notify(e.message)}
 }
+async function openOfficial(site,r){
+ const serial=detailId,live=()=>serial===detailId&&currentItem?.uid===r.uid;
+ const back=node('a','epBack','Eporner 原页 ↗');back.href=r.page;back.target='_blank';back.rel='noopener noreferrer';
+ stage.after(back);
+ const status=node('div','epLoading','正在核对 EP 视频状态…');stage.replaceChildren(status);
+ $('#details').hidden=false;$('#title').textContent=currentItem.title;
+ $('#meta').textContent='';$('#facets').replaceChildren();$('#related').replaceChildren();
+ $('#detailState').textContent='';$('#relatedState').textContent='';
+ $('#creatorRow')?.replaceChildren();
+ try{
+  const detail=await site.lookup(r.siteId);
+  if(!live())return;
+  // Optional credits can be missing from the detail reply for the same video.
+  const item=detail.uid===currentItem.uid?preserveVideoPeople(detail,currentItem,true):detail;
+  currentItem=item;back.href=original.href=item.page;
+  window.pgoVertical?.onMetaUpdated?.(item);
+  $('#title').textContent=$('#miniName').textContent=item.title;
+  $('#meta').textContent=[item.duration,Number.isFinite(item.views)?item.views+' 次播放':'',item.raw.rating?'评分 '+item.raw.rating+' / 5':'',item.raw.publish_date,item.raw.quality].filter(Boolean).join(' · ');
+  $('#detailState').textContent='Eporner 官方播放器 · 请在画面内点击播放';
+  window.pgoSiteFollows?.renderCreators(item);
+  for(const value of site.names(item.raw,'categories[]').slice(0,6))chip($('#facets'),{site:site.id,kind:'categories[]',label:'分类',value});
+  for(const value of site.names(item.raw,'tags[]').slice(0,10))chip($('#facets'),{site:site.id,kind:'tags[]',label:'关键词',value});
+  const idx=indexOfItem(item);if(idx>=0)queue[idx]=item;
+  refreshSaved(item);syncButtons();stage.replaceChildren();webPlayer(site.route(item.page));
+  if(!$('#relatedPanel').hidden)renderPortalRelated(item);
+ }catch{
+  if(!live())return;
+  epMaintenance.checkOne(r.siteId);
+  status.textContent='无法核对 EP 视频，可能已下架或网络不可用。';
+  const retry=node('button','primary','重试');retry.onclick=()=>{if(live())openInput(r.page,currentItem.raw)};
+  status.append(retry);
+ }
+}
+window.xvBackground=()=>{
+ if(currentItem?.site==='xv'&&stage.querySelector('iframe'))window.xvFailure(stage.querySelector('iframe').src,'已在后台停止');
+};
+window.xvFailure=(url,reason)=>{
+ const frame=stage.querySelector('iframe');
+ if(currentItem?.site!=='xv'||frame?.src!==url)return;
+ clearTimeout(timer);frame.onload=null;lastPlayer=reason;
+ const retry=node('button','primary','重新加载');
+ const item=currentItem;
+ retry.onclick=()=>{if(currentItem===item)openInput(item.page,item.raw)};
+ const error=node('div','epLoading','XV 嵌入页 '+reason+' ');
+ error.append(retry);stage.replaceChildren(error);msg.textContent='XV · '+reason;
+};
 function webPlayer(r){
+ const site=sites.get(r.site);
+ if(!sites.allowed(site.id)||!site.capabilities.embed||!r.url||site.route(r.page).url!==r.url){msg.textContent='此来源暂无可用嵌入播放器';return}
  const openedAt=Date.now();lastPlayer='加载中';
  const f=document.createElement('iframe');f.loading='eager';f.fetchPriority='high';f.title='官方嵌入播放器';f.allow='fullscreen; picture-in-picture';f.allowFullscreen=true;
  msg.textContent='正在请求官方播放器…';
- timer=setTimeout(()=>{lastPlayer='超过15秒';msg.textContent='嵌入页加载已超过 15 秒，可打开原页对比。'},15000);
- f.onload=()=>{if(f.isConnected){clearTimeout(timer);lastPlayer=(Date.now()-openedAt)+'ms';msg.textContent='嵌入页响应 '+lastPlayer+' · 不含视频缓冲时间'}};
- f.src=r.url;stage.append(f);controls(f,false);
+ timer=setTimeout(()=>{lastPlayer='超过15秒';if(site.capabilities.directEmbed){$('#detailState').textContent='加载已超过 15 秒，请检查网络或返回重试'}msg.textContent='嵌入页加载已超过 15 秒，可打开原页对比。'},15000);
+ f.onload=()=>{if(f.isConnected){clearTimeout(timer);lastPlayer=(Date.now()-openedAt)+'ms';if(site.capabilities.directEmbed)$('#detailState').textContent='XV 嵌入页已响应 · 请在画面内点击播放';msg.textContent='嵌入页响应 '+lastPlayer+' · 不含视频缓冲时间'}};
+ if(site.lookup){f.allow='fullscreen; xr-spatial-tracking';f.scrolling='no'}
+ if(site.capabilities.directEmbed)f.referrerPolicy='no-referrer';
+ f.src=r.url;stage.append(f);if(!site.lookup&&!site.capabilities.directEmbed)controls(f,false);
 }
 $('form').onsubmit=e=>{e.preventDefault();openInput()};
 $('#embed').onclick=()=>{if(playing)setMini(false);else home();input.focus()};
@@ -31,17 +110,20 @@ function player(mode){
 }
 $('#pick').onchange=e=>{const file=e.target.files[0];if(file)player('local').src=blob=URL.createObjectURL(file)};
 function probe(){
- const v=player('probe');v.muted=true;
+ const v=player('probe');v.muted=true;drawProbe(v);
+}
+function drawProbe(v,label){
  const c=document.createElement('canvas');c.width=960;c.height=480;
  const ctx=c.getContext('2d'),start=performance.now();
  function draw(t){
  const time=(t-start)/1000;
  ctx.fillStyle='#17191f';ctx.fillRect(0,0,960,480);
  ctx.fillStyle='#ffac54';ctx.fillRect(200,290,560*(time%5)/5,5);
- ctx.textAlign='center';ctx.font='bold 52px Segoe UI';ctx.fillText('PGo   /   '+time.toFixed(2)+' s',480,235);
+ ctx.textAlign='center';ctx.font='bold 52px Segoe UI';ctx.fillText((label||'PGo')+'   /   '+time.toFixed(2)+' s',480,235,900);
  anim=requestAnimationFrame(draw);
  }
  draw(start);stream=c.captureStream(24);v.srcObject=stream;
+ if(label)return;
  v.ontimeupdate=()=>{if(v.isConnected&&v.currentTime>0.1&&v.videoWidth===960){msg.textContent='本地动态图像播放通过 · 未测试网络、声音和远程视频编码';document.body.dataset.media='ok'}};
 }
 $('#demo').onclick=$('#probe').onclick=probe;
@@ -49,7 +131,7 @@ $('#demo').onclick=$('#probe').onclick=probe;
 async function details(r,summary){
  const id=detailId, status=$('#detailState'),rel=$('#relatedState');
  const inVertical=!!document.body?.classList?.contains?.('verticalMode');
- if(inVertical&&summary&&(owner(summary)||summary.title))return;
+ if(inVertical&&summary&&(owner(summary)||summary.title!=='链接视频'))return;
  $('#details').hidden=false;$('#title').textContent=summary?.title||'视频详情';
  $('#facets').replaceChildren();$('#related').replaceChildren();$('#meta').textContent='';
  status.textContent='正在查询详情…';rel.textContent='等待视频信息';
@@ -57,18 +139,19 @@ async function details(r,summary){
  window.pgoCredits?.render(owner(summary||{}),true);
  let v=summary,info='详情接口已返回';
  try{
-  const data=await request({kind:'detail',value:new URL(r.page).searchParams.get('viewkey')});
-  const d=data.video?.video||data.video||data.videos?.[0]?.video||data.videos?.[0]||data.data?.video;
-  if(!d||typeof d!=='object'||!(d.title||d.url||d.video_id))throw Error('没有视频信息');
-  if(d.url&&route(d.url.replace(/^http:/,'https:')).page!==r.page)throw Error('视频编号不符');
+  const site=sites.get(r.site);
+  const data=await request({site:r.site,kind:'detail',value:site.videoKey(r.page)});
+  const d=site.detailVideo(data,r.page,true);
+  if(!d)throw Error('没有视频信息');
   v={...summary,...d};
   if(window.pgoCredits)v=window.pgoCredits.merge(summary,d);
  }catch(e){info='详情读取失败 · '+e.message+(summary?'，使用列表信息':'')}
  if(id!==detailId)return;
+ if(v)v={...v,site:r.site};
  if(window.pgoCredits&&!v)v={title:currentItem.title,url:r.page};
  if(!v){status.textContent=info;rel.textContent='暂无可匹配的数据';return}
  $('#title').textContent=v.title||'视频详情';
- currentItem=normalize({videos:[{...v,url:r.page}]})[0]||currentItem;
+ currentItem=normalize({site:r.site,videos:[{...v,site:r.site,url:r.page}]})[0]||currentItem;
  window.pgoVertical?.onMetaUpdated?.(currentItem);
  if(inVertical)return;
  $('#miniName').textContent=currentItem.title;refreshSaved(currentItem);
@@ -81,15 +164,15 @@ async function details(r,summary){
  if(window.pgoCredits)window.pgoCredits.complete(r.page,id,creator,info);
  else if(creator)chip($('#facets'),creator);
  for(const kind of ['stars[]','categories[]','tags[]'])
-  for(const value of names(v,kind))chip($('#facets'),{kind,value,label:labels[kind]});
+  for(const value of names(v,kind))chip($('#facets'),{site:r.site,kind,value,label:labels[kind]});
  const kind=names(v,'tags[]').length?'tags[]':'categories[]',value=names(v,kind)[0];
  if(!value){rel.textContent='缺少标签和分类，无法匹配';return}
  const basis='按'+labels[kind]+'「'+value+'」匹配';
  rel.textContent=basis+'…';
  try{
-  const data=await request({kind,value,page:1,sort:'relevance'});
+  const data=await request({site:r.site,kind,value,page:1,sort:'relevance'});
   if(id!==detailId)return;
-  const list=normalize(data).filter(i=>i.page!==r.page&&matches(i.raw,{kind,value})).slice(0,12);
+  const list=normalize({...data,site:r.site}).filter(i=>i.page!==r.page&&matches({...i.raw,site:r.site},{site:r.site,kind,value})).slice(0,12);
   rel.textContent=basis+' · '+list.length+' 条';
   $('#related').replaceChildren(...list.map(card));
  }catch(e){if(id===detailId)rel.textContent='相关推荐请求失败 · '+e.message}

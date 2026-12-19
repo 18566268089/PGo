@@ -4,7 +4,7 @@ const watchLog=(()=>{
   if(!recording||prefs.private||!Number.isSafeInteger(value)||value<0)return;
   const entry=saved.get(token);
   if(!entry)return;
-  const item=recent.find(i=>i.page===entry.page);
+  const item=recent.find(i=>assetKey(i)===entry.uid);
   if(!item)return;
   if(item.position===value&&entry.played===played&&!closing)return;
   item.position=value;
@@ -24,8 +24,9 @@ const watchLog=(()=>{
  function begin(token,page){
   saved.delete(token-2);
   if(!recording||prefs.private)return 0;
-  saved.set(token,{page,played:0});
-  const entry=recent.find(i=>i.page===page);
+  const uid=assetKey({page});
+  saved.set(token,{uid,played:0});
+  const entry=recent.find(i=>assetKey(i)===uid);
   if(!entry)return 0;
   const pos=entry.position||0;
   if(pos<5000||(entry.watch?.ratio||0)>=0.95)return 0;

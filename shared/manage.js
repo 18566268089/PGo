@@ -1,7 +1,12 @@
 // Backup/restore, bidirectional LAN sync, and app lock (PIN + Android biometrics).
 (()=>{
  const enc=new TextEncoder(),dec=new TextDecoder();
- const toB64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+ const toB64=buf=>{
+  const bytes=new Uint8Array(buf);
+  let binary='';
+  for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+  return btoa(binary);
+ };
  const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 
  // Pure-JS SHA-256 fallback for insecure HTTP contexts (e.g. Edge loopback mode).
@@ -81,68 +86,27 @@
  window.pgoDialog=pgoDialog;
 
  // --- 1. Backup, Restore & Bidirectional Merge ---
- function mergeData(incoming,mode='merge'){
-  if(!incoming||typeof incoming!=='object')throw Error('备份数据格式无效');
-  if(mode==='replace'){
-   restore(incoming);
-   persist();
-   if(!$('#personal').hidden)renderPersonal();
-   return {folders:folders.length,following:following.length,recent:recent.length};
-  }
-  // Merge folders by name, deduplicating items by page URL
-  const incFolders=Array.isArray(incoming.folders)?incoming.folders:[];
-  for(const f of incFolders){
-   if(!f||typeof f.name!=='string'||!f.name.trim())continue;
-   const items=unpack(f.items);
-   let target=folders.find(x=>x.name===f.name);
-   if(!target){target={name:f.name.slice(0,30),cover:f.cover,items:[]};folders.push(target)}
-   const seen=new Set(target.items.map(i=>i.page));
-   for(const it of items)if(!seen.has(it.page)){seen.add(it.page);target.items.push(it)}
-   if(!target.cover&&f.cover)target.cover=f.cover;
-  }
-  // Merge following by personKey
-  const seenPeople=new Set(following.map(personKey));
-  for(const f of Array.isArray(incoming.following)?incoming.following:[]){
-   if(!f?.value)continue;
-   const pk=personKey(f);
-   if(!seenPeople.has(pk)){seenPeople.add(pk);following.push(f)}
-  }
-  // Merge watch history keeping latest timestamp and highest watch metrics
-  const byPage=new Map(recent.map(i=>[i.page,i]));
-  for(const it of unpack(incoming.recent)){
-   const cur=byPage.get(it.page);
-   if(!cur)byPage.set(it.page,it);
-   else{
-    const newer=(it.at||0)>(cur.at||0)?it:cur;
-    const wA=cur.watch||{},wB=it.watch||{};
-    const watch=(wA.ms||wB.ms)?{ms:Math.max(wA.ms||0,wB.ms||0),views:Math.max(wA.views||0,wB.views||0),ratio:Math.max(wA.ratio||0,wB.ratio||0),skips:Math.max(wA.skips||0,wB.skips||0)}:undefined;
-    byPage.set(it.page,{...newer,at:Math.max(cur.at||0,it.at||0),position:newer.position??cur.position,watch});
-   }
-  }
-  recent=[...byPage.values()].sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,200);
-  // Merge queue
-  const qSeen=new Set(queue.map(i=>i.page));
-  for(const it of unpack(incoming.queue))if(!qSeen.has(it.page)){qSeen.add(it.page);queue.push(it)}
-  // Merge searches
+ function mergeBrowsing(current,incoming){
+  const searches=Array.isArray(current.searches)?current.searches.filter(s=>typeof s==='string'):[];
   const sSeen=new Set(searches.map(s=>s.toLowerCase()));
   for(const s of Array.isArray(incoming.searches)?incoming.searches:[]){
    if(typeof s==='string'&&s.trim()&&!sSeen.has(s.toLowerCase())){sSeen.add(s.toLowerCase());searches.push(s)}
   }
-  searches=searches.slice(0,30);
-  // Merge Recommendation 2.0 state (muted, seen, blocks, followSeen)
-  if(window.pgoRecs){
-   const mMap=new Map(window.pgoRecs.snapshot().map(m=>[m.page,m]));
-   for(const m of Array.isArray(incoming.muted)?incoming.muted:[])if(m?.page&&Array.isArray(m.keys)&&!mMap.has(m.page))mMap.set(m.page,m);
-   window.pgoRecs.restore([...mMap.values()].slice(0,200));
-   const curV2=window.pgoRecs.snapshotV2?.()||{seen:[],blocks:{authors:[],tags:[],keywords:[]},followSeen:{},liked:[],customTags:[],mutedTags:[]};
+  const result={searches:searches.slice(0,30)};
+  if(!current.recV2&&!incoming.recV2&&!current.muted&&!incoming.muted)return result;
+  const mMap=new Map((Array.isArray(current.muted)?current.muted:[]).filter(m=>m?.page).map(m=>[m.page,m]));
+  for(const m of Array.isArray(incoming.muted)?incoming.muted:[])if(m?.page&&Array.isArray(m.keys)&&!mMap.has(m.page))mMap.set(m.page,m);
+  result.muted=[...mMap.values()].slice(0,200);
+  const curV2=current.recV2||{};
    const incV2=incoming.recV2||{};
    const uniq=(a,b,max)=>[...new Set([...(Array.isArray(a)?a:[]),...(Array.isArray(b)?b:[])])].slice(0,max);
-   const likedMap=new Map((curV2.liked||[]).map(x=>[x.page,x]));
+   const likedMap=new Map((Array.isArray(curV2.liked)?curV2.liked:[]).map(x=>[x.page,x]));
    for(const l of Array.isArray(incV2.liked)?incV2.liked:[])if(l?.page&&!likedMap.has(l.page))likedMap.set(l.page,l);
-   window.pgoRecs.restoreV2?.({
+   result.recV2={
     seen:uniq(curV2.seen,incV2.seen,500),
     blocks:{
      authors:uniq(curV2.blocks?.authors,incV2.blocks?.authors,100),
+     profiles:uniq(curV2.blocks?.profiles,incV2.blocks?.profiles,100),
      tags:uniq(curV2.blocks?.tags,incV2.blocks?.tags,100),
      keywords:uniq(curV2.blocks?.keywords,incV2.blocks?.keywords,100)
     },
@@ -150,9 +114,32 @@
     liked:[...likedMap.values()].slice(0,200),
     customTags:uniq(curV2.customTags,incV2.customTags,30),
     mutedTags:uniq(curV2.mutedTags,incV2.mutedTags,100)
-   });
+   };
+  return result;
+ }
+ function mergeData(incoming,mode='merge'){
+  if(!incoming||typeof incoming!=='object')throw Error('备份数据格式无效');
+  if(mode==='replace'){
+   restore(incoming);
+   portal.afterReplace();
+   persist();
+   if(!$('#personal').hidden)renderPersonal();
+   return {folders:folders.length,following:following.length,recent:recent.length};
   }
+  incoming=decodeLibrary(incoming);
+  held=mergeHeld(held,incoming.held);
+  for(const f of incoming.folders){
+   let target=folders.find(x=>x.name===f.name);
+   if(!target){folders.push(f);continue}
+   target.items=mergeVideos(target.items,f.items);
+   if(!target.cover&&f.cover)target.cover=f.cover;
+  }
+  mergePeople(followingBySite,incoming.followingBySite);
+  recent=mergeVideos(recent,incoming.recent).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,200);
+  queue.splice(0,queue.length,...mergeVideos(queue,incoming.queue));
+  portal.merge(incoming,mergeBrowsing);
   syncButtons();applyPrefs();persist();
+  window.siteUI?.refreshFollows?.();
   if(!$('#personal').hidden)renderPersonal();
   return {folders:folders.length,following:following.length,recent:recent.length};
  }
@@ -179,7 +166,7 @@
   const res=await pgoDialog.ask({title:'导出数据备份',message:'可选：设置口令用 AES-GCM 加密备份文件（留空则导出明文 JSON）。',input:true,password:true,placeholder:'留空不加密，或输入加密口令',confirmText:'导出备份'});
   if(res.choice!=='ok')return;
   const pass=res.value;
-  const payload=JSON.stringify({format:'pgo-backup-v1',exportedAt:Date.now(),data:JSON.parse(snapshot())},null,2);
+  const payload=JSON.stringify({format:'pgo-backup-v2',exportedAt:Date.now(),data:JSON.parse(snapshot())},null,2);
   let output=payload;
   if(pass.trim()){
    try{output=await encryptBackup(payload,pass.trim())}
@@ -207,8 +194,9 @@
    try{parsed=await decryptBackup(parsed,pw.value.trim())}
    catch{notify('口令错误或备份文件已损坏');return}
   }
-  const data=parsed?.format==='pgo-backup-v1'?parsed.data:parsed;
-  if(!data||typeof data!=='object'||(!data.folders&&!data.following&&!data.recent&&!data.prefs)){
+  if(parsed?.format&&!['pgo-backup-v1','pgo-backup-v2'].includes(parsed.format))throw Error('备份版本不兼容，请升级 PGo');
+  const data=parsed?.format?parsed.data:parsed;
+  if(!data||typeof data!=='object'||(!data.folders&&!data.following&&!data.followingBySite&&!data.queue&&!data.recent&&!data.prefs)){
    notify('无法识别的 PGo 备份文件');return;
   }
   const modePick=await pgoDialog.ask({title:'选择恢复方式',message:'合并恢复会保留双方收藏、关注与历史并自动去重；覆盖恢复将替换当前数据。',confirmText:'合并到当前数据',altText:'覆盖当前数据',cancelText:'取消'});
@@ -225,7 +213,7 @@
  $('#pickBackup')?.addEventListener('change',async e=>{
   const file=e.target.files?.[0];if(!file)return;
   try{await importBackupText(await file.text())}
-  catch{notify('备份文件读取失败')}
+  catch(e){notify(e.message.includes('升级')?e.message:'备份文件读取失败')}
  });
 
  // --- 2. Cross-Device LAN Sync (Windows <-> Phone <-> Tablet + Auto Sync) ---
@@ -248,13 +236,17 @@
   syncPairCard.replaceChildren(b1,b2);
  }
  async function packSync(text,code){
-  if(crypto?.subtle&&code)try{return await encryptBackup(text,'pgo-lan:'+code)}catch{}
-  return text;
+  if(!code)throw Error('缺少配对码');
+  const encrypted=await encryptBackup(text,'pgo-lan:'+code);
+  if(encrypted.length>4194304)throw Error('加密同步数据超过 4 MB，请减少条目');
+  return encrypted;
  }
  async function unpackSync(text,code){
   const obj=JSON.parse(text);
-  if(obj?.format==='pgo-backup-enc-v1')return decryptBackup(obj,'pgo-lan:'+code);
-  return obj;
+  if(obj?.format!=='pgo-backup-enc-v1')throw Error('同步版本不兼容，请升级两端 PGo');
+  const data=await decryptBackup(obj,'pgo-lan:'+code);
+  if(data?.schemaVersion!==2)throw Error('同步版本不兼容，请升级两端 PGo');
+  return data;
  }
  async function pollHostSync(){
   try{
@@ -267,24 +259,25 @@
     if(syncStatus&&!syncStatus.textContent.includes('完成'))syncStatus.textContent='同步服务已关闭';
     return;
    }
+   if(res.legacyPeer&&syncStatus)syncStatus.textContent='已拒绝旧版同步请求，请升级对方的 PGo';
    if(res.incoming){
     const remote=await unpackSync(res.incoming,hostCode||res.code);
     const merged=mergeData(remote,'merge');
-    await platform.sync({op:'update',snapshot:await packSync(snapshot(),hostCode||res.code)});
+    await platform.sync({op:'update',snapshot:await packSync(snapshot(true),hostCode||res.code)});
     if(syncStatus)syncStatus.textContent='加密同步完成！已合并 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
     notify('局域网同步完成');
    }
-  }catch{}
+  }catch(e){if(syncStatus)syncStatus.textContent='同步失败：'+e.message}
  }
  async function startHost(silent=false){
   try{
    const pin=(typeof prefs!=='undefined'&&/^\d{6}$/.test(prefs.syncPin||''))?prefs.syncPin:'';
    const persistent=!!(typeof prefs!=='undefined'&&prefs.autoHostSync);
-   const res=await platform.sync({op:'start',snapshot:snapshot(),code:pin,persistent});
+   const res=await platform.sync({op:'start',snapshot:'{}',code:pin,persistent});
    if(res?.error){if(!silent&&syncStatus)syncStatus.textContent='启动失败：'+res.error;return false}
    hostCode=res.code||'';hostAddr=res.addr||'';
-   if(hostCode&&crypto?.subtle){
-    await platform.sync({op:'update',snapshot:await packSync(snapshot(),hostCode)});
+   if(hostCode){
+    await platform.sync({op:'update',snapshot:await packSync(snapshot(true),hostCode)});
    }
    $('#syncStartHost').hidden=true;$('#syncStopHost').hidden=false;
    if($('#syncCopyHost'))$('#syncCopyHost').hidden=false;
@@ -292,7 +285,7 @@
    if(syncStatus)syncStatus.textContent='同步主机已开启（UDP 自动发现已就绪 · '+(res.persistent?'常驻在线':'5 分钟有效')+'）';
    clearInterval(syncPoll);syncPoll=setInterval(pollHostSync,2500);
    return true;
-  }catch{if(!silent&&syncStatus)syncStatus.textContent='无法启动局域网同步服务';return false}
+  }catch{if(hostCode)await platform.sync({op:'stop'});if(!silent&&syncStatus)syncStatus.textContent='无法启动局域网加密同步服务';return false}
  }
  $('#syncStartHost')?.addEventListener('click',()=>startHost(false));
  $('#syncCopyHost')?.addEventListener('click',async()=>{
@@ -337,14 +330,20 @@
   finally{btn.disabled=false}
  });
  async function pushToHost(addr,code,silent=false){
-  const body=await packSync(snapshot(),code);
+  const body=await packSync(snapshot(true),code);
   const res=await platform.sync({op:'push',addr,code,snapshot:body});
-  if(res?.error)return {ok:false,error:res.error};
+  if(res?.error){
+   if(syncStatus&&res.error.includes('升级'))syncStatus.textContent=res.error;
+   return {ok:false,error:res.error};
+  }
   if(res?.remote){
+   let remote;
+   try{remote=await unpackSync(res.remote,code)}
+   catch(e){if(syncStatus)syncStatus.textContent=e.message;throw e}
+   const merged=mergeData(remote,'merge');
    if(typeof prefs!=='undefined'&&(prefs.lastSyncAddr!==addr||prefs.lastSyncCode!==code)){
     prefs.lastSyncAddr=addr;prefs.lastSyncCode=code;savePrefs();
    }
-   const merged=mergeData(await unpackSync(res.remote,code),'merge');
    lastAutoSyncAt=Date.now();
    if(syncStatus)syncStatus.textContent='双向加密同步成功！当前共 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
    if(!silent)notify('局域网同步成功');
@@ -362,7 +361,7 @@
   try{
    const r=await pushToHost(addr,code,false);
    if(!r.ok)syncStatus.textContent='同步失败：'+r.error;
-  }catch{syncStatus.textContent='连接失败或配对码不匹配，请确认同一 Wi-Fi 且对方已开启同步主机'}
+  }catch(e){syncStatus.textContent=/升级|4 MB/.test(e.message)?e.message:'连接失败或配对码不匹配，请确认同一 Wi-Fi 且对方已开启同步主机'}
   finally{$('#syncConnect').disabled=false}
  });
  async function autoSyncNow(silent=true){
@@ -414,6 +413,7 @@
  function showLock(triggerBio=true){
   if(!lockEnabled()||!overlay)return;
   unlocked=false;
+  window.pgoSiteFollows?.close();
   window.pgoVideo?.suspend?.();
   document.body.classList.add('locked');
   overlay.hidden=false;lockErr.textContent='';pinInput.value='';
@@ -428,6 +428,7 @@
   if(pinInput)pinInput.value='';
   if(lockErr)lockErr.textContent='';
   window.pgoVideo?.resume?.();
+  window.siteUI?.refreshFollows?.();
  }
  async function verifyPin(input){
   if(!lockEnabled())return true;

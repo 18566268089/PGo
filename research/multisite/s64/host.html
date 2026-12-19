@@ -1,0 +1,99 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>PGo · 嵌入验证</title>
+<style>
+*{box-sizing:border-box}body{background:#101216;color:#eef0f6;margin:0 auto;padding:18px;max-width:680px;font:16px/1.55 system-ui}
+header{display:flex;justify-content:space-between;align-items:center;color:#ffac54;font-weight:bold}small,p{color:#afb8c7;font-size:14px}h1{font-size:22px;margin:22px 0 6px}
+input,button{font:inherit;border:1px solid #444955;border-radius:12px;background:#1b1f28;color:inherit;padding:10px}
+input{display:block;width:100%;margin:6px 0 12px;font-size:14px}button{cursor:pointer}button:disabled{opacity:.5}
+nav{display:flex;gap:10px}#start{background:#ffad59;color:#11151a;font-weight:bold;flex:1}
+#stage{margin:20px 0 10px;aspect-ratio:16/9;background:#090b0f;display:grid;place-items:center;color:#acb4c4}
+iframe{border:0;width:100%;height:100%;display:block}#status{color:#ffbd79;font-size:15px}label{font-size:14px}
+</style>
+<header>PGo / S6.5 <small>独立验证包 1.2</small></header>
+<h1>XV 嵌入播放测试</h1>
+<p>仅限达到当地法定年龄的用户。点击加载将访问第三方网站，可能出现成人内容、广告或验证。</p>
+<nav><button id="a">样本 A</button><button id="b">样本 B</button><button id="c">样本 C</button></nav>
+<label>XV 视频详情页或嵌入地址
+<input id="address" type="url" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="粘贴 www.xvideos.com 视频链接"></label>
+<p id="preview" style="overflow-wrap:anywhere">详情页只在本地提取编号，不发送标题或分享参数。</p>
+<nav><button id="start">加载嵌入页</button><button id="stop" disabled>关闭</button></nav>
+<section id="stage">尚未连接</section>
+<div role="status" id="status">等待手动加载</div>
+<p>点播放，观察音画 15 秒后手动标记。切换样本会关闭旧播放器，点击加载再访问新链接。</p>
+<nav><button id="pass" disabled>音画正常</button><button id="fail" disabled>异常</button><button id="clear">清空记录</button></nav>
+<p id="results" style="white-space:pre-line"></p>
+<p>试一次全屏后按返回，再切到后台检查声音是否停止。回到此页需手动重载。结果仅保留在当前页面。</p>
+<script>
+const $=id=>document.getElementById(id);
+let frame,timer,failed;
+const slots=['a','b','c'];
+let current='a',samples={},events={};
+function summary(){
+ $('results').textContent=slots.map(k=>k.toUpperCase()+' · '+samples[k].result+' · 加载 '+samples[k].count+' 次').join('\n')
+  +'\n全屏进入 '+events.enter+' · 退出 '+events.exit+' · 后台关闭 '+events.stop;
+}
+function select(k){
+ reset();current=k;
+ for(const id of slots)$(id).disabled=id===k;
+ $('address').value=samples[k].input;resolveFrame();summary();
+}
+for(const k of slots)$(k).onclick=()=>select(k);
+$('clear').onclick=()=>{
+ for(const k of slots)samples[k]={input:'',result:'未测',count:0};
+ events={enter:0,exit:0,stop:0};select('a');
+};
+window.probeEvent=name=>{
+ if(!frame)return;
+ if(name==='stop'){reset();$('status').textContent='后台已关闭播放器，请手动重载';}
+ events[name]++;summary();
+};
+$('pass').onclick=()=>{if(frame&&!failed){samples[current].result='音画正常';summary();}};
+$('fail').onclick=()=>{if(frame){samples[current].result='手动标记异常';summary();}};
+function resolveFrame(){
+ const input=$('address').value.trim();
+ const direct=/^https:\/\/www\.xvideos\.com\/embedframe\/[a-zA-Z0-9_-]{1,80}\/?$/.test(input);
+ const page=input.match(/^https:\/\/www\.xvideos\.com\/video\.([a-zA-Z0-9_-]{1,80})(?:\/[^/?#\\\s]*)?\/?(?:[?#][^\s]*)?$/);
+ const address=direct?input:page?'https://www.xvideos.com/embedframe/'+page[1]:'';
+ $('preview').textContent=address?(direct?'嵌入地址 · ':'推导地址（待验证） · ')+address:'支持 https://www.xvideos.com/video.编号/标题 或 /embedframe/编号';
+ return address;
+}
+$('address').oninput=()=>{
+ samples[current]={input:$('address').value,result:'未测',count:0};
+ resolveFrame();summary();$('status').textContent='等待手动加载';
+};
+function reset(){
+ clearTimeout(timer);frame=null;failed=false;
+ $('pass').disabled=$('fail').disabled=true;
+ $('stop').disabled=true;$('address').disabled=false;$('start').disabled=false;
+ $('stage').textContent='尚未连接';$('status').textContent='等待手动加载';
+}
+window.reportFailure=(text,url)=>{
+ if(!frame||(url&&frame.src!==url))return;
+ failed=true;clearTimeout(timer);$('status').textContent=text;
+ $('pass').disabled=$('fail').disabled=true;
+ samples[current].result=text;summary();
+};
+$('stop').onclick=reset;
+$('start').onclick=()=>{
+ const address=resolveFrame();
+ if(!address){
+  $('status').textContent='本地校验未通过，尚未发送请求。请检查域名和链接格式。';return;
+ }
+ const f=frame=document.createElement('iframe');
+ samples[current].input=$('address').value;
+ samples[current].count++;samples[current].result='待人工确认';summary();
+ $('pass').disabled=$('fail').disabled=false;
+ f.title='XV 嵌入测试';f.allow='fullscreen; picture-in-picture';f.allowFullscreen=true;
+ f.referrerPolicy='no-referrer';
+ $('stop').disabled=false;$('address').disabled=true;$('start').disabled=true;
+ $('status').textContent='正在请求嵌入页…';
+ timer=setTimeout(()=>{if(f===frame&&!failed)$('status').textContent='等待超过 15 秒，请核对网络或关闭重试'},15000);
+ f.onload=()=>{
+  if(f!==frame||failed)return;
+  clearTimeout(timer);$('status').textContent='收到框架加载事件，请手动确认是否出现播放器及画面';
+ };
+ f.src=address;$('stage').replaceChildren(f);
+};
+$('clear').onclick();
+</script></html>

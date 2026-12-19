@@ -262,8 +262,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val seq=generation
         preloadWorker.execute{
             val bmp=runCatching{
-                val c=URL(url).openConnection().apply{connectTimeout=4000;readTimeout=5000}
-                c.getInputStream().use{BitmapFactory.decodeStream(it)}
+                Covers.get(url,false).data.use{BitmapFactory.decodeStream(it)}
             }.getOrNull()?:return@execute
             handler.post{if(seq==generation){metaCover=bmp;if(MediaPlaybackService.running||!foreground)syncMediaSession()}}
         }
@@ -495,8 +494,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val bad=selected?.url?.toString()
         sources=sources.filter{it.url.toString()!=bad&&it.height<=limitHeight}
         if(sources.isEmpty()){
-            val id=task!!.id
-            task?.stop();task=Transfer(id){}
+            val previous=task!!
+            previous.stop();task=Transfer(previous.id,previous.site){}
         }
         selected=null
         resolve(limitHeight,pos,play)
@@ -825,8 +824,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         vPoster.visibility=View.VISIBLE
         preloadWorker.execute{
             val bmp=runCatching{
-                val c=URL(url).openConnection().apply{connectTimeout=4000;readTimeout=5000}
-                c.getInputStream().use{BitmapFactory.decodeStream(it)}
+                Covers.get(url,false).data.use{BitmapFactory.decodeStream(it)}
             }.getOrNull()?:return@execute
             handler.post{if(seq==generation&&!firstFrameLogged){vPoster.setImageBitmap(bmp);vPoster.visibility=View.VISIBLE}}
         }
@@ -995,6 +993,8 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val token=a.getInt("serial")
         if(a.getString("action")=="open"){
             val id=a.getString("id")
+            val site=a.optString("site","ph")
+            if(!MediaPolicy.native(site,id))return failure("此来源不支持原生播放")
             val isVert=a.optBoolean("vertical",false)
             privateMode=a.optBoolean("private",false)
             if(a.has("tapSeekSec"))tapSeekMs=a.optInt("tapSeekSec",10).coerceIn(1,120)*1000L
@@ -1008,7 +1008,6 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             metaAuthor=a.optString("author","")
             metaCover=null
             val coverUrl=a.optString("cover","")
-            require(id.matches(Regex("[a-zA-Z0-9_-]{4,100}")))
             val hitPre=if(preId==id&&prePlayer!=null&&preSource!=null)Triple(prePlayer!!,preSource!!,true) else null
             if(hitPre!=null){prePlayer=null;preId="";preSource=null}
             val hitWarm=warmPool.remove(id)?.takeIf{SystemClock.elapsedRealtime()-it.time<120000&&it.sources.isNotEmpty()}
@@ -1045,11 +1044,12 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 }
             }else{
                 logDiag("OPEN ${shortId(id)} MISS (vert=$isVert)")
-                task=Transfer(id){}
+                task=Transfer(id,site){}
             }
             resolve(initialLimit,pos,true);return JSONObject()
         }
         if(token!=serial)return JSONObject()
+        if(a.optString("action") in listOf("warm","preload")&&a.optString("site","ph")!="ph")return failure("此来源不支持预加载")
         if(a.optString("action")=="warm"){if(!vertical&&(task!=null||a.optString("id").isEmpty()))warm(a.optString("id"));return JSONObject()}
         if(a.optString("action")=="preload"){
             val arr=a.optJSONArray("ids")
@@ -1127,13 +1127,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         }
     }
     private fun buildMediaSource(t:Transfer,src:Source):MediaSource{
-        val http=DefaultHttpDataSource.Factory().setConnectTimeoutMs(5000).setReadTimeoutMs(10000).setAllowCrossProtocolRedirects(true)
-            .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
-            .setDefaultRequestProperties(mapOf("Referer" to "https://www.pornhub.com/view_video.php?viewkey="+t.id))
-        val upstream=ResolvingDataSource.Factory(http){spec->
-            if(!runCatching{t.allowed(URL(spec.uri.toString()))}.getOrDefault(false))throw java.io.IOException("Unsupported media origin")
-            spec
-        }
+        val upstream=DataSource.Factory{CheckedMediaDataSource(t)}
         val dsFactory:DataSource.Factory=if(!privateMode){
             val c=cache(host)
             if(c!=null)CacheDataSource.Factory().setCache(c).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR) else upstream

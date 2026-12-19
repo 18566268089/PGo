@@ -9,6 +9,11 @@ import java.net.URL
 import java.util.concurrent.Semaphore
 import javax.net.ssl.HttpsURLConnection
 
+// Keep in sync with the XV adapter. Only individual frames are supported.
+private val xvFramePath=Regex("""/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/[0-9]{1,3}/xv_[0-9]{1,3}_t[.]jpg""")
+internal fun isXvCoverPath(uri:URI):Boolean =
+    (uri.path.startsWith("/videos/thumbs") && uri.path.split('/').none{it==".."}) || xvFramePath.matches(uri.rawPath)
+
 internal object Covers {
     private const val maxBytes=4*1024*1024
     private val slots=Semaphore(5)
@@ -20,6 +25,8 @@ internal object Covers {
         val uri=url.toURI()
         val host=uri.host?.lowercase()?:return false
         if(uri.scheme!="https"||uri.userInfo!=null||uri.port !in listOf(-1,443)||uri.toString().length>4096)return false
+        if(host.endsWith(".xvideos-cdn.com"))return isXvCoverPath(uri)
+        if(host.endsWith(".eporner.com"))return uri.path.startsWith("/thumbs/")&&uri.path.split('/').none{it==".."}
         if(listOf("phncdn.com","phprcdn.com").any{host==it||host.endsWith("."+it)})return true
         return host in listOf("www.pornhub.com","pornhub.com")&&uri.path.startsWith("/pics/")&&uri.path.split('/').none{it==".."}
     }
@@ -40,6 +47,8 @@ internal object Covers {
         if(!slots.tryAcquire())return response("busy")
         try {
             var url=URI(address).toURL()
+            val xv=url.host.lowercase().endsWith(".xvideos-cdn.com")
+            val ep=url.host.lowercase().endsWith(".eporner.com")
             if(persist&&allowed(url))disk?.read(address)?.let{bytes->
                 val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
                 BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
@@ -51,12 +60,13 @@ internal object Covers {
             }
             repeat(3){
                 if(!allowed(url))return response("invalid")
+                if(url.host.lowercase().endsWith(".xvideos-cdn.com")!=xv||url.host.lowercase().endsWith(".eporner.com")!=ep)return response("redirect")
                 val c=url.openConnection() as HttpsURLConnection
                 try {
                     c.instanceFollowRedirects=false
                     c.useCaches=false
                     c.connectTimeout=4000;c.readTimeout=5000
-                    c.setRequestProperty("Referer","https://www.pornhub.com/")
+                    c.setRequestProperty("Referer",if(xv)"https://www.xvideos.com/" else if(ep)"https://www.eporner.com/" else "https://www.pornhub.com/")
                     c.setRequestProperty("Accept","image/webp,image/jpeg,image/png,image/*;q=0.7")
                     c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
                     val status=c.responseCode

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Reflection;
 using System.Text;
 using System.Web;
-[assembly: AssemblyVersion("0.36.1.0")]
+[assembly: AssemblyVersion("0.46.0.0")]
 partial class PGo {
  static string root="/"+Guid.NewGuid().ToString("N")+"/", host, html;
  static bool integration;
@@ -17,6 +17,7 @@ partial class PGo {
  static Semaphore requests=new Semaphore(4,4);
  static string Api(string path){
   var args=HttpUtility.ParseQueryString(path.Substring(5));
+  if(args["site"]!=null&&args["site"]!="ph")return null;
   string q=(args["q"]??"").Trim(), order=args["sort"];
   const string api="https://www.pornhub.com/webmasters/";
   string kind=args["kind"]??"", value=(args["value"]??"").Trim();
@@ -70,7 +71,14 @@ partial class PGo {
    req.Timeout=tags?18000:7000;req.ReadWriteTimeout=tags?20000:8000;if(fresh){req.KeepAlive=false;req.ConnectionGroupName="pgo-retry";}req.AllowAutoRedirect=false;
    req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
    bool profile=!url.StartsWith("https://www.pornhub.com/webmasters/");
-   req.Accept=profile?"text/html":"application/json";req.UserAgent="PGo/0.36.1";
+   if(profile){
+    req.Accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    req.Headers["Accept-Language"]="en-US,en;q=0.9";
+    req.Headers["Cookie"]="accessAgeDisclaimerPH=1";
+    req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+   }else{
+    req.Accept="application/json";req.UserAgent="PGo/0.46.0";
+   }
    using(var res=(HttpWebResponse)req.GetResponse()){
     if(profile&&redirects==0&&(int)res.StatusCode>=300&&(int)res.StatusCode<400){
      Uri next;var original=new Uri(url);
@@ -165,7 +173,8 @@ partial class PGo {
    ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
    using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("page")))html=reader.ReadToEnd();
    if(args.Length==1&&args[0]=="--test"){
-    if(Api("feed?kind=profile&value=model%2Ftest-name&tab=uploads&page=2")!="https://www.pornhub.com/model/test-name/videos/upload?page=2"||
+    if(Api("feed?site=unknown&kind=categories")!=null||Api("feed?site=ph&kind=categories")!=Api("feed?kind=categories")||
+       Api("feed?kind=profile&value=model%2Ftest-name&tab=uploads&page=2")!="https://www.pornhub.com/model/test-name/videos/upload?page=2"||
        Api("feed?kind=profile&value=model%2F..%2Fother&page=1")!=null)return 4;
     if(!TagDirectory.Test())return 8;
     if(!OnlineVideo.Test())return 9;
@@ -182,7 +191,7 @@ partial class PGo {
        !Api("feed?kind=searchPeople&value=eva").EndsWith("/pornstars/search?search=eva")||
        !Api("feed?kind=searchChannels&value=eva").EndsWith("/channels/search?channelSearch=eva")||
        !Api("feed?kind=stars%5B%5D&value=A%26B&page=1&sort=relevance").EndsWith("&stars[]=A%26B")||
-       !html.Contains("0.36.1")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
+       !html.Contains("0.46.0")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
        !Api("feed?page=1&sort=weekly").EndsWith("ordering=mostviewed&period=weekly")||
        !Api("feed?page=1&sort=weekly&period=monthly").EndsWith("ordering=mostviewed&period=monthly")||
        !Api("feed?page=1&sort=newest&period=daily").EndsWith("ordering=newest&period=daily")||

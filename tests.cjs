@@ -1,12 +1,24 @@
 const fs=require('node:fs'), assert=require('node:assert/strict');
-const source="'use strict';"+['platform','data','browse','player','app','settings','discovery','profiles','downloads','layout','collection'].map(n=>fs.readFileSync('shared/'+n+'.js','utf8')).join('\n');
-new Function(source);
-const route=new Function(source.slice(source.indexOf('function route'),source.indexOf('function normalize'))+';return route')();
+const modulesList=require('./shared/modules.json');
+const loadModules=files=>files.map(n=>fs.readFileSync('shared/'+n+'.js','utf8')).join('\n');
+const source="'use strict';"+loadModules([...modulesList.platform,...modulesList.sites,...modulesList.core]);
+new Function(source+'\n'+loadModules(modulesList.extensions));
+const {route,sites}=new Function(loadModules(modulesList.sites)+'\nreturn {route,sites}')();
+assert.deepEqual(sites.ids,['ph']);
+assert.throws(()=>sites.get('eporner'),/未启用/);
+assert.throws(()=>sites.get('__proto__'),/未启用/);
+assert.equal(sites.get().capabilities.download,true);
+assert.equal(sites.get().detailVideo({video:{}},'unused',true),undefined);
+assert.equal(sites.get().detailVideo({video:{thumb:'only'}},'unused').thumb,'only');
+assert.equal(sites.get().matchUrl(new URL('https://pornhub.com.evil.org/')),false);
 for(const s of ['https://pornhub.com.example.org/embed/test','javascript:alert(1)','https://pornhub.com/embed/x%20ab','https://bad.com@pornhub.com/embed/xxxx','http://pornhub.com/embed/xxxx',''])assert.throws(()=>route(s));
 assert.equal(route('中文 a&b').search,'https://www.pornhub.com/video/search?search='+encodeURIComponent('中文 a&b'));
 assert.equal(route('https://www.pornhub.com/view_video.php?viewkey=test123&x=y').url,'https://www.pornhub.com/embed/test123');
 assert.equal(route('pornhub.com/embed/test123').page,'https://www.pornhub.com/view_video.php?viewkey=test123');
-console.log('9 checks passed');
+assert.throws(()=>route('eporner.com/video-example/'),/不支持/);
+assert.equal(route('pornhub.com/embed/test123').site,'ph');
+assert.throws(()=>sites.get().detailVideo({video:{url:'https://www.pornhub.com/embed/otherId'}},route('pornhub.com/embed/test123').page),/编号不符/);
+console.log('PH registry, URL routing and detail checks passed');
 const vm=require('node:vm');
 const els={};
 function element(){return {focus(){},showModal(){this.open=true},close(){this.open=false},style:{setProperty(k,v){this[k]=v}},classList:{toggle(k,v){this[k]=v},remove(k){delete this[k]}},setAttribute(k,v){this[k]=v},addEventListener(){},removeAttribute(){},children:[],options:[{}],replaceChildren(...a){this.children=a},append(...a){this.children.push(...a)}}}
@@ -17,10 +29,50 @@ const ctx=vm.createContext({URL,URLSearchParams,AbortController,Image:function()
  setInterval(){},setTimeout(){},clearTimeout(){},cancelAnimationFrame(){},
  fetch:url=>url==="state"?Promise.resolve({json:async()=>({revision:"0",data:{}})}):new Promise(resolve=>pending.push({url,send:data=>resolve({json:async()=>data})}))});
 vm.runInContext(source,ctx);
+const sitesForTest=vm.runInContext('sites.get()',ctx);
+const beforeInvalid=pending.length;
+ctx.openInput('https://www.eporner.com/video-example/');
+ctx.openInput('pornhub.com/embed/test123',{site:'unknown'});
+assert.equal(pending.length,beforeInvalid);
+assert.equal(ctx.normalize({videos:[{video_id:'test123'}]})[0].site,'ph');
+assert.throws(()=>ctx.readList({site:'unknown',page:1}),/未启用/);
+assert.throws(()=>ctx.normalize({videos:[{site:'eporner',video_id:'abcd'}]}),/无法识别/);
+(async()=>{
+ const calls=[];
+ const makeSite=vm.runInContext('createPhSite',ctx);
+ const ph=makeSite(async params=>{
+  calls.push(Object.fromEntries(params));
+  return {videos:[]};
+ });
+ await ph.getHome({page:1,sort:'weekly'});
+ await ph.search({q:'demo',page:2,sort:'relevance'});
+ await ph.getCategories();
+ await ph.getTags('a',120);
+ await ph.getDetail('abcde');
+ await ph.getCreatorPage('abcde');
+ await ph.searchPeople('demo',new AbortController().signal);
+ assert.deepEqual(calls.map(c=>c.kind||c.sort),['weekly','relevance','categories','tags','detail','creatorPage','searchPeople','searchChannels']);
+ assert.ok(calls.every(c=>c.site==='ph'&&!c.url));
+ assert.equal(calls[3].offset,'120');
+ await assert.rejects(ph.search({site:'unknown',q:'demo'}),/来源不匹配/);
+ assert.equal(calls.length,8);
+ const weekly=[];
+ const fallback=makeSite(async params=>{
+  weekly.push(Object.fromEntries(params));
+  return params.get('kind')==='weeklyPage'?{videos:[{video_id:'caseID'}]}:{unexpected:true};
+ });
+ const batch=await fallback.getHome({page:1,sort:'weekly'},new AbortController().signal,[]);
+ assert.equal(weekly.length,3);
+ assert.equal(weekly[1].simple,'1');
+ assert.equal(weekly[2].kind,'weeklyPage');
+ assert.ok(weekly.every(c=>c.site==='ph'));
+ assert.equal(fallback.videoKey(fallback.normalize(batch)[0].page),'caseID');
+ console.log('PH feed dispatch and source isolation passed');
+})().catch(e=>{console.error(e);process.exitCode=1});
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<test>',duration:'03:10',thumb:'https://example.com/x'};
 (async()=>{
- await tick();assert.match(pending[0].url,/sort=weekly/);
+ await tick();assert.match(pending[0].url,/sort=weekly/);assert.match(pending[0].url,/site=ph/);
  pending.shift().send({videos:[video,video,{url:'https://example.com/x'}]});await tick();
  for(const data of [[video],{data:{videos:[video]}},{results:[{video}]},{videos:{0:video}},{data:{items:[{video_id:'abcde'}]}},{videos:[{url:'/view_video.php?viewkey=abcde'}]}]){
   assert.equal(ctx.normalize(data)[0].page,video.url);
@@ -221,7 +273,7 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
  assert.deepEqual(JSON.parse(ctx.snapshot()).searches,['test']);
  const creator={value:'Alex',author:true,label:'作者'},star={value:'Alex',kind:'stars[]',label:'出演者'};
  ctx.toggleFollow(creator);ctx.toggleFollow(star);ctx.toggleFollow(star);
- const state=JSON.parse(ctx.snapshot());assert.equal(state.following.length,1);
+ const state=JSON.parse(ctx.snapshot());assert.equal(state.followingBySite.ph.length,1);
  ctx.restore(state);get('#following').onclick();assert.equal(get('#listEntries').children.length,1);
  get('#listClose').onclick();
  const candidates=ctx.normalize({videos:[{...video,url:video.url+'star',pornstars:['Alex']},{...video,url:video.url+'creator',author:'Alex'}]});
@@ -285,7 +337,7 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
  assert.equal(grid.children.length,3);
  const duplicate=get('#moreProfiles').onclick();pending.shift().send({html:'page2',tab:'uploads'});await duplicate;
  assert.equal(grid.children.length,3);assert.equal(get('#moreProfiles').disabled,true);
- canonicalURL='/model/another/videos';assert.throws(()=>ctx.parseProfile('page',ctx.profileRef('https://www.pornhub.com/model/test-name')),/不匹配/);
+ canonicalURL='/model/another/videos';assert.throws(()=>sitesForTest.parseProfile('page',ctx.profileRef('https://www.pornhub.com/model/test-name')),/不匹配/);
  canonicalURL='/model/test-name/videos';const alias=get('#findProfile').onclick();
  pending.shift().send({error:'HTTP 404'});await tick();assert.match(pending[0].url,/tab=videos/);
  pending.shift().send({html:'alias',tab:'videos'});await alias;assert.match(get('#note').textContent,/非本人/);
@@ -301,13 +353,72 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
   return tpl;
  };
  keys=['demo2'];
- assert.equal(ctx.parseProfile('multi',ctx.profileRef('https://www.pornhub.com/model/test-name')).items.length,2);
+ assert.equal(sitesForTest.parseProfile('multi',ctx.profileRef('https://www.pornhub.com/model/test-name')).items.length,2);
+ ctx.document.createElement=makeTemplate;
+ // A mismatched uploader or recommendations alone must not count as this author's list.
+ ctx.document.createElement=tag=>{
+  const tpl=makeTemplate(tag);
+  if(tag==='template'){
+   const [list]=tpl.content.querySelectorAll();
+   const link={getAttribute:k=>k==='href'?'/model/somebody-else':null,querySelector:()=>null,textContent:'Somebody Else'};
+   const card={closest:()=>null,querySelector:q=>q.includes('usernameWrap')?link:null,
+    getAttribute:a=>a==='href'?'/view_video.php?viewkey=foreign1':null};
+   tpl.content.querySelectorAll=()=>[{...list,querySelectorAll:()=>[card]},{...list,id:'recommendedVideos'}];
+  }
+  return tpl;
+ };
+ assert.throws(()=>sitesForTest.parseProfile('foreign',ctx.profileRef('https://www.pornhub.com/model/test-name')),/未识别到/);
  ctx.document.createElement=makeTemplate;
  const sparse=get('#findProfile').onclick();pending.shift().send({html:'sparse',tab:'videos'});await tick();
  assert.match(pending[0].url,/tab=overview/);keys=['demo2','demo4','demo5'];
  pending.shift().send({html:'overview',tab:'videos'});await sparse;
  assert.equal(grid.children.length,3);assert.match(get('#note').textContent,/2 条来自个人页/);
+ // The server can return HTTP 200 without any usable list on either video tab.
+ keys=[];
+ const emptyUploads=get('#findProfile').onclick();
+ pending.shift().send({html:'empty'});await tick();assert.match(pending[0].url,/tab=videos/);
+ keys=['demo2','demo3'];pending.shift().send({html:'videos'});await emptyUploads;
+ assert.equal(grid.children.length,2);assert.equal(pending.length,0);
+ keys=[];
+ canonicalURL='/model/test-name';
+ const reversed=get('#profileVideos').onclick();pending.shift().send({html:'empty'});await tick();
+ assert.match(pending[0].url,/tab=uploads/);
+ keys=['demo2','demo3'];pending.shift().send({html:'uploads'});await reversed;
+ assert.match(get('#stats').textContent,/已切换至上传作品/);
+ keys=[];
+ const emptyBoth=get('#findProfile').onclick();
+ pending.shift().send({html:'empty'});await tick();pending.shift().send({html:'empty'});await tick();
+ assert.match(pending[0].url,/tab=overview/);
+ keys=['demo3'];pending.shift().send({html:'overview'});await emptyBoth;
+ assert.equal(pending.length,0);assert.equal(grid.children.length,1);
+ assert.match(get('#stats').textContent,/个人页公开作品/);assert.equal(get('#moreProfiles').disabled,true);
+ keys=[];
+ const emptyAll=get('#findProfile').onclick();
+ for(const tab of ['uploads','videos','overview']){
+  assert.ok(pending[0].url.includes('tab='+tab));pending.shift().send({html:'empty'});await tick();
+ }
+ await emptyAll;assert.equal(grid.children.length,0);assert.match(get('#stats').textContent,/未识别到/);
+ const profileTrace=vm.runInContext('listTrace.join(" ")',ctx);
+ assert.match(profileTrace,/视频节点/);assert.match(profileTrace,/进入解析/);assert.doesNotMatch(profileTrace,/test-name|https:/);
+ const noHtml=get('#findProfile').onclick();
+ pending.shift().send({html:'{"message":"private-test"}',nonHtml:true,redirected:true});await noHtml;
+ assert.equal(pending.length,0);assert.match(get('#stats').textContent,/没有返回可读取/);
+ const shapeTrace=vm.runInContext('listTrace.join(" ")',ctx);
+ assert.match(shapeTrace,/JSON .*已重定向/);assert.doesNotMatch(shapeTrace,/private-test/);
+ const verify=get('#findProfile').onclick();pending.shift().send({error:'verification'});await verify;
+ assert.equal(pending.length,0);assert.match(get('#stats').textContent,/验证/);
+ const nextEmpty=ctx.getProfilePage(ctx.profileRef('https://www.pornhub.com/model/test-name'),2,new AbortController().signal);
+ pending.shift().send({html:'empty'});await assert.rejects(nextEmpty,/未识别到/);assert.equal(pending.length,0);
+ ctx.document.createElement=tag=>{
+  const tpl=makeTemplate(tag);
+  if(tag==='template')tpl.content.querySelector=q=>q.includes('captcha')?{}:null;
+  return tpl;
+ };
+ const challenge=get('#findProfile').onclick();pending.shift().send({html:'challenge'});await challenge;
+ assert.match(get('#stats').textContent,/验证/);assert.equal(pending.length,0);
+ ctx.document.createElement=makeTemplate;
  const blocked=get('#findProfile').onclick();pending.shift().send({error:'HTTP 403'});await blocked;
+ assert.match(get('#stats').textContent,/403/);
  assert.match(get('#note').textContent,/403/);assert.equal(pending.length,0);assert.equal(grid.children.length,0);
  get('#profileSearch').onclick();assert.match(pending[0].url,/q=Test\+Name/);
  pending.shift().send({videos:[video]});await tick();assert.equal(get('#profileActions').hidden,true);
@@ -366,7 +477,7 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
 (async()=>{
  const requests=[];
  const native={request:params=>{requests.push(JSON.parse(params));return '{"engine":true}'},media:name=>'local/'+name};
- const adapter=new Function('window',source.slice(source.indexOf('const downloadHost='),source.indexOf('// Only the local Android'))+';return downloadHost')({PGoDownloads:native});
+ const adapter=new Function('window',loadModules(modulesList.platform)+';return downloadHost')({PGoDownloads:native});
  assert.equal((await adapter.request(new URLSearchParams('op=start&id=sample01&quality=720'))).engine,true);
  assert.deepEqual(requests,[{op:'start',id:'sample01',quality:'720'}]);
  assert.equal(adapter.media('sample.mp4'),'local/sample.mp4');
@@ -432,7 +543,7 @@ const video={url:'https://www.pornhub.com/view_video.php?viewkey=abcde',title:'<
    recent:sessionHistory,videoKey:()=>'abcde',msg:{},lastPlayer:'',mini:false,innerWidth:390,innerHeight:844,
    persist(){},webPlayer:r=>values.push(r)};
  stage.getBoundingClientRect=()=>({width:390,height:220,top:0,bottom:220,left:0});
- vm.runInNewContext(fs.readFileSync('shared/watch.js','utf8')+'\n'+fs.readFileSync('android/playback.js','utf8'),mock);
+ vm.runInNewContext(loadModules(['library'])+'\n'+fs.readFileSync('shared/watch.js','utf8')+'\n'+fs.readFileSync('android/playback.js','utf8'),mock);
  const player=web.pgoVideo,ref={page:video.url};
  player.open(ref);assert.equal(messages[0].action,'open');assert.equal(messages[0].position,5600);
  player.progress(1,9400);assert.equal(sessionHistory[0].position,9400);

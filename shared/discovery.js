@@ -1,6 +1,35 @@
-let following=[],searches=[],saveSearch=false,personalized=false,wide=false;
+let followingBySite=followBuckets(),following=followingBySite.ph,searches=[],saveSearch=false,personalized=false,wide=false;
 const canonical=s=>s.trim().toLowerCase().replace(/[ _-]+/g,' ');
-function personKey(f){return f.profile?'profile:'+f.profile:(f.author?'author:':'star:')+canonical(f.value)}
+function personKey(f){
+ const site=f.site??sites.get().id;
+ if((site==='eporner'||site==='xv')&&f.role){
+  if(f.role==='legacy')return site+':legacy:'+(f.legacyProfile||canonical(f.value))+':'+!!f.author;
+  return site+':'+f.role+':'+(f.personId?'id:'+f.personId:'profile:'+f.profile);
+ }
+ return site+':'+(f.profile?'profile:'+f.profile:(f.author?'author:':'star:')+canonical(f.value));
+}
+function saveSiteFollow(f){
+ if(prefs.private||!f||f.site!==sites.get().id||!sites.allowed(f.site))return null;
+ const record=normalizeSiteFollow(f);
+ if(!record)return null;
+ const result=upsertSiteFollow(following,record,true);
+ persist();
+ return result;
+}
+// A matching display name is a suggestion only. Never discard a follow without confirmation.
+function matchingFollowPair(f){
+ if(prefs.private||!f.author||!following.includes(f))return;
+ const matches=following.filter(x=>x.author&&(x.site??'ph')===(f.site??'ph')&&canonical(x.value)===canonical(f.value));
+ if(matches.length!==2)return;
+ const profile=matches.find(x=>x.profile),named=matches.find(x=>!x.profile);
+ if(!profile||!named||!/^(model|users)\//.test(profile.profile)||named.label==='频道')return;
+ return {profile,named};
+}
+function mergeFollowPair({profile,named}){
+ if(matchingFollowPair(named)?.profile!==profile)return false;
+ following.splice(following.indexOf(named),1);
+ persist();return true;
+}
 function updateFollowButton(f){
  const button=$('#followPerson');
  button.hidden=prefs.private;
@@ -9,9 +38,17 @@ function updateFollowButton(f){
  button.classList.toggle('followed',on);
 }
 function toggleFollow(f){
- if(prefs.private||!(f?.author||f?.kind==='stars[]'))return;
+ if(!f||(f.site&&f.site!==sites.get().id)||prefs.private)return;
+ if(['eporner','xv'].includes(sites.get().id)){
+  if(!sites.allowed(sites.get().id))return;
+  const record=normalizeSiteFollow(f);
+  const n=record?following.findIndex(x=>matchesSiteFollow(x,record)):following.indexOf(f);
+  if(n<0)return saveSiteFollow(record);
+  following.splice(n,1);persist();return;
+ }
+ if(!(f.author||f.kind==='stars[]'))return;
  const n=following.findIndex(x=>personKey(x)===personKey(f));
- if(n<0)following.unshift({profile:f.profile,tab:f.tab,value:f.value,label:f.label,avatar:f.avatar,author:!!f.author,kind:f.author?'':'stars[]'});
+ if(n<0)following.unshift({site:sites.get().id,profile:f.profile,tab:f.tab,value:f.value,label:f.label,avatar:f.avatar,author:!!f.author,kind:f.author?'':'stars[]'});
  else following.splice(n,1);
  if(activeFilter?.author||activeFilter?.kind==='stars[]')updateFollowButton(activeFilter);
  persist();
@@ -31,11 +68,12 @@ async function openFollowingUpdates(){
  $('#homeMode').hidden=true;$('#authorTabs').hidden=true;$('#profile').hidden=true;
  $('#heading').textContent='关注动态';$('#page').textContent='';$('#prev').disabled=$('#next').disabled=true;
  $('#loading').hidden=false;note.textContent='正在检查关注作者的最新作品…';
+ const live=sites.capture();
  const res=await window.pgoRecs.checkFollowingUpdates((done,total)=>{
   note.textContent='正在检查关注更新（'+done+' / '+total+'）…';
  });
+ if(!live()||section!=='followingFeed')return;
  $('#loading').hidden=true;
- if(section!=='followingFeed')return;
  listCache={all:res.items};
  grid.replaceChildren(...res.items.map((item,i)=>{
   const tile=card(item,i<4);
@@ -67,7 +105,7 @@ function savedDialog(people){
   go.onclick=()=>{
    dialog.close();
    if(people&&(entry.profile||entry.author)){
-    openProfile(entry.profile?'https://www.pornhub.com/'+entry.profile:entry.value,entry.label==='频道'?'channels':'model',entry.tab);
+    openProfile(entry.profile?sites.get().profileUrl(entry.profile):entry.value,entry.label==='频道'?'channels':'model',entry.tab);
     return;
    }
    if(people){input.value='';load('',1,'newest',entry)}
@@ -90,15 +128,23 @@ $('#enableSearch').onclick=()=>{saveSearch=!saveSearch;persist();savedDialog(fal
 $('#wipeSearch').onclick=()=>{if(window.confirm('清空所有搜索记录？')){searches=[];persist();savedDialog(false)}};
 function signals(raw={}){
  const short=k=>names(raw,k).slice(0,8).map(s=>s.slice(0,72));
+ if(raw.site==='eporner'){
+  const pornstars=Array.isArray(raw.pornstars)?raw.pornstars.filter(p=>p?.id&&p.name&&p.url).map(({id,name,url})=>({id,name,url})):undefined;
+  return {tags:short('tags[]'),categories:short('categories[]'),author:owner(raw)||undefined,pornstars,publish_date:raw.publish_date,rating:raw.rating,quality:raw.quality,hd:raw.hd};
+ }
+ if(raw.site==='xv'){
+  const author=raw.author?.site==='xv'?normalizeSiteFollow({...raw.author,links:undefined}):null;
+  return {tags:short('tags[]'),categories:short('categories[]'),author:author?.author?author:undefined,publish_date:raw.publish_date,quality:raw.quality,hd:raw.hd};
+ }
  const f=owner(raw);
  return {tags:short('tags[]'),categories:short('categories[]'),pornstars:short('stars[]'),author:window.pgoCredits&&f?window.pgoCredits.pack(f):f?.value};
 }
 function rankLocal(items){
  if(prefs.private)return items;
- const weights=new Map(),saved=new Set(),watched=new Set(recent.map(i=>i.page));
+ const weights=new Map(),saved=new Set(),watched=new Set(recent.filter(sites.belongs).map(i=>i.page));
  const labelsFor=v=>[...names(v,'tags[]').map(t=>'标签 · '+canonical(t)),...names(v,'categories[]').map(c=>'分类 · '+canonical(c))];
  for(const f of folders)for(const i of f.items){
-  if(saved.has(i.page))continue;
+  if(!sites.belongs(i)||saved.has(i.page))continue;
   saved.add(i.page);
   for(const label of labelsFor(i.raw))weights.set(label,(weights.get(label)||0)+1);
  }

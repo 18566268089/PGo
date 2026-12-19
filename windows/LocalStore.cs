@@ -4,13 +4,16 @@ using System.Text;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 static class LocalStore {
- static string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PGo","collection.dat");
+ static string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PGo","collection-v2.dat");
  static string Access(string updated,string expected){
   Directory.CreateDirectory(Path.GetDirectoryName(file));
   using(var gate=File.Open(file+".lock",FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)){
    string version="0",json="{}";
-   if(File.Exists(file)){
-    var raw=ProtectedData.Unprotect(File.ReadAllBytes(file),null,DataProtectionScope.CurrentUser);
+   var source=file;
+   if(!File.Exists(file)&&Path.GetFileName(file)=="collection-v2.dat")
+    source=Path.Combine(Path.GetDirectoryName(file),"collection.dat");
+   if(File.Exists(source)){
+    var raw=ProtectedData.Unprotect(File.ReadAllBytes(source),null,DataProtectionScope.CurrentUser);
     string data=Encoding.UTF8.GetString(raw);
     version=data.Substring(0,32);json=data.Substring(32);
    }

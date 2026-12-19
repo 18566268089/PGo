@@ -2,11 +2,14 @@ param(
  [string]$Sdk=$env:PGO_ANDROID_SDK,
  [string]$Gradle=$env:PGO_GRADLE,
  [string]$JavaHome="$env:USERPROFILE\AppData\Local\AndroidTools\jdk-21",
- [switch]$Online
+ [switch]$Online,
+ [switch]$SiteTest,
+ [switch]$KeepPrevious
 )
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 . .\bundle.ps1
+$dist=Get-PGoDistDirectory
 $tools=Join-Path (Split-Path $PSScriptRoot -Parent) 'BiliVideo\.tools'
 if(!$Sdk){$Sdk=if(Test-Path "$tools\android-sdk\platforms\android-36"){"$tools\android-sdk"}else{$env:ANDROID_HOME}}
 $env:JAVA_HOME=$JavaHome
@@ -22,9 +25,11 @@ if(Test-Path 'D:\workspace'){
 }
 $bt="$Sdk\build-tools\36.0.0"
 $java="$JavaHome\bin\java.exe"
-$assets=New-Item -Path "$PSScriptRoot\build\generated\pgo" -ItemType Directory -Force
-[IO.File]::WriteAllText("$assets\index.html",(Get-PGoPage 'Android'),[Text.UTF8Encoding]::new($false))
+$assetName=if($SiteTest){'pgoSiteTest'}else{'pgo'}
+$assets=New-Item -Path "$PSScriptRoot\build\generated\$assetName" -ItemType Directory -Force
+[IO.File]::WriteAllText("$assets\index.html",(Get-PGoPage 'Android' -SiteTest:$SiteTest),[Text.UTF8Encoding]::new($false))
 $options=@('--max-workers=4','-Pandroid.useAndroidX=true','-Dorg.gradle.jvmargs=-Xmx3g','assembleRelease','-x','lintVitalRelease')
+if($SiteTest){$options+='-PpgoSiteTest=true'}
 if(!$Online){$options+='--offline'}
 & $Gradle @options
 if($LASTEXITCODE){throw 'Android Gradle build failed'}
@@ -33,7 +38,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead($unsigned)
 try{
  $reader=[IO.StreamReader]::new($zip.GetEntry('assets/index.html').Open())
- try{if($reader.ReadToEnd() -cne (Get-PGoPage 'Android')){throw 'Unexpected WebView assets'}}finally{$reader.Dispose()}
+ try{if($reader.ReadToEnd() -cne (Get-PGoPage 'Android' -SiteTest:$SiteTest)){throw 'Unexpected WebView assets'}}finally{$reader.Dispose()}
  $classes=foreach($entry in $zip.Entries){
   if($entry.Name -match '^classes\d*\.dex$'){
    $reader=[IO.StreamReader]::new($entry.Open(),[Text.Encoding]::ASCII)
@@ -61,19 +66,22 @@ try{
  $badging=Invoke-PGoBuildTool "$bt\aapt.exe" dump badging "$work\PGo.apk"
  $badging | Select-String 'package:|sdkVersion:|launchable-activity:'
  $packageLine=$badging | Where-Object { $_ -like 'package:*' } | Select-Object -First 1
- if($packageLine -notmatch "^package: name='app\.pgo\.mobile' .*versionName='(\d+(?:\.\d+)+)'"){
+ $expected=if($SiteTest){'app.pgo.mobile.sitetest'}else{'app.pgo.mobile'}
+ if(!$packageLine.StartsWith("package: name='$expected' ") -or $packageLine -notmatch "versionName='(\d+(?:\.\d+)+)'"){
   throw 'Unexpected APK package or version name'
  }
- $name="PGo-v$($Matches[1]).apk"
- $target=Join-Path $PSScriptRoot $name
+ $name=if($SiteTest){"PGo-S6-test-v$($Matches[1]).apk"}else{"PGo-v$($Matches[1]).apk"}
+ $target=Join-Path $dist $name
  if([IO.File]::Exists($target)){
   [IO.File]::Replace("$work\PGo.apk",$target,"$work\previous.apk")
  }else{
   [IO.File]::Move("$work\PGo.apk",$target)
  }
- Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter 'PGo*.apk' |
+ if(!$KeepPrevious -and !$SiteTest){
+  Get-ChildItem -LiteralPath $dist -File -Filter 'PGo*.apk' |
   Where-Object { $_.Name -ne $name -and $_.Name -match '^PGo(?:-v\d+(?:\.\d+)+)?\.apk$' } |
   ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+ }
  Write-Host "APK: $target"
 }finally{
  $resolved=(Resolve-Path -LiteralPath $work).Path

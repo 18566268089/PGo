@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' version '9.3.1' }
+android {
+    namespace 'app.pgo.s63check'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.pgo.s63check'
+        minSdk 26
+        targetSdk 35
+        versionName '1.0'
+        versionCode 1
+    }
+    sourceSets.main {
+        manifest.srcFile 'AndroidManifest.xml'
+        java.srcDirs = ['java']
+        assets.srcDirs = ['assets']
+    }
+}

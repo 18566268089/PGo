@@ -1,0 +1,32 @@
+2026-12-18 Android API 36 / arm64-v8a
+Single Python process, move to background before resuming (log excerpt)
+12-18 23:49:18.659 21581 21806 I PGoS04  : setup_ms=1026
+12-18 23:49:20.412 21581 21806 I PGoS04  : python 3.12.11 yt-dlp 2025.11.12
+12-18 23:49:20.675 21581 21806 I PGoS04  : registry PH True EP True
+12-18 23:49:20.675 21581 21806 I PGoS04  : starting transfer
+12-18 23:49:21.436 21581 21806 I PGoS04  : GET /clip.mp4
+12-18 23:49:21.454 21581 21806 I PGoS04  : GET /clip.mp4
+12-18 23:49:23.376 21581 21806 I PGoS04  : interrupted_bytes 261120
+12-18 23:49:23.388 21581 21581 I PGoS04  : background=true
+12-18 23:49:24.225 21581 21806 I PGoS04  : GET /clip.mp4
+12-18 23:49:24.232 21581 21806 I PGoS04  : GET /clip.mp4
+sampled_app_pss_kib=76991
+46919	files
+Success
+original PGo present
+
+Foreground then background control build (separate run)
+APK 17977981 bytes, SHA256 1D9B3624CC0A5078E6C33CB53C279A7A60874DA2B1640DDAED31A60B8DD726F8
+adb shell run-as app.pgo.s0download ls -l files (excerpt)
+-rw------- 1 u0_a495 u0_a495 1054602 2026-12-18 23:51 result.mp4
+sampled_app_pss_kib=77177
+47055 files (du -sk)
+Success (uninstall)
+original PGo present
+No final PGoS04 messages captured for this run. Hash, playback and background completion unconfirmed.
+
+Desktop control only, earlier subprocess script, Python 3.14 / same yt-dlp payload
+interrupted_bytes 261120
+range_offsets [0, 0, 0, 261120] progress_lines 13 resume_ms 7584
+size 1054602 sha256 9a68669cc2ab3520398524d90c1971317523b811bcaaf2e76950d1c2c9fc56d6 equal True
+synthetic_height 720

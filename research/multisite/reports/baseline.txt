@@ -1,0 +1,23 @@
+PASS home rotation, duplicates, empty, navigation, abort, five sources, history, feedback, Rec 2.0 & Rec 3.0
+PASS backup merge, AES-GCM encryption, and lock PIN hash
+9 checks passed
+Native player, resume, privacy, stale events and explicit fallback passed
+Native download request and playback adapter passed
+Cover parsing, priority, retry, final failure and diagnostic privacy passed
+Response formats, retry parameters, access refusal and redacted report passed
+Empty homepage, fallback, always-visible diagnostics and rate limiting passed
+Author zero-match recovery, separate tabs and diagnostics passed
+Panel switching, current item, drag limits, resizing and retained frame passed
+Following, search history, privacy, ranking and cinema passed
+Profile routing, page append, deduplication, aliases, denial and fallback passed
+Saved quality, queue while busy, removal and folder setting passed
+Player download visibility, current URL, dialog, mini restore and local playback passed
+Download input, quality, progress, cancel and local list passed
+All recommendation modes passed
+Home filters, saved preferences, pagination and search isolation passed
+Migration, sidebar, privacy, themes and covers passed
+Folders, opt-in, deduplication, restore and deletion passed
+Queue, mini player, next, close and stale detail checks passed
+Catalog, creator, performer, fallback, related and control checks passed
+Mock browsing, embed, stale search, empty list, pagination and errors passed
+Android and WebView2 RPC, origin isolation, state revisions and cancellation passed

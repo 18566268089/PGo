@@ -1,0 +1,23 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+html,body,video{margin:0;width:100%;height:100%;background:#11151c}video{display:block}
+button{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:12px 20px;border-radius:32px;border:none;background:#ffad58;font:bold 16px system-ui}
+</style>
+<video playsinline loop muted preload="auto" src="data:video/webm;base64,MEDIA_DATA"></video><button>开始播放</button>
+<script>
+const v=document.querySelector('video'),b=document.querySelector('button');
+const send=s=>parent.postMessage(s,'https://pgo.invalid');
+v.onloadeddata=()=>send('播放器就绪 · 请点击播放');
+v.onerror=()=>send('无法解码视频');
+v.onpause=()=>send('已暂停');
+v.ontimeupdate=()=>{if(!v.paused)send('播放中 · '+v.currentTime.toFixed(2)+' 秒')};
+b.onclick=async()=>{
+ if(v.controls){
+  try{await v.requestFullscreen()}catch(e){b.dataset.error=e.name+' '+e.message;send('全屏失败 · '+e.name)}
+  return;
+ }
+ try{
+  await v.play();v.controls=true;b.textContent='全屏';
+  b.style.cssText='top:8px;right:8px;left:auto;transform:none;padding:6px 12px;font-size:13px';
+ }catch{send('无法开始播放')}
+};
+</script></html>

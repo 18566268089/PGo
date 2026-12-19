@@ -1,0 +1,104 @@
+{
+  "time": "2026-12-18T23:15:28.4088813+08:00",
+  "weekly": {
+    "unique": 3,
+    "page": 1,
+    "fields": [
+      "id",
+      "title",
+      "keywords",
+      "views",
+      "rate",
+      "url",
+      "added",
+      "length_sec",
+      "length_min",
+      "embed",
+      "default_thumb",
+      "thumbs"
+    ],
+    "embedMatches": true,
+    "count": 3
+  },
+  "page2": {
+    "unique": 3,
+    "page": 2,
+    "overlap": 0,
+    "count": 3
+  },
+  "search": {
+    "unique": 3,
+    "page": 1,
+    "count": 3
+  },
+  "latest": {
+    "unique": 3,
+    "page": 1,
+    "count": 3
+  },
+  "rating": {
+    "unique": 3,
+    "page": 1,
+    "count": 3
+  },
+  "detail": {
+    "fields": [
+      "id",
+      "title",
+      "keywords",
+      "views",
+      "rate",
+      "url",
+      "added",
+      "length_sec",
+      "length_min",
+      "embed",
+      "default_thumb",
+      "thumbs"
+    ],
+    "match": true,
+    "sameUrl": true
+  },
+  "categories": {
+    "fields": [
+      "count",
+      "categories"
+    ],
+    "count": 84
+  },
+  "people": {
+    "fields": [
+      "count",
+      "page",
+      "per_page",
+      "total_count",
+      "total_pages",
+      "pornstars"
+    ],
+    "count": 2
+  },
+  "removed": {
+    "fields": [
+      "since",
+      "count",
+      "has_more",
+      "next",
+      "removed"
+    ],
+    "count": 1
+  },
+  "oembed": {
+    "matches": true,
+    "type": "video"
+  },
+  "cover": {
+    "status": 200,
+    "framePolicy": "",
+    "type": "image/jpeg"
+  },
+  "frame": {
+    "status": 200,
+    "framePolicy": "",
+    "type": "text/html; charset=utf-8"
+  }
+}

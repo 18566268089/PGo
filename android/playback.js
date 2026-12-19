@@ -39,7 +39,7 @@
   const position=watchLog.begin(token,r.page);
   const vertical=!!document.body?.classList?.contains?.('verticalMode');
   const isPriv=typeof prefs!=='undefined'&&!!prefs?.private;
-  const cover=!isPriv&&typeof currentItem!=='undefined'&&currentItem?.page===r.page?(currentItem.cover||''):'';
+  const cover=!isPriv&&typeof currentItem!=='undefined'&&currentItem?.page===r.page?(currentItem.thumb||currentItem.cover||''):'';
   const title=typeof currentItem!=='undefined'&&currentItem?.page===r.page?(currentItem.title||''):'';
   const author=typeof currentItem!=='undefined'&&currentItem?.page===r.page?(currentItem.author||''):'';
   const tapSeekSec=typeof prefs!=='undefined'&&Number(prefs?.vTapSeek)||10;
@@ -49,7 +49,7 @@
   const bgNoisyPause=typeof prefs==='undefined'||prefs?.bgNoisyPause!==false;
   const bgAudioFocus=typeof prefs==='undefined'||prefs?.bgAudioFocus!==false;
   const autoPip=typeof prefs!=='undefined'&&!!prefs?.autoPip;
-  send('open',{id:videoKey(r.page),position,vertical,private:isPriv,cover,title,author,tapSeekSec,dblSeekSec,bgPlay,bgMask,bgNoisyPause,bgAudioFocus,autoPip}).then(result=>{
+  send('open',{site:r.site||'ph',id:r.site?sites.get(r.site).videoKey(r.page):videoKey(r.page),position,vertical,private:isPriv,cover,title,author,tapSeekSec,dblSeekSec,bgPlay,bgMask,bgNoisyPause,bgAudioFocus,autoPip}).then(result=>{
    if(result.error)failed(token);
   }).catch(()=>failed(token));
   layout();
@@ -61,8 +61,12 @@
   const box=node('div','playbackError','');
   box.append(node('div','','原生播放失败，请重试或选择网页播放。'));
   const retry=node('button','primary','重试'),web=node('button','','网页播放（可能有广告）');
-  retry.onclick=()=>open(r);web.onclick=()=>{stage.replaceChildren();webPlayer(r)};
-  box.append(retry,web);stage.replaceChildren(box);
+  retry.onclick=()=>{if(!r.site||sites.allowed(r.site))open(r)};web.onclick=()=>{stage.replaceChildren();webPlayer(r)};
+  box.append(retry);
+  if(!r.site||sites.allowed(r.site)&&sites.get(r.site).capabilities.embed&&r.url)box.append(web);
+  else box.children[0].textContent='原生播放失败，暂无可用网页播放器。';
+  if(r.site&&!sites.allowed(r.site))retry.disabled=true;
+  stage.replaceChildren(box);
  }
  function state(token,on){
   if(!session||token!==serial)return;
@@ -77,8 +81,8 @@
   if(!session)return;
   suspended=false;previous='';send('resume').catch(()=>{});layout();
  }
- window.pgoVideo={warm:id=>send('warm',{id}).catch(()=>{}),
-  preload:ids=>send('preload',{ids}).catch(()=>{}),
+ window.pgoVideo={warm:(id,site='ph')=>send('warm',{id,site}).catch(()=>{}),
+  preload:(ids,site='ph')=>send('preload',{ids,site}).catch(()=>{}),
   suspend,resume,isSuspended:()=>!!session&&suspended,
   running:(token,on)=>{if(session&&token===serial)on?window.pgoWarm?.playing():window.pgoWarm?.pause()},
   forget:watchLog.forget,open,close,failed,state,progress:watchLog.progress,expand:()=>setMini(false),layout,

@@ -13,6 +13,23 @@ function showRail(related){
  $('#relatedPanel').hidden=!useRelated;
  $('#upNext').hidden=useRelated;
  if(!useRelated)renderRail();
+ else if(sites.get(currentItem.site).capabilities.localRanking)renderPortalRelated(currentItem);
+}
+function renderPortalRelated(item){
+ const target=$('#related'),state=$('#relatedState');
+ target.replaceChildren();state.textContent='';
+ if(document.body.classList.contains('verticalMode')||!sites.allowed(item.site))return;
+ if(!sites.belongs(item)){state.textContent='切回视频所属站点可查看相关作品';return}
+ // Keep the player's site separate from the browsing site. No outgoing queries,
+ // and no history, queue or favorites in private mode.
+ const candidates=[...(listCache?.all||[]),...(homeCache?.all||[]),...(savedHome?.cache?.all||[])];
+ if(!prefs.private){
+  candidates.push(...queue,...folders.flatMap(f=>f.items));
+  if(recording)candidates.push(...recent);
+ }
+ const rows=window.pgoRecs?.relatedPortal(item,candidates)||[];
+ state.textContent=rows.length?'本站已加载的相似作品 · '+rows.length:'本站已加载的作品中暂无匹配';
+ target.replaceChildren(...rows.map(row=>attachCardMenu(card(row),row)));
 }
 function renderRail(){
  $('#showQueue').textContent='播放队列 · '+queue.length;
@@ -20,7 +37,7 @@ function renderRail(){
  const index=indexOfItem(currentItem);
  $('#queueState').textContent=!queue.length?'点击视频卡片上的 ＋ 添加视频。':index<0?'点击任意视频开始播放':'正在播放第 '+(index+1)+' 部';
  $('#queueRail').replaceChildren(...queue.map((item,i)=>{
-  const tile=card(item);
+  const tile=assetCard(item);
   if(index===i){
    tile.className+=' activeVideo';
    tile.children[0].setAttribute('aria-current','true');

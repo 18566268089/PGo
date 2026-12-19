@@ -5,22 +5,26 @@ android {
     compileSdk 36
     defaultConfig {
         applicationId 'app.pgo.mobile'
+        manifestPlaceholders = [pgoLabel: project.hasProperty('pgoSiteTest') ? 'PGo S6' : 'PGo']
         minSdk 26
         targetSdk 35
-        versionCode 3601
-        versionName '0.36.1'
+        versionCode 4620
+        versionName '0.46.0'
     }
     sourceSets.main {
         manifest.srcFile 'android/AndroidManifest.xml'
         kotlin.srcDirs = ['android']
         res.srcDirs = ['android/res']
-        assets.srcDirs = ['build/generated/pgo']
+        assets.srcDirs = [project.hasProperty('pgoSiteTest') ? 'build/generated/pgoSiteTest' : 'build/generated/pgo']
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    buildTypes.release { minifyEnabled false }
+    buildTypes.release {
+        minifyEnabled false
+        if (project.hasProperty('pgoSiteTest')) applicationIdSuffix '.sitetest'
+    }
 }
 dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.4.1'

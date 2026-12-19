@@ -70,7 +70,7 @@ const count=node('span','dlCount','');$('#downloadCenter').append(count);
 for(const b of nav.querySelectorAll('button:not(#fold)'))b.title=b.firstChild.nextSibling?.textContent||b.textContent;
 $('#probe').before($('#embed'));
 $('#discover').before($('#forYou'));
-$('nav .version').replaceChildren(node('b','','本地用户'),node('span','deskVerLine','Windows  ·  0.36.1'));
+$('nav .version').replaceChildren(node('b','','本地用户'),node('span','deskVerLine','Windows  ·  0.46.0'));
 const search=$('header form');search.prepend(icon('search'));input.placeholder='搜索视频、作者或粘贴链接';
 const keyHint=node('kbd','','Ctrl + K');search.append(keyHint);
 for(const [id,k] of [['pastSearch','history'],['retry','refresh'],['minimize','mini'],['playerReport','info'],['back','back'],['cinema','wide']]){
@@ -571,11 +571,10 @@ window.desktopFeed=(()=>{
   dSub.textContent='正在加载作者作品…';
   renderPortfolioGrid();
   try{
-   const ref=who.url?profileRef(who.url):profileRef('https://www.pornhub.com/model/'+encodeURIComponent(who.value.toLowerCase().replace(/\s+/g,'-')));
-   if(ref&&typeof fetchProfilePage==='function'&&typeof parseProfile==='function'){
-    const res=await fetchProfilePage(ref,1);
+   const ref=who.url?profileRef(who.url):profileRef(sites.get().profileUrl('model/'+encodeURIComponent(who.value.toLowerCase().replace(/\s+/g,'-'))));
+   if(ref){
+    const parsed=await getProfilePage(ref,1);
     if(portfolioAuthorKey!==key)return;
-    const parsed=parseProfile(res.html,res.url,ref);
     if(parsed?.items?.length){
      portfolioItems=parsed.items;
      dSub.textContent='已加载 '+portfolioItems.length+' 部 · 点击即切播';

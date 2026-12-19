@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 . .\bundle.ps1
+$dist=Get-PGoDistDirectory
 $page=Get-PGoPage 'Windows'
 node recommend.test.cjs
 if($LASTEXITCODE){throw 'Recommendation tests failed'}
@@ -22,10 +23,11 @@ try {
  $sources = @('shared','windows','android','bundle.ps1','build.ps1','tests.cjs','recommend.test.cjs','manage.test.cjs','ARCHITECTURE.md','build.gradle','settings.gradle','build-android.ps1','build-both.ps1')
  Compress-Archive -LiteralPath ($sources + $exe) -DestinationPath $zip
  foreach ($file in @($exe,$zip)) {
-  $target = Join-Path $PSScriptRoot ([IO.Path]::GetFileName($file))
+  $target = Join-Path $dist ([IO.Path]::GetFileName($file))
   if (Test-Path -LiteralPath $target) { [IO.File]::Replace($file,$target,($file + ".bak")) }
   else { Move-Item -LiteralPath $file -Destination $target }
  }
+ Write-Host "Windows: $dist\PGo.exe, $dist\PGo-Windows.zip"
 } finally {
  foreach ($file in @($html,$exe,$zip,($exe + ".bak"),($zip + ".bak"))) {
   if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }

@@ -83,6 +83,8 @@ const platform=(()=>{
 
  return Object.freeze({
   playback:mobile?args=>rpc('playback',args):null,
+  copyDiagnostic:mobile?report=>rpc('copyDiagnostic',{report}):null,
+  xvBrowse:mobile?args=>rpc('xvBrowse',args):null,
   battery:mobile?args=>rpc('battery',args):null,
   biometric:mobile?args=>rpc('biometric',args):null,
   exportFile:mobile?(name,content)=>rpc('exportFile',{name,content}):null,

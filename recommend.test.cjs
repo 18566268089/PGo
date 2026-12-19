@@ -4,7 +4,8 @@ const video=id=>({page:id,raw:{tags:['shared'],author:id}});
 const list=prefix=>Array.from({length:32},(_,i)=>video(prefix+i));
 let reply=args=>list(args.sort+args.page);
 const env={
- AbortController,setTimeout,clearTimeout,window:{},node:()=>({}),$:()=>({after(){}}),prefs:{mode:'all'},recording:true,
+ sites:{belongs:i=>!i.site||i.site==="ph",get:()=>({id:"ph"}),capture:()=>()=>true,track:()=>()=>{}},
+ storedIdentity:page=>({uid:"ph:"+page}),videoKey:page=>page,AbortController,setTimeout,clearTimeout,window:{},node:()=>({}),$:()=>({after(){}}),prefs:{mode:'all'},recording:true,
  names:(v,k)=>k==='tags[]'?v.tags||[]:k==='stars[]'?v.stars||[]:[],canonical:s=>s.toLowerCase(),owner:v=>({value:v.author}),
  matches:()=>true,hiddenByPreference:v=>!!v.filtered,normalize:data=>data,readList:args=>reply(args),
  recent:[],folders:[],following:[],DOMException

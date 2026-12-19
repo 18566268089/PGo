@@ -18,5 +18,9 @@
 - `shared/browse.js`（诊断报告版本号）
 - `ARCHITECTURE.md`（顶部标题）
 
+## 打包输出目录
+
+所有正式包和测试包统一输出到项目根目录的 `dist/`，包含 APK、EXE 和 ZIP。打包脚本使用 `bundle.ps1` 中的 `Get-PGoDistDirectory` 创建并获取该目录。验收、安装和交付均从此目录取包。
+
 ## 交互语言
 - 与用户的所有回复、提问、步骤清单均使用中文。

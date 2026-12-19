@@ -5,6 +5,7 @@ build/
 PGo-Windows/
 
 # Compiled binaries & release artifacts
+/dist/
 PGo.exe
 PGo*.apk
 PGo-Windows.zip

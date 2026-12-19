@@ -15,6 +15,7 @@ static class SyncServer {
  static TcpListener listener;
  static UdpClient beacon;
  const int DiscoveryPort=18924;
+ static bool legacyPeer;
  static string pairingCode="",localSnapshot="{}",incomingSnapshot=null,bindAddr="";
  static DateTime expires=DateTime.MinValue;
 
@@ -46,7 +47,7 @@ static class SyncServer {
  static void StopLocked(){
   try{if(listener!=null)listener.Stop();}catch{}
   try{if(beacon!=null)beacon.Close();}catch{}
-  listener=null;beacon=null;pairingCode="";bindAddr="";expires=DateTime.MinValue;incomingSnapshot=null;
+  listener=null;beacon=null;pairingCode="";bindAddr="";expires=DateTime.MinValue;incomingSnapshot=null;legacyPeer=false;
  }
  static void HandleClient(TcpClient client){
   using(client)try{
@@ -59,7 +60,8 @@ static class SyncServer {
     }
     string h=head.ToString();
     var line=h.Split('\r')[0].Split(' ');
-    if(line.Length!=3||line[0]!="POST"||line[1]!="/sync"){Write(s,404,"{\"error\":\"not_found\"}");return;}
+    if(line.Length==3&&line[1]=="/sync"){lock(gate){legacyPeer=true;}Write(s,426,"{\"error\":\"同步版本不兼容，请升级两端 PGo\"}");return;}
+    if(line.Length!=3||line[0]!="POST"||line[1]!="/sync/v2"){Write(s,404,"{\"error\":\"not_found\"}");return;}
     var codeMatch=Regex.Match(h,@"(?im)^X-PGo-Sync-Code:\s*(\d{6})\r?$");
     var lenMatch=Regex.Match(h,@"(?im)^Content-Length:\s*(\d+)\r?$");
     int len;
@@ -145,9 +147,10 @@ static class SyncServer {
      return Json(new{active=true,addr=bindAddr,code=pairingCode,persistent=persistent});
     }catch{StopLocked();return "{\"error\":\"无法打开局域网同步端口\"}";}
    }
+   bool incompatible=legacyPeer;legacyPeer=false;
    string inc=incomingSnapshot;
    incomingSnapshot=null;
-   return Json(new{active=listener!=null,addr=bindAddr,code=pairingCode,incoming=inc});
+   return Json(new{active=listener!=null,addr=bindAddr,code=pairingCode,incoming=inc,legacyPeer=incompatible});
   }
  }
  static readonly Regex privateIp=new Regex(@"^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|127\.0\.0\.1)$");
@@ -213,7 +216,7 @@ static class SyncServer {
     c.EndConnect(ar);
     c.ReceiveTimeout=10000;c.SendTimeout=10000;
     using(var s=c.GetStream()){
-     var head=Encoding.ASCII.GetBytes("POST /sync HTTP/1.1\r\nHost: "+addr+"\r\nX-PGo-Sync-Code: "+code+"\r\nContent-Type: application/json\r\nContent-Length: "+payload.Length+"\r\nConnection: close\r\n\r\n");
+     var head=Encoding.ASCII.GetBytes("POST /sync/v2 HTTP/1.1\r\nHost: "+addr+"\r\nX-PGo-Sync-Code: "+code+"\r\nContent-Type: application/json\r\nContent-Length: "+payload.Length+"\r\nConnection: close\r\n\r\n");
      s.Write(head,0,head.Length);s.Write(payload,0,payload.Length);s.Flush();
      using(var ms=new MemoryStream()){
       s.CopyTo(ms);
@@ -222,6 +225,7 @@ static class SyncServer {
       if(split<0)return "{\"error\":\"对方响应无效\"}";
       string statusLine=text.Substring(0,text.IndexOf("\r\n",StringComparison.Ordinal));
       string body=text.Substring(split+4);
+      if(statusLine.Contains(" 404 ")||statusLine.Contains(" 426 "))return "{\"error\":\"同步版本不兼容，请升级两端 PGo\"}";
       if(!statusLine.Contains(" 200 "))return "{\"error\":\"配对码错误或同步被拒绝\"}";
       return Json(new{remote=body});
      }
@@ -237,7 +241,7 @@ static class SyncServer {
    int port=int.Parse(addr.Split(':')[1]);
    using(var c=new TcpClient("127.0.0.1",port))using(var s=c.GetStream()){
     var payload=Encoding.UTF8.GetBytes("{\"folders\":[{\"name\":\"B\",\"items\":[]}]}");
-    var req=Encoding.ASCII.GetBytes("POST /sync HTTP/1.1\r\nHost: 127.0.0.1\r\nX-PGo-Sync-Code: "+code+"\r\nContent-Length: "+payload.Length+"\r\n\r\n");
+    var req=Encoding.ASCII.GetBytes("POST /sync/v2 HTTP/1.1\r\nHost: 127.0.0.1\r\nX-PGo-Sync-Code: "+code+"\r\nContent-Length: "+payload.Length+"\r\n\r\n");
     s.Write(req,0,req.Length);s.Write(payload,0,payload.Length);
     using(var r=new StreamReader(s,Encoding.UTF8)){
      string resp=r.ReadToEnd();

@@ -21,6 +21,7 @@ class MainActivity: Activity() {
         }
     }
     private val web by lazy { WebView(this) }
+    private lateinit var xv:XvBrowser
     private lateinit var playback:Playback
     private val store by lazy { StateStore(filesDir) }
     private val feeds=Executors.newFixedThreadPool(4)
@@ -94,6 +95,27 @@ class MainActivity: Activity() {
                 val id=req.optInt("id")
                 val op=req.optString("op")
                 val args=req.optJSONObject("args") ?: return
+                if(op=="copyDiagnostic"){
+                    val copied=runCatching{
+                        val report=args.getString("report")
+                        require(web.url==index&&hasWindowFocus()&&report.startsWith("PGo ")&&report.length<=100000)
+                        val clip=android.content.ClipData.newPlainText("PGo 诊断",report)
+                        clip.description.extras=android.os.PersistableBundle().apply{
+                            putBoolean("android.content.extra.IS_SENSITIVE",true)
+                        }
+                        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+                    }.isSuccess
+                    channel.postMessage(WebMessage(JSONObject().put("id",id).put("result",JSONObject().put("copied",copied)).toString()))
+                    return
+                }
+                if(op=="xvBrowse"){
+                    val opened=runCatching{
+                        require(web.url==index&&full==null&&hasWindowFocus())
+                        xv.open(args.getString("kind"),args.optString("value"),args.optBoolean("allowFollow",false))
+                    }.isSuccess
+                    channel.postMessage(WebMessage(JSONObject().put("id",id).put("result",JSONObject().put("opened",opened)).toString()))
+                    return
+                }
                 if(op=="playback"){
                     if(args.optString("action")=="vprefs"&&args.optBoolean("bgPlay",false)&&android.os.Build.VERSION.SDK_INT>=33&&
                         checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&
@@ -149,6 +171,8 @@ class MainActivity: Activity() {
                     getPreferences(0).edit().putBoolean("asked",true).apply()
                     requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),14)
                 }
+                // Read WebView settings on the UI thread before dispatching the network task.
+                val xvAgent=if(op=="feed"&&args.optString("site")=="xv")web.settings.userAgentString else ""
                 val executor=if(op=="feed")feeds else disk
                 executor.execute {
                     val result=try {
@@ -156,7 +180,7 @@ class MainActivity: Activity() {
                             "clearCovers"->JSONObject().put("ok",Covers.clear())
                             "read"->store.access(null)
                             "save"->store.access(args)
-                            "feed"->Feed.load(args)
+                            "feed"->Feed.load(args,xvAgent)
                             "sync"->LanSync.handle(args)
                             "download"->Downloads.request(this@MainActivity,args)
                             else->failure("input")
@@ -174,6 +198,7 @@ class MainActivity: Activity() {
     }
     override fun onCreate(saved:Bundle?){
         super.onCreate(saved)
+        EpRemovalJob.attach(this)
         Covers.initDisk(cacheDir)
         val frame=FrameLayout(this)
         frame.setBackgroundColor(0xff101115.toInt())
@@ -183,6 +208,13 @@ class MainActivity: Activity() {
             insets
         }
         frame.addView(web)
+        xv=XvBrowser(this,frame,{
+            if(web.url==index)web.evaluateJavascript("window.siteUI?.xvHub?.()",null)
+        },{url->
+            if(web.url==index)web.evaluateJavascript("window.siteUI?.xvFollow?.(${JSONObject.quote(url)})",null)
+        }){id->
+            if(web.url==index)web.evaluateJavascript("window.siteUI?.xvSelect?.(${JSONObject.quote(id)})",null)
+        }
         playback=Playback(this,frame,web)
         runCatching{connectivity.registerDefaultNetworkCallback(changes)}
         setContentView(frame)
@@ -215,9 +247,21 @@ class MainActivity: Activity() {
                 if(!r.isForMainFrame)return url.scheme!="https"&&url.scheme!="about"
                 if(url.toString()==index)return false
                 val host=url.host?:""
-                if(r.hasGesture()&&url.scheme=="https"&&url.userInfo==null&&(host=="pornhub.com"||host.endsWith(".pornhub.com")))
+                if(r.hasGesture()&&url.scheme=="https"&&url.userInfo==null&&(host=="pornhub.com"||host.endsWith(".pornhub.com")||host in listOf("www.eporner.com","www.xvideos.com")&&url.port in listOf(-1,443)))
                     runCatching{startActivity(Intent(Intent.ACTION_VIEW,url))}
                 return true
+            }
+            private fun xvFailure(view:WebView,r:WebResourceRequest,message:String){
+                if(view.url!=index||r.isForMainFrame)return
+                val url=r.url.toString()
+                if(!Regex("https://www[.]xvideos[.]com/embedframe/[a-zA-Z0-9_-]{1,80}").matches(url))return
+                view.evaluateJavascript("window.xvFailure?.(${JSONObject.quote(url)},${JSONObject.quote(message)})",null)
+            }
+            override fun onReceivedHttpError(view:WebView,r:WebResourceRequest,res:WebResourceResponse){
+                xvFailure(view,r,"HTTP ${res.statusCode}")
+            }
+            override fun onReceivedError(view:WebView,r:WebResourceRequest,error:WebResourceError){
+                xvFailure(view,r,"网络错误 ${error.errorCode}")
             }
             override fun onPageFinished(view:WebView,url:String){
                 if(url==index&&view.url==index)connect()
@@ -285,7 +329,7 @@ class MainActivity: Activity() {
     }
     @Deprecated("Activity back handling")
     override fun onBackPressed(){
-        if(playback.back())return
+        if(xv.back()||playback.back())return
         if(full!=null){web.webChromeClient?.onHideCustomView();return}
         web.evaluateJavascript("""(()=>{if(document.body.classList.contains('locked'))return false;const d=document.querySelector('dialog[open]');if(d){d.close();return true}
             if(window.mobileBack)return window.mobileBack()
@@ -300,16 +344,16 @@ class MainActivity: Activity() {
     override fun onPictureInPictureModeChanged(pip:Boolean,config:android.content.res.Configuration){
         super.onPictureInPictureModeChanged(pip,config);playback.pip(pip)
     }
-    override fun onStop(){playback.background();web.evaluateJavascript("window.pgoLock?.onBackground?.()",null);super.onStop()}
+    override fun onStop(){xv.close();playback.background();web.evaluateJavascript("window.pgoLock?.onBackground?.();window.xvBackground?.()",null);super.onStop()}
     override fun onStart(){super.onStart();playback.foreground();web.evaluateJavascript("window.pgoLock?.onForeground?.()",null)}
     override fun onPause(){if(!playback.keepsBackgroundAudio())web.onPause();super.onPause()}
     override fun onResume(){super.onResume();web.onResume()}
     override fun onDestroy(){
         runCatching{connectivity.unregisterNetworkCallback(changes)}
         LanSync.stop()
-        playback.destroy()
+        xv.close();playback.destroy()
         picker?.onReceiveValue(null);picker=null;port?.close();port=null
-        feeds.shutdownNow();disk.shutdown();web.destroy();super.onDestroy()
+        feeds.shutdownNow();disk.shutdown();web.destroy();EpRemovalJob.detach();super.onDestroy()
     }
 }
 

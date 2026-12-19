@@ -17,7 +17,7 @@ function showList(){
  if(homeNeedsReload&&!queued&&!personal&&!query&&!activeFilter)load('',1,sort.value,null,personalized);
 }
 function startPlayback(item){
- $('#downloadVideo').hidden=!platform.downloads||!item?.page;
+ $('#downloadVideo').hidden=!platform.downloads||!item?.page||!sites.get(item.site).capabilities.download;
  $('#cinema').hidden=false;
  currentItem=item;$('#starNow').hidden=!item;if($('#likeNow'))$('#likeNow').hidden=!item||prefs.private;if(item)remember(item);playing=true;showRail(item&&section!=='queue');$('#minimize').hidden=false;
  $('#miniName').textContent=item?.title||'本地播放';syncButtons();
@@ -35,18 +35,28 @@ function setMini(value){
  if(mini){showList();placeMini();restoreScroll(savedY)}
  else{
   savedY=scrollY;
+  if(currentItem&&sites.get(currentItem.site).capabilities.localRanking&&!$('#relatedPanel').hidden)renderPortalRelated(currentItem);
   $('#personal').hidden=true;$('#feed').hidden=$('#library').hidden=$('#queuePage').hidden=true;
   highlight(currentItem?'embed':'local');
   window.scrollTo(0,0);
  }
 }
 function stopPlayback(){
- playing=false;clear('discover');showList();restoreScroll(savedY);
+ if(window.pgoVertical?.inWebFeed?.())return window.pgoVertical.exit();
+ const target=mini?scrollY:savedY;
+ playing=false;clear('discover');showList();restoreScroll(target);
 }
 $('#minimize').onclick=()=>setMini(true);
 $('#expand').onclick=()=>setMini(false);
 $('#closeMini').onclick=stopPlayback;
-function indexOfItem(item){return queue.findIndex(i=>i.page===item?.page)}
+function indexOfItem(item){return queue.findIndex(i=>assetKey(i)===assetKey(item))}
+// Disabled sources stay in the queue. Navigation skips them without reordering it.
+function queueStep(from,step){
+ for(let i=from+step;i>=0&&i<queue.length;i+=step){
+  if(sites.allowed(queue[i].site||'ph'))return i;
+ }
+ return -1;
+}
 function setAdd(btn,item){
  const exists=indexOfItem(item)>=0;
  btn.item=item;btn.textContent=exists?'✓':'＋';
@@ -60,12 +70,13 @@ function syncButtons(){
  $('#save').textContent=indexOfItem(currentItem)<0?'＋ 加入队列':'✓ 移出队列';
  if($('#likeNow')){
   const likedNow=!!(currentItem&&window.pgoRecs?.isLiked?.(currentItem.page));
-  $('#likeNow').hidden=!currentItem||prefs.private;
+  $('#likeNow').hidden=!currentItem||prefs.private||!sites.belongs(currentItem)||!!sites.get(currentItem.site).capabilities.localDemo;
   $('#likeNow').textContent=likedNow?'♥ 已喜欢':'♡ 喜欢';
   $('#likeNow').classList.toggle('liked',likedNow);
  }
- $('#previousVideo').hidden=!playing||indexOfItem(currentItem)<1;
- const more=indexOfItem(currentItem)+1<queue.length;
+ const index=indexOfItem(currentItem);
+ $('#previousVideo').hidden=!playing||queueStep(index,-1)<0;
+ const more=queueStep(index,1)>=0;
  $('#nextVideo').hidden=$('#miniNext').hidden=!more;
  document.querySelectorAll('.add').forEach(b=>setAdd(b,b.item));
 }
@@ -77,30 +88,33 @@ function toggleQueue(item){
  syncButtons();if(section==='queue')renderQueue();
 }
 function playAt(n){
- const item=queue[n];if(item)openInput(item.page,item.raw);
+ const item=queue[n];if(!item)return;
+ if(!sites.allowed(item.site||'ph'))return notify('来源已停用，可在设置中重新启用');
+ openInput(item.page,{...item.raw,uid:item.uid,site:item.site||'ph'});
 }
 function renderQueue(){
- $('#queueGrid').replaceChildren(...queue.map(card));
+ $('#queueGrid').replaceChildren(...queue.map(assetCard));
  $('#queueHint').textContent=queue.length?'共 '+queue.length+' 部 · 按加入顺序排列，使用“下一部”切换。':'点击视频封面右上角的 ＋，把想看的视频放到这里。';
- $('#emptyQueue').disabled=$('#playFirst').disabled=!queue.length;
+ $('#emptyQueue').disabled=!queue.length;
+ $('#playFirst').disabled=queueStep(-1,1)<0;
 }
 $('#queue').onclick=()=>{section='queue';clear('discover');showList();window.scrollTo(0,0)};
 $('#save').onclick=()=>toggleQueue(currentItem);
 if($('#likeNow'))$('#likeNow').onclick=()=>{
- if(!currentItem||!window.pgoRecs?.toggleLike)return;
+ if(!currentItem||!sites.belongs(currentItem)||!window.pgoRecs?.toggleLike)return;
  const on=window.pgoRecs.toggleLike(currentItem);
  syncButtons();notify(on?'已喜欢 · 将提高此类内容推荐权重':'已取消喜欢');
 };
-$('#previousVideo').onclick=()=>playAt(indexOfItem(currentItem)-1);
-$('#playFirst').onclick=()=>playAt(0);
+$('#previousVideo').onclick=()=>playAt(queueStep(indexOfItem(currentItem),-1));
+$('#playFirst').onclick=()=>playAt(queueStep(-1,1));
 $('#miniNext').onclick=$('#nextVideo').onclick=()=>{
  const small=mini,y=scrollY;
- playAt(indexOfItem(currentItem)+1);
+ playAt(queueStep(indexOfItem(currentItem),1));
  if(small){setMini(true);window.scrollTo(0,y)}
 };
 $('#emptyQueue').onclick=()=>{
  if(queue.length&&window.confirm('清空已保存的播放队列？正在播放的视频会保留。')){
-  queue.length=0;persist();syncButtons();renderQueue();
+  queue.length=0;held=held.filter(x=>x.scope!=='queue');persist();syncButtons();renderQueue();
  }
 };
 platform.heartbeat();

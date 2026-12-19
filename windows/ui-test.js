@@ -9,7 +9,7 @@
   check($('.spotlight').offsetHeight>100,'Featured area');
   const firstHero=$('.spotlight h1').textContent;
   $('.heroDots button:last-child').click();
-  check($('.spotlight h1').textContent!==firstHero&&['Sky','Lake'].includes($('.spotlight h1').textContent),'Featured navigation');
+  check($('.spotlight h1').textContent!==firstHero&&['Sunset','Lake'].includes($('.spotlight h1').textContent),'Featured navigation');
   $('#privacy').click();check(!$('.spotlight').offsetHeight,'Private mode');$('#privacy').click();
   $('#fold').click();check(document.body.classList.contains('folded'),'Fold navigation');$('#fold').click();
   $('#settings').click();

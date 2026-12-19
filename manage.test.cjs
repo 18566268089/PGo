@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const noop=()=>{};
 let persisted=0;
 const env={
- TextEncoder,TextDecoder,btoa,atob,Uint8Array,Uint32Array,DataView,Array,Set,Map,JSON,Date,Math,Promise,Error,
+ URL,URLSearchParams,held:[],TextEncoder,TextDecoder,btoa,atob,Uint8Array,Uint32Array,DataView,Array,Set,Map,JSON,Date,Math,Promise,Error,
  setTimeout,clearTimeout,setInterval,clearInterval,
  crypto:crypto.webcrypto,
  window:{prompt:()=>null,confirm:()=>false},
@@ -21,7 +21,9 @@ const env={
  snapshot:()=>'{}',
  restore:noop,persist:()=>{persisted++},syncButtons:noop,applyPrefs:noop,renderPersonal:noop,savePrefs:noop,notify:noop
 };
-vm.runInNewContext(fs.readFileSync('shared/manage.js','utf8'),env);
+env.followingBySite={ph:env.following,eporner:[]};
+for(const name of [...require('./shared/modules.json').sites,'manage'])
+ vm.runInNewContext(fs.readFileSync('shared/'+name+'.js','utf8'),env);
 (async()=>{
  // 1. Bidirectional merge deduplication
  const res=env.window.pgoBackup.mergeData({

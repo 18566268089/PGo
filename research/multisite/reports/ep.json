@@ -1,0 +1,100 @@
+{
+  "time": "2026-12-18T23:14:49.9248226+08:00",
+  "weekly": {
+    "unique": 3,
+    "page": 1,
+    "fields": [
+      "id",
+      "title",
+      "keywords",
+      "views",
+      "rate",
+      "url",
+      "added",
+      "length_sec",
+      "length_min",
+      "embed",
+      "default_thumb",
+      "thumbs"
+    ],
+    "embedMatches": true,
+    "count": 3
+  },
+  "page2": {
+    "unique": 3,
+    "page": 2,
+    "overlap": 0,
+    "count": 3
+  },
+  "search": {
+    "unique": 3,
+    "page": 1,
+    "count": 3
+  },
+  "latest": {
+    "unique": 3,
+    "page": 1,
+    "count": 3
+  },
+  "rating": {
+    "unique": 3,
+    "page": 1,
+    "count": 3
+  },
+  "detail": {
+    "sameUrl": true,
+    "fields": [
+      "id",
+      "title",
+      "keywords",
+      "views",
+      "rate",
+      "url",
+      "added",
+      "length_sec",
+      "length_min",
+      "embed",
+      "default_thumb",
+      "thumbs"
+    ],
+    "match": true
+  },
+  "categories": {
+    "count": 84,
+    "fields": [
+      "count",
+      "categories"
+    ]
+  },
+  "people": {
+    "fields": [
+      "count",
+      "page",
+      "per_page",
+      "total_count",
+      "total_pages",
+      "pornstars"
+    ],
+    "count": 2
+  },
+  "removed": {
+    "error": "InvalidOperationException",
+    "reason": "request or schema",
+    "line": 4,
+    "status": null
+  },
+  "oembed": {
+    "matches": true,
+    "type": "video"
+  },
+  "cover": {
+    "type": "image/jpeg",
+    "framePolicy": "",
+    "status": 200
+  },
+  "frame": {
+    "type": "text/html; charset=utf-8",
+    "framePolicy": "",
+    "status": 200
+  }
+}

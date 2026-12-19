@@ -1,5 +1,5 @@
 ;(()=>{
- const pending=[],known=new Map();
+ const pending=[],known=new Map(),running=new Set(),previews=new Set();
  let active=0,pauseDetails=0;
  function pump(){
   while(active<4&&pending.length){
@@ -10,11 +10,17 @@
   }
  }
  window.pgoCovers=(poster,item,source,stat)=>{
-  pending.push({poster,item,source,stat});pump();
+  if(sites.allowed(item.site||'ph')){pending.push({poster,item,source,stat});pump()}
+ };
+ window.pgoCovers.cancelBrowse=()=>{
+  pending.length=0;
+  for(const ctrl of running)ctrl.abort();
+  running.clear();
+  for(const stop of previews)stop();
  };
  async function load({poster,item,source,stat}){
   const started=Date.now(),ctrl=new AbortController(),signal=ctrl.signal;
-  poster.cancelCover=()=>ctrl.abort();
+  running.add(ctrl);poster.cancelCover=()=>ctrl.abort();
   stat.state='加载中';stat.tries=0;
   const urls=[...new Set([known.get(item.page),...source.urls].filter(Boolean))];
   async function attempt(url,native=true){
@@ -26,7 +32,7 @@
    let blob;
    try{
     if(native){
-     const res=await platform.cover(url,task.signal,!prefs.private&&prefs.diskCovers!==false);
+     const res=await platform.cover(url,task.signal,item.site!=='eporner'&&!prefs.private&&prefs.diskCovers!==false);
      if(!res.ok){
       const code=res.headers.get('X-PGo-Cover')||'';
       stat.relay=/^(HTTP\d{3}|[a-zA-Z]{1,30})$/.test(code)?code:'请求失败';
@@ -60,15 +66,17 @@
     if(await attempt(url))return;
     if(['HTTP429','dns','tls','超时','timeout'].includes(stat.relay))break;
    }
-   if(urls.length&&stat.relay!=='HTTP429'&&await attempt(urls[0],false))return;
-   if(!signal.aborted&&Date.now()>=pauseDetails&&stat.relay!=='HTTP429'){
+   if(item.site==='eporner')return;
+   if(item.site!=='xv'&&urls.length&&stat.relay!=='HTTP429'&&await attempt(urls[0],false))return;
+   if(item.site!=='xv'&&!signal.aborted&&Date.now()>=pauseDetails&&stat.relay!=='HTTP429'){
     const timeout=setTimeout(()=>ctrl.abort(),8500);
     let data;
-    try{data=await platform.feed(new URLSearchParams({kind:'detail',value:videoKey(item.page)}),signal)}
+    try{data=await sites.get(item.site).getDetail(sites.get(item.site).videoKey(item.page),signal)}
     finally{clearTimeout(timeout)}
+    if(signal.aborted)return;
     if(/429/.test(data.error))pauseDetails=Date.now()+60000;
-    const d=data.video?.video||data.video||data.videos?.[0]?.video||data.videos?.[0]||data.data?.video;
-    if(d&&(!d.url||route(d.url.replace(/^http:/,'https:')).page===item.page)){
+    const d=sites.get(item.site).detailVideo(data,item.page);
+    if(d){
      const fresh=coverSources(d);
      stat.hosts=[...new Set([...stat.hosts,...fresh.hosts])];
      for(const url of fresh.urls){
@@ -78,8 +86,8 @@
     }
    }
   }catch{stat.relay||='详情失败'}
-  finally{stat.elapsed=Date.now()-started;poster.cancelCover=null}
-  if(!poster.isConnected)return;
+  finally{running.delete(ctrl);stat.elapsed=Date.now()-started;poster.cancelCover=null}
+  if(!poster.isConnected||signal.aborted)return;
   stat.state='失败';poster.title=stat.relay||'无可用封面';
   const retry=node('b','coverRetry','封面加载失败 · 重试');
   retry.onclick=e=>{
@@ -90,6 +98,7 @@
  }
  const previewCache=new Map();
  window.pgoPreview=(poster,item)=>{
+  if(item.site==='xv'&&!(item.covers?.previews?.length>=2))return;
   if(!item?.page)return;
   let holdTimer=0,stepTimer=0,ctrl=null,frameImg=null,previewVid=null,bar=null,fill=null,badge=null,blobUrl='',idx=0,running=false,scrubbing=false,suppressClick=false,touchStart=null,sessionId=0;
   function getFrames(){
@@ -98,11 +107,12 @@
    return Array.isArray(list)?list:[];
   }
   function getVideo(){
+   if(item.site==='eporner'||item.site==='xv')return '';
    const cached=previewCache.get(item.page);
    return cached?.video||item.previewVideo||'';
   }
   function stop(){
-   sessionId++;
+   previews.delete(stop);sessionId++;
    clearTimeout(holdTimer);clearTimeout(stepTimer);holdTimer=stepTimer=0;
    ctrl?.abort();ctrl=null;
    if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=''}
@@ -121,9 +131,18 @@
    ctrl=fetchCtrl;
    const t=setTimeout(()=>fetchCtrl.abort(),6000);
    try{
-    const data=await platform.feed(new URLSearchParams({kind:'detail',value:videoKey(item.page)}),fetchCtrl.signal);
+    if(item.site==='eporner'){
+     // Request detail only after a deliberate hold, never on every list card.
+     const detail=await sites.get(item.site).lookup(item.siteId,fetchCtrl.signal);
+     if(fetchCtrl.signal.aborted||sid!==sessionId||prefs.private||!sites.allowed(item.site))return [];
+     const result=detail.covers?.previews||[];
+     if(item.covers)item.covers.previews=result;
+     return result;
+    }
+    const data=await sites.get(item.site).getDetail(sites.get(item.site).videoKey(item.page),fetchCtrl.signal);
+    if(fetchCtrl.signal.aborted||sid!==sessionId)return [];
     if(/429/.test(data?.error||''))pauseDetails=Date.now()+60000;
-    const d=data?.video?.video||data?.video||data?.videos?.[0]?.video||data?.videos?.[0]||data?.data?.video;
+    const d=sites.get(item.site).detailVideo(data,item.page);
     if(d){
      const fresh=coverSources(d),vid=previewVideoUrl(d);
      frames=fresh.previews?.length>=2?fresh.previews:frames;
@@ -202,7 +221,8 @@
    v.play().catch(fail);
   }
   async function start(){
-   if(running||prefs.private||prefs.previewMode==='off'||!poster.isConnected)return;
+   if(running||prefs.private||prefs.previewMode==='off'||!poster.isConnected||!sites.allowed(item.site||'ph'))return;
+   previews.add(stop);
    const sid=++sessionId;
    running=true;
    poster.classList.add('previewing');

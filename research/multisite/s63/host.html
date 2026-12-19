@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>PGo · 本地嵌入测试</title>
+<style>
+body{background:#101115;color:#f4f4f5;font:16px/1.55 system-ui;margin:0 auto;padding:16px;max-width:640px}
+header{display:flex;align-items:center;justify-content:space-between}b{font-size:21px;color:#ffad58}small,p{color:#b9bfcd}h1{font-size:22px;margin:22px 0 8px}
+iframe{border:0;display:block;width:100%;aspect-ratio:16/9;background:#050608}
+button{font:inherit;color:inherit;border:1px solid #494c55;background:#1c1f26;padding:9px 16px;border-radius:24px}
+button[aria-pressed=true]{background:#ffad58;color:#161719;border-color:transparent}
+#state{color:#96e8c4;min-height:26px;margin-top:14px}#msg{font-size:13px;color:#aab1c1}
+nav{display:flex;gap:8px;margin:14px 0}
+</style>
+<header><b>PGo / S6.3</b><small>离线验证</small></header>
+<h1>跨来源播放器</h1>
+<nav><button id="normal">正常嵌入</button><button id="deny">禁止嵌入</button></nav>
+<div id="stage"></div><div id="state" aria-live="polite"></div><div id="msg"></div>
+<p>点画面中央开始。检查计时、暂停、继续和全屏返回。选择「禁止嵌入」时应无播放画面。</p>
+<small>视频由本地生成，不访问 XV。框架加载事件不能证明视频已播放。</small>
+<script>
+const originFrame='https://media.invalid';
+const stage=document.querySelector('#stage'),msg=document.querySelector('#msg'),statusLine=document.querySelector('#state');
+let timer,lastPlayer,expected,watchdog,accepted=false;
+const sites={get:()=>({id:'local',capabilities:{embed:true},lookup:true,route:()=>({url:expected})}),allowed:id=>id==='local'};
+/*PLAYER*/
+function show(blocked){
+ clearTimeout(timer);clearTimeout(watchdog);accepted=false;
+ stage.replaceChildren();statusLine.textContent='等待播放器就绪';
+ document.querySelector('#normal').setAttribute('aria-pressed',!blocked);
+ document.querySelector('#deny').setAttribute('aria-pressed',blocked);
+ expected=originFrame+(blocked?'/blocked':'/video');
+ webPlayer({site:'local',url:expected,page:expected});
+ stage.firstChild.title='本地测试播放器';
+ watchdog=setTimeout(()=>{if(!accepted)statusLine.textContent='未收到就绪信号，请核对画面'},3000);
+}
+addEventListener('message',e=>{
+ if(e.source!==stage.firstChild?.contentWindow||e.origin!==originFrame||typeof e.data!=='string')return;
+ accepted=true;statusLine.textContent=e.data;
+});
+document.querySelector('#normal').onclick=()=>show(false);
+document.querySelector('#deny').onclick=()=>show(true);
+show(false);
+</script></html>

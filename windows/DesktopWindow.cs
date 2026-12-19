@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Windows.Forms;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Diagnostics;
 
 // WebView2 COM callbacks. No script-visible host objects are installed.
@@ -40,18 +41,49 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
  static T Method<T>(IntPtr self,int slot) where T:class {
   return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(self),slot*IntPtr.Size),typeof(T));
  }
+ [DllImport("wintrust.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern uint WinVerifyTrust(IntPtr hwnd,ref Guid pgActionID,ref WinTrustData pWVTData);
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct WinTrustFileInfo {public uint cbStruct;public string pcwszFilePath;public IntPtr hFile;public IntPtr pgKnownSubject;}
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct WinTrustData {
+  public uint cbStruct;public IntPtr pPolicyCallbackData,pSIPClientData;
+  public uint dwUIChoice,fdwRevocationChecks,dwUnionChoice;
+  public IntPtr pFile;public uint dwStateAction;public IntPtr hWVTStateData;
+  public string pwszURLReference;public uint dwProvFlags,dwUIContext;
+ }
+ static bool TrustedMicrosoftDll(string file){
+  IntPtr infoPtr=IntPtr.Zero;
+  try{
+   var fi=new WinTrustFileInfo{cbStruct=(uint)Marshal.SizeOf(typeof(WinTrustFileInfo)),pcwszFilePath=file};
+   infoPtr=Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WinTrustFileInfo)));
+   Marshal.StructureToPtr(fi,infoPtr,false);
+   var wd=new WinTrustData{
+    cbStruct=(uint)Marshal.SizeOf(typeof(WinTrustData)),
+    dwUIChoice=2,fdwRevocationChecks=0,dwUnionChoice=1,pFile=infoPtr,dwStateAction=0,dwProvFlags=0x10
+   };
+   var action=new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+   if(WinVerifyTrust(IntPtr.Zero,ref action,ref wd)!=0)return false;
+   var cert=X509Certificate.CreateFromSignedFile(file);
+   return cert!=null&&cert.Subject!=null&&cert.Subject.IndexOf("CN=Microsoft Corporation",StringComparison.OrdinalIgnoreCase)>=0;
+  }catch{return false;}
+  finally{if(infoPtr!=IntPtr.Zero)Marshal.FreeHGlobal(infoPtr);}
+ }
  static IntPtr Loader(){
-  const string pin="CA0C39FD59FDEB1A77897245262FEF4BCC355AA7969B4272DCE8B8B7A72E8DF5";
+  var pins=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase){
+   "CA0C39FD59FDEB1A77897245262FEF4BCC355AA7969B4272DCE8B8B7A72E8DF5",
+   "585F89C90887782E28730F4E8A282A8726ED4722438ED62BF53EF12E4189E968"
+  };
   var files=new System.Collections.Generic.List<string>{Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"WebView2Loader.dll")};
   var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"AppData","Local","Microsoft","OneDrive");
   if(Directory.Exists(dir))foreach(var sub in Directory.GetDirectories(dir))files.Add(Path.Combine(sub,"WebView2Loader.dll"));
   foreach(string file in files)try{
    if(!File.Exists(file))continue;
+   bool trusted=false;
    using(var input=File.OpenRead(file))using(var sha=SHA256.Create()){
-    if(BitConverter.ToString(sha.ComputeHash(input)).Replace("-","")!=pin)continue;
-    var lib=LoadLibraryEx(file,IntPtr.Zero,0x800);
-    if(lib!=IntPtr.Zero)return GetProcAddress(lib,"CreateCoreWebView2EnvironmentWithOptions");
+    trusted=pins.Contains(BitConverter.ToString(sha.ComputeHash(input)).Replace("-",""));
    }
+   if(!trusted)trusted=TrustedMicrosoftDll(file);
+   if(!trusted)continue;
+   var lib=LoadLibraryEx(file,IntPtr.Zero,0x800);
+   if(lib!=IntPtr.Zero)return GetProcAddress(lib,"CreateCoreWebView2EnvironmentWithOptions");
   }catch(IOException){}catch(UnauthorizedAccessException){}
   return IntPtr.Zero;
  }
@@ -107,7 +139,7 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
  }
  public DesktopWindow(string url,bool test,bool inlineTest){
   address=url;smoke=test;inline=inlineTest;
-  Text="PGo 0.36.1 · Windows";BackColor=Color.FromArgb(15,16,20);
+  Text="PGo 0.46.0 · Windows";BackColor=Color.FromArgb(15,16,20);
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   FormBorderStyle=FormBorderStyle.None;
   var area=Screen.FromPoint(Cursor.Position).WorkingArea;

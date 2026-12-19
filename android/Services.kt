@@ -24,13 +24,16 @@ internal fun storageKey(alias:String):SecretKey {
         }
     }
 
-class StateStore(dir: File, name:String="collection.bin") {
+class StateStore(dir: File, name:String="collection-v2.bin") {
+    private val legacy = if (name == "collection-v2.bin") AtomicFile(File(dir, "collection.bin")) else null
     private val file = AtomicFile(File(dir, name))
     private val key by lazy {storageKey("pgo.collection.v1")}
     fun access(update: JSONObject?): JSONObject = synchronized(StateStore::class.java) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val state = if (!file.baseFile.exists()) JSONObject("""{"revision":"0","data":{}}""") else {
-            val bytes = file.readFully()
+        // Leave the encrypted v1 file intact, including until the first v2 commit succeeds.
+        val source = if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) file else legacy ?: file
+        val state = if (!source.baseFile.exists() && !File(source.baseFile.path + ".bak").exists()) JSONObject("""{"revision":"0","data":{}}""") else {
+            val bytes = source.readFully()
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
             JSONObject(String(cipher.doFinal(bytes, 12, bytes.size-12), Charsets.UTF_8))
         }
@@ -55,6 +58,7 @@ object Feed {
     private const val base = "https://www.pornhub.com/"
     private const val api = base+"webmasters/"
     fun address(a: JSONObject): String {
+        require(!a.has("site") || a.opt("site")=="ph")
         val kind = a.optString("kind")
         val v = a.optString("value").trim()
         when (kind) {
@@ -114,15 +118,21 @@ object Feed {
         return JSONObject().put("tags", org.json.JSONArray(index.names.subList(start, end)))
             .put("total", total).put("partial", index.partial).put("pageSize",TagDirectory.pageSize)
     }
-    fun load(args:JSONObject):JSONObject {
-        var url = URL(address(args))
+    fun load(args:JSONObject,xvAgent:String):JSONObject {
+        if(args.optString("site")=="xv")return XvFeed.load(args,xvAgent)
+        if(args.optString("site")=="eporner")return EpFeed.load(args)
+        val requested = URL(address(args))
+        var url = requested
+        var firstRedirect = 0
         val kind = args.optString("kind")
         val isTags = kind == "tags"
         val isCreator = kind == "creatorPage"
         val offset = args.optInt("offset", 0)
         if (isTags) tags(url.toString(), offset)?.let { return it }
         if (isCreator) creatorPages.get(url.toString())?.let { return JSONObject().put("html", it) }
-        repeat(3) {
+        val cookies = linkedMapOf("accessAgeDisclaimerPH" to "1")
+        var shortRetried = false
+        repeat(4) {
             val conn = url.openConnection() as HttpsURLConnection
             try {
                 conn.instanceFollowRedirects=false
@@ -131,14 +141,36 @@ object Feed {
                 conn.readTimeout=if(kind=="tags")20000 else 8000
                 val html=kind in listOf("profile","weeklyPage","creatorPage","searchPeople","searchChannels")
                 conn.useCaches=false
-                conn.setRequestProperty("Accept",if(html)"text/html" else "application/json, text/plain;q=0.8, */*;q=0.1")
-                conn.setRequestProperty("User-Agent","PGo/0.36.1")
+                if(html){
+                    conn.setRequestProperty("Accept","text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    conn.setRequestProperty("Accept-Language","en-US,en;q=0.9")
+                    conn.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36")
+                    conn.setRequestProperty("Cookie",cookies.entries.joinToString("; "){"${it.key}=${it.value}"})
+                }else{
+                    conn.setRequestProperty("Accept","application/json, text/plain;q=0.8, */*;q=0.1")
+                    conn.setRequestProperty("User-Agent","PGo/0.46.0")
+                }
                 val status=conn.responseCode
+                var gotCookie=false
+                conn.headerFields?.forEach { (k, vals) ->
+                    if(k!=null&&k.equals("Set-Cookie",true)){
+                        for(v in vals){
+                            val pair=v.substringBefore(';').trim()
+                            val eq=pair.indexOf('=')
+                            if(eq>0){
+                                val ck=pair.substring(0,eq).trim()
+                                val cv=pair.substring(eq+1).trim()
+                                if(ck.isNotEmpty()&&cookies[ck]!=cv){cookies[ck]=cv;gotCookie=true}
+                            }
+                        }
+                    }
+                }
                 if(status in 300..399 && kind=="profile"){
                     val target=URL(url,conn.getHeaderField("Location") ?: return failure("redirect"))
                     val safeHost=target.protocol=="https"&&(target.port==-1||target.port==443)&&target.host.equals("www.pornhub.com",true)&&target.userInfo==null
                     val safePath=Regex("""^/(model|users|pornstar|channels)/[\p{L}\p{N}_%-]{1,200}(?:/videos(?:/upload)?)?/?$""").matches(target.path)
                     if(!safeHost||!safePath)return failure("redirect")
+                    if(it==0) firstRedirect=status
                     url=target
                     return@repeat
                 }
@@ -159,8 +191,10 @@ object Feed {
                     }
                     buf.toString().trim().removePrefix("\uFEFF").trimStart()
                 }
-                if(kind=="profile")return JSONObject().put("html",body)
-                    .put("tab",if(url.path.endsWith("/upload"))"uploads" else "videos")
+                if(kind=="profile"&&body.length<4096&&!shortRetried&&(gotCookie||it==0)){
+                    shortRetried=true
+                    return@repeat
+                }
                 val shape=when {
                     body.isEmpty()->"empty"
                     body.startsWith("<")->"html"
@@ -169,6 +203,19 @@ object Feed {
                 }
                 if(shape=="html"&&Regex("""<title[^>]*>[^<]*(just a moment|access denied|verify your age|age verification|captcha|验证年龄|访问受限)|id=["']challenge-form["']""",RegexOption.IGNORE_CASE).containsMatchIn(body))
                     return failure("verification")
+                if(kind=="profile"){
+                    val path=url.path.trimEnd('/')
+                    val tab=when {
+                        path.endsWith("/videos/upload")->"uploads"
+                        path.endsWith("/videos")->"videos"
+                        else->"overview"
+                    }
+                    val sameProfile=path.split('/').take(3)==requested.path.split('/').take(3)
+                    return JSONObject().put("html",body).put("nonHtml",shape!="html")
+                        .put("redirected",it>0).put("redirectStatus",firstRedirect)
+                        .put("sameProfile",sameProfile)
+                        .put("finalTab",tab).put("tab",if(tab=="uploads")"uploads" else "videos")
+                }
                 if(html&&shape=="html"){
                     if(isCreator)creatorPages.put(url.toString(),body)
                     return JSONObject().put("html",body)
@@ -194,6 +241,7 @@ object LanSync {
     private var beacon: java.net.DatagramSocket? = null
     private var pairingCode = ""
     private var localSnapshot = "{}"
+    private var legacyPeer = false
     private var incomingSnapshot: String? = null
     private var bindAddr = ""
     private var expiresAt = 0L
@@ -223,7 +271,7 @@ object LanSync {
     private fun stopLocked() {
         runCatching { server?.close() }
         runCatching { beacon?.close() }
-        server = null; beacon = null; pairingCode = ""; bindAddr = ""; expiresAt = 0L; incomingSnapshot = null
+        server = null; beacon = null; pairingCode = ""; bindAddr = ""; expiresAt = 0L; incomingSnapshot = null; legacyPeer = false
     }
     fun stop() { synchronized(gate) { stopLocked() } }
     private fun writeHttp(out: java.io.OutputStream, status: Int, body: String) {
@@ -245,7 +293,11 @@ object LanSync {
                 }
                 val h = head.toString()
                 val line = h.substringBefore("\r\n").split(" ")
-                if (line.size != 3 || line[0] != "POST" || line[1] != "/sync") {
+                if (line.size != 3 || line[0] != "POST" || line[1] != "/sync/v2") {
+                    if (line.getOrNull(1) == "/sync") {
+                        synchronized(gate) { legacyPeer = true }
+                        writeHttp(out, 426, """{"error":"同步版本不兼容，请升级两端 PGo"}"""); return
+                    }
                     writeHttp(out, 404, """{"error":"not_found"}"""); return
                 }
                 val codeMatch = Regex("""(?im)^X-PGo-Sync-Code:\s*(\d{6})\r?$""").find(h)
@@ -333,6 +385,7 @@ object LanSync {
             val inc = incomingSnapshot
             incomingSnapshot = null
             return JSONObject().put("active", server != null).put("addr", bindAddr).put("code", pairingCode).apply {
+                if (legacyPeer) { put("legacyPeer", true); legacyPeer = false }
                 if (inc != null) put("incoming", inc)
             }
         }
@@ -401,7 +454,7 @@ object LanSync {
             sock.connect(java.net.InetSocketAddress(host, port), 5000)
             sock.soTimeout = 10000
             val out = sock.getOutputStream()
-            val header = "POST /sync HTTP/1.1\r\nHost: $addr\r\nX-PGo-Sync-Code: $code\r\nContent-Type: application/json\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+            val header = "POST /sync/v2 HTTP/1.1\r\nHost: $addr\r\nX-PGo-Sync-Code: $code\r\nContent-Type: application/json\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
             out.write(header.toByteArray(Charsets.US_ASCII))
             out.write(payload)
             out.flush()
@@ -411,6 +464,7 @@ object LanSync {
             if (split < 0) return failure("电脑端响应无效")
             val statusLine = text.substringBefore("\r\n")
             val body = text.substring(split + 4)
+            if (statusLine.contains(" 404 ") || statusLine.contains(" 426 ")) return failure("同步版本不兼容，请升级两端 PGo")
             if (!statusLine.contains(" 200 ")) {
                 val err = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
                 return failure(err.ifEmpty { "同步被拒绝 ($statusLine)" })

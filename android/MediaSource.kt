@@ -7,22 +7,19 @@ import org.json.JSONArray
 import org.json.JSONTokener
 import android.media.*
 
-class Transfer(val id:String,val report:(String)->Unit){
+class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
+    init{require(MediaPolicy.native(site,id)){"不支持此来源的原生媒体"}}
     @Volatile var stopped=false
     @Volatile private var connection:HttpsURLConnection?=null
     fun stop(){ stopped=true; val c=connection; if(c!=null)Thread{c.disconnect()}.start() }
     fun checkActive(){if(stopped)throw InterruptedIOException()}
     private val page="https://www.pornhub.com/view_video.php?viewkey="+id
-    fun allowed(u:URL):Boolean {
-        val host=u.host.lowercase()
-        return u.protocol=="https" && u.port in listOf(-1,443) && u.userInfo==null &&
-            listOf("pornhub.com","phncdn.com","phprcdn.com","pornhub.org").any{host==it||host.endsWith("."+it)}
-    }
-    private fun <T> read(start:URL,offset:Long=0,validator:String="",gzip:Boolean=false,use:(HttpsURLConnection)->T):T {
+    fun allowed(u:URL)=MediaPolicy.allowed(site,u)
+    private fun <T> read(start:URL,offset:Long=0,validator:String="",gzip:Boolean=false,pageOnly:Boolean=false,use:(HttpsURLConnection)->T):T {
         var u=start
         repeat(5){
             checkActive()
-            require(allowed(u)){"不支持此媒体域名"}
+            require(MediaPolicy.allowed(site,u,pageOnly)){"不支持此媒体域名"}
             val c=u.openConnection() as HttpsURLConnection
             connection=c
             try{
@@ -45,7 +42,7 @@ class Transfer(val id:String,val report:(String)->Unit){
         }
         error("来源跳转次数过多")
     }
-    private fun text(u:URL)=read(u,gzip=true){c->body(c)}
+    private fun text(u:URL,pageOnly:Boolean=false)=read(u,gzip=true,pageOnly=pageOnly){c->body(c)}
     private fun body(c:HttpsURLConnection):String {
         val result=StringBuilder()
         c.inputStream.bufferedReader().use{r->
@@ -70,7 +67,7 @@ class Transfer(val id:String,val report:(String)->Unit){
         val list=mutableListOf<Source>()
         val visited=mutableSetOf<String>()
         for(address in listOf("https://www.pornhub.com/embed/"+id,page)){
-            val html=try{text(URL(address))}catch(e:Exception){if(address!=page)continue else throw e}
+            val html=try{text(URL(address),pageOnly=true)}catch(e:Exception){if(address!=page)continue else throw e}
             for(match in Regex("""["']mediaDefinitions["']\s*:\s*(?=\[)""").findAll(html).take(1)){
                 val rows=runCatching{JSONTokener(html.substring(match.range.last+1)).nextValue() as JSONArray}.getOrNull()?:continue
                 for(i in 0 until minOf(rows.length(),60)){
@@ -122,7 +119,7 @@ class Transfer(val id:String,val report:(String)->Unit){
             }
         }
         for(address in listOf("https://www.pornhub.com/embed/"+id,page)){
-            val html=try{text(URL(address))}catch(e:Exception){if(address!=page)continue else throw e}
+            val html=try{text(URL(address),pageOnly=true)}catch(e:Exception){if(address!=page)continue else throw e}
             for(match in Regex("""["']mediaDefinitions["']\s*:\s*(?=\[)""").findAll(html).take(1)){
                 val json=runCatching{JSONTokener(html.substring(match.range.last+1)).nextValue() as JSONArray}.getOrNull()
                 if(json!=null)definitions(json)
@@ -204,6 +201,7 @@ class Transfer(val id:String,val report:(String)->Unit){
     private fun fetchTrack(url:URL,part:File,state:File,prefix:String,base:Int,span:Int,label:String){
         val previous=if(state.exists())state.readText() else ""
         val segments=hls.segments(url)
+        require(segments.all(::allowed)){"分片来源无效"}
         val fingerprint=java.security.MessageDigest.getInstance("SHA-256")
         for(segment in segments)fingerprint.update((segment.host+segment.path+"\n").toByteArray())
         val key=prefix+segments.size+":"+java.util.Base64.getEncoder().encodeToString(fingerprint.digest())+":"
