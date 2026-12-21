@@ -9,8 +9,25 @@ internal fun xvFreshPath(number:Int):String {
     return "/new/$number"
 }
 
+// Keep the one-segment channel exclusions in sync with xvReserved in shared/library.js.
+private val xvReservedChannel=Regex("videos?(?:[0-9_-].*)?|new|best|search(?:-video)?|embed(?:frame)?|channels?|profiles?(?:list)?|models?|pornstars?(?:-index)?|categories|verified|tags?|c|home|account|login|logout|register|signup|premium|live|playlists?|upload|uploads|favorites|favourites|videos-i-like|subscriptions|settings|users?|members?|api|support|help|terms|legal|privacy|redirect|report|contact|about|rss|feed|index",RegexOption.IGNORE_CASE)
+private val xvPublisher=Regex("(?:(?:profiles|channels|models)/)?[A-Za-z0-9_-]{1,128}")
+private val xvWorksTab=Regex("/(?:videos|uploads)/?")
+private val xvNext=Regex("""(?:/(?:videos|uploads)(?:/(?:latest|new|best))?)?(?:/([1-9][0-9]{0,2})/?|/?\?(?:page|p)=([1-9][0-9]{0,2}))""")
+// Only a public profile and a narrowly typed pagination suffix can cross the bridge.
+internal fun xvPublisherPath(profile:String,page:Int,suffix:String):String {
+    require(xvPublisher.matches(profile)&&page in 1..999)
+    if('/' !in profile)require(!xvReservedChannel.matches(profile)&&profile.any{it.isLetter()})
+    if(page==1)require(suffix.isEmpty()||xvWorksTab.matches(suffix)) else {
+        val match=requireNotNull(xvNext.matchEntire(suffix))
+        val number=match.groupValues[1].ifEmpty{match.groupValues[2]}.toInt()
+        require(number==page||number==page-1)
+    }
+    return "/$profile$suffix"
+}
+
 // Keep redirect state request-local. Never include path, query or credentials in diagnostics.
-internal class XvRedirects(start:String,private val allowLatest:Boolean=false) {
+internal class XvRedirects(start:String,private val allowLatest:Boolean=false,private val preservePage:Boolean=false) {
     var current:URI=URI(start)
         private set
     // Per-host jars exist only for the lifetime of this single listing request.
@@ -71,6 +88,8 @@ internal class XvRedirects(start:String,private val allowLatest:Boolean=false) {
         val path=target.rawPath.orEmpty().ifEmpty{"/"}
         if(!path.startsWith('/'))return "跳转路径无效"
         val next=URI("https://"+host+path+(target.rawQuery?.let{"?"+it}?:""))
+        if(preservePage&&(next.rawPath.removeSuffix("/")!=current.rawPath.removeSuffix("/")||
+                    next.rawQuery!=current.rawQuery))return "已拒绝更改人物或分页的跳转"
         destination=(if(upgrade)"HTTP " else "HTTPS ")+describe(next)
         if(setCookies.isNotEmpty()){
             val jar=jars.getOrPut(current.host.lowercase()){CookieManager()}

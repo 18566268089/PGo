@@ -7,12 +7,27 @@ import org.json.JSONObject
 
 internal object EpFeed {
     private val videoId=Regex("[a-zA-Z0-9]{1,80}")
+    private val publisher=Regex("(?:profile|channel)/[A-Za-z0-9_-]{1,128}")
+    private val sections=listOf("","videos/","uploads/","uploaded-videos/")
     private var retryAt=0L
     private var retryStatus=503
+    // Only follow page links from the same member/channel's public videos section.
+    // Never interpret a URL or arbitrary query string supplied by the WebView.
+    private fun publisherAddress(a:JSONObject):String {
+        val profile=a.getString("value").also{require(publisher.matches(it))}
+        val page=a.getString("page").also{require(it.matches(Regex("[1-9][0-9]{0,2}")))}
+        val path=a.optString("path")
+        require(sections.any { section ->
+            if(page=="1")path==section
+            else path==section+page+"/"||path==section+page||path==section+"?page="+page||path==section+"?p="+page
+        })
+        return "https://www.eporner.com/"+profile+"/"+path
+    }
     fun address(a:JSONObject):String {
         val params=linkedMapOf<String,String>()
         val value=a.optString("value")
         val path=when(a.getString("kind")){
+            "publisher"->return publisherAddress(a)
             "categories"->"categories"
             "performers"->{
                 params["page"]=a.getInt("page").also{require(it in 1..100000)}.toString()
@@ -74,7 +89,8 @@ internal object EpFeed {
             conn.instanceFollowRedirects=false
             conn.useCaches=false
             conn.connectTimeout=5500;conn.readTimeout=10000
-            conn.setRequestProperty("Accept","application/json")
+            val html=a.getString("kind")=="publisher"
+            conn.setRequestProperty("Accept",if(html)"text/html,application/xhtml+xml" else "application/json")
             val status=conn.responseCode
             if(status==503||status==429){
                 val now=System.currentTimeMillis()
@@ -85,6 +101,8 @@ internal object EpFeed {
                 return cooldown()
             }
             if(status!=200)return failure("EP HTTP $status")
+            if(html&&conn.contentType?.substringBefore(';')?.trim()?.lowercase() !in listOf("text/html","application/xhtml+xml"))
+                return failure("EP 主页返回格式无效")
             val body=StringBuilder()
             conn.inputStream.bufferedReader().use{reader->
                 val buf=CharArray(8192)
@@ -95,6 +113,8 @@ internal object EpFeed {
                     body.append(buf,0,n)
                 }
             }
+            if(html)return JSONObject().put("site","eporner").put("profile",a.getString("value"))
+                .put("page",a.getInt("page")).put("path",a.optString("path")).put("html",body.toString())
             if(body.toString().trim()=="[]")return failure("EP 视频暂不可用")
             return JSONObject(body.toString()).put("site","eporner").put("cacheSeconds",cacheSeconds(conn))
         }catch(e:Exception){return failure("EP 请求失败")}

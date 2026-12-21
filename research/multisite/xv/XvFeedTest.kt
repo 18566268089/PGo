@@ -54,6 +54,39 @@ fun main(){
     check(requests==listOf("/?k=private-query&p=1"))
     read("category",2,"Sample-23")
     check(requests==listOf("/c/Sample-23/1"))
+    for(profile in listOf("profiles/studio","channels/studio","models/studio","studio-23")){
+        check(read("publisher",1,profile).getString("trace").contains(profile).not())
+        check(requests==listOf("/$profile"))
+        for(tab in listOf("/uploads/","/videos")){
+            check(xvPublisherPath(profile,1,tab)=="/$profile$tab")
+        }
+        for(tab in listOf("/likes","/videos?private","/uploads/1","//videos","/other/videos")){
+            check(runCatching{xvPublisherPath(profile,1,tab)}.isFailure)
+        }
+        for(suffix in listOf("/videos/1","/uploads/latest/1/","?page=2","/?p=1")){
+            check(xvPublisherPath(profile,2,suffix)=="/$profile$suffix")
+        }
+    }
+    for(bad in listOf("","profiles/no/extra","../profiles/name","login","account","channels","videos","video123","200",
+                      "https://outside.invalid","channels/wrong?private","profiles/%2e","/profiles/valid","profiles/one#x")){
+        check(runCatching{xvPublisherPath(bad,1,"")}.isFailure)
+    }
+    for(bad in listOf("/3","/?p=1&token=fake","/uploads/../other","?page=0","/videos/2?x","/likes/2","/videos/2#x")){
+        check(runCatching{xvPublisherPath("profiles/studio",2,bad)}.isFailure)
+    }
+    val author=XvRedirects("https://www.xvideos.com/profiles/studio",preservePage=true)
+    check(author.follow("https://www.xvideos2.com/profiles/studio/")==null)
+    for(wrong in listOf("/profiles/other","/channels/studio","/profiles/studio/videos/1","/?k=private","/")){
+        check(author.follow(wrong)!=null)
+        check(author.current.path=="/profiles/studio/")
+        check(!author.destination.contains("studio"))
+    }
+    overrideStatus=302
+    val mismatch=read("publisher",1,"profiles/studio")
+    check(mismatch.getString("error").contains("已拒绝"))
+    check(requests==listOf("/profiles/studio"))
+    overrideStatus=429
+    check(read("publisher",1,"profiles/studio").getInt("retryAfter")>0)
     for(status in listOf(302,404)){
         overrideStatus=status
         val result=read("home",4)
@@ -61,5 +94,5 @@ fun main(){
         check(result.getString("error").contains("HTTP $status"))
         check(result.getString("trace").contains("HTTP $status"))
     }
-    println("PASS XV native home pages 1-5, fresh pages 1-3, search, category, redirect reset and 404")
+    println("PASS XV native home pages 1-5, fresh pages 1-3, search, category, publisher paths, redirect isolation and 404")
 }

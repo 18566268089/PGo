@@ -44,6 +44,7 @@ function toggleFollow(f){
   const record=normalizeSiteFollow(f);
   const n=record?following.findIndex(x=>matchesSiteFollow(x,record)):following.indexOf(f);
   if(n<0)return saveSiteFollow(record);
+  window.pgoSiteFollows?.activity?.forget(following[n]);
   following.splice(n,1);persist();return;
  }
  if(!(f.author||f.kind==='stars[]'))return;
@@ -74,15 +75,19 @@ async function openFollowingUpdates(){
  });
  if(!live()||section!=='followingFeed')return;
  $('#loading').hidden=true;
- listCache={all:res.items};
- grid.replaceChildren(...res.items.map((item,i)=>{
-  const tile=card(item,i<4);
-  if(item.isNew)tile.classList.add('newRelease');
-  return tile;
- }));
- syncButtons();
- note.textContent=res.items.length?'已检查 '+res.checked+' 位关注作者 · 共 '+res.items.length+' 条作品'+(res.newCount?' · 其中 '+res.newCount+' 条新发布':'')+(res.limited?'（触发限流，已暂停后续检查）':''):
+ const summary=res.items.length?'已检查 '+res.checked+' 位关注作者 · 共 '+res.items.length+' 条作品'+(res.newCount?' · 其中 '+res.newCount+' 条新发布':'')+(res.limited?'（触发限流，已暂停后续检查）':''):
   '暂未获取到关注作者的最新作品'+(res.limited?'（源站限流，请稍后再试）':'');
+ listCache={all:res.items,render(){
+  const shown=res.items.filter(item=>!hiddenByAdvancedFilter(item));
+  grid.replaceChildren(...shown.map((item,i)=>{
+   const tile=card(item,i<4);
+   if(item.isNew)tile.classList.add('newRelease');
+   return tile;
+  }));
+  syncButtons();
+  note.textContent=summary+(shown.length!==res.items.length?' · 筛选后 '+shown.length+' 条':'');
+ }};
+ renderFilteredList();
 }
 function savedDialog(people){
  if(prefs.private)return;
@@ -134,10 +139,11 @@ function signals(raw={}){
  }
  if(raw.site==='xv'){
   const author=raw.author?.site==='xv'?normalizeSiteFollow({...raw.author,links:undefined}):null;
-  return {tags:short('tags[]'),categories:short('categories[]'),author:author?.author?author:undefined,publish_date:raw.publish_date,quality:raw.quality,hd:raw.hd};
+  const cast=raw.performers?.length&&sites.get('xv').performers?.(raw);
+  return {tags:short('tags[]'),categories:short('categories[]'),author:author?.author?author:undefined,performers:cast?.length?cast:undefined,publish_date:raw.publish_date,quality:raw.quality,hd:raw.hd};
  }
  const f=owner(raw);
- return {tags:short('tags[]'),categories:short('categories[]'),pornstars:short('stars[]'),author:window.pgoCredits&&f?window.pgoCredits.pack(f):f?.value};
+ return {tags:short('tags[]'),categories:short('categories[]'),pornstars:short('stars[]'),author:f?sites.get('ph').credits.pack(f):undefined};
 }
 function rankLocal(items){
  if(prefs.private)return items;

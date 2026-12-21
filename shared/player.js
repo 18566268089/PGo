@@ -11,13 +11,14 @@ function openInput(link,summary){
  const r=site.route(link||input.value.trim());
  if(r.search){rememberSearch(input.value.trim());load(input.value.trim(),1,'relevance');return}
  const native=site.capabilities.nativePlayback&&window.pgoVideo;
+ const requestedAt=Date.now();
  if(site.capabilities.directEmbed)summary={...summary,title:summary?.title||'XV · '+r.siteId};
  if(!native&&!site.capabilities.localDemo&&(!site.capabilities.embed||!r.url))throw Error('此来源暂无可用播放器');
  if(summary&&(summary.uid!==undefined&&summary.uid!==r.uid||summary.siteId!==undefined&&summary.siteId!==r.siteId))throw Error('视频来源不匹配');
  summary={title:'链接视频',...summary,site:r.site,siteId:r.siteId,uid:r.uid,url:r.page};
  if(stage.hidden||mini)savedY=scrollY;
  window.scrollTo(0,0);
- clear('embed');startPlayback({site:r.site,siteId:r.siteId,uid:r.uid,page:r.page,raw:summary,thumb:summary.thumb||'',title:summary.title});
+ clear('embed',r.page);startPlayback({site:r.site,siteId:r.siteId,uid:r.uid,page:r.page,raw:summary,thumb:summary.thumb||'',title:summary.title});
  if(site.capabilities.localDemo){
   const v=document.createElement('video');v.autoplay=true;v.muted=true;v.controls=true;
   stage.append(v);msg.textContent='本地模拟播放 · 无远程媒体';
@@ -31,17 +32,19 @@ function openInput(link,summary){
   for(const kind of ['categories[]','tags[]'])for(const value of site.names(summary,kind).slice(0,10)){
    chip($('#facets'),{site:site.id,kind,label:labels[kind],value});
   }
-  $('#detailState').textContent='XV 嵌入播放器 · 请在画面内点击播放';
+  $('#detailState').textContent='XV · 正在请求自动播放';
   window.pgoSiteFollows?.renderCreators(currentItem);
-  webPlayer(r);return;
+  if(native)window.pgoVideo.open(r,requestedAt);else webPlayer(r);
+  return;
  }
- if(site.lookup){openOfficial(site,r);return}
+ if(site.lookup){openOfficial(site,r,requestedAt);return}
  if(native){window.pgoVideo.open(r);details(r,summary);return}
  webPlayer(r);details(r,summary);
  }catch(e){notify(e.message)}
 }
-async function openOfficial(site,r){
+async function openOfficial(site,r,requestedAt){
  const serial=detailId,live=()=>serial===detailId&&currentItem?.uid===r.uid;
+ lastPlayer='EP 核对视频状态中';
  const back=node('a','epBack','Eporner 原页 ↗');back.href=r.page;back.target='_blank';back.rel='noopener noreferrer';
  stage.after(back);
  const status=node('div','epLoading','正在核对 EP 视频状态…');stage.replaceChildren(status);
@@ -58,45 +61,81 @@ async function openOfficial(site,r){
   window.pgoVertical?.onMetaUpdated?.(item);
   $('#title').textContent=$('#miniName').textContent=item.title;
   $('#meta').textContent=[item.duration,Number.isFinite(item.views)?item.views+' 次播放':'',item.raw.rating?'评分 '+item.raw.rating+' / 5':'',item.raw.publish_date,item.raw.quality].filter(Boolean).join(' · ');
-  $('#detailState').textContent='Eporner 官方播放器 · 请在画面内点击播放';
+  $('#detailState').textContent='EP · 正在请求自动播放';
   window.pgoSiteFollows?.renderCreators(item);
   for(const value of site.names(item.raw,'categories[]').slice(0,6))chip($('#facets'),{site:site.id,kind:'categories[]',label:'分类',value});
   for(const value of site.names(item.raw,'tags[]').slice(0,10))chip($('#facets'),{site:site.id,kind:'tags[]',label:'关键词',value});
   const idx=indexOfItem(item);if(idx>=0)queue[idx]=item;
-  refreshSaved(item);syncButtons();stage.replaceChildren();webPlayer(site.route(item.page));
+  refreshSaved(item);syncButtons();stage.replaceChildren();
+  const route=site.route(item.page);
+  if(site.capabilities.nativePlayback&&window.pgoVideo){
+   if(document.hidden||document.body.classList.contains('locked')){showEmbedRetry('已暂停');return}
+   window.pgoVideo.open(route,requestedAt);
+  }else webPlayer(route);
   if(!$('#relatedPanel').hidden)renderPortalRelated(item);
  }catch{
   if(!live())return;
+  window.pgoVideo?.close();
+  lastPlayer='EP 视频状态核对失败';
+  window.pgoVertical?.useWeb?.(r.uid);
   epMaintenance.checkOne(r.siteId);
   status.textContent='无法核对 EP 视频，可能已下架或网络不可用。';
   const retry=node('button','primary','重试');retry.onclick=()=>{if(live())openInput(r.page,currentItem.raw)};
   status.append(retry);
  }
 }
-window.xvBackground=()=>{
- if(currentItem?.site==='xv'&&stage.querySelector('iframe'))window.xvFailure(stage.querySelector('iframe').src,'已在后台停止');
-};
-window.xvFailure=(url,reason)=>{
- const frame=stage.querySelector('iframe');
- if(currentItem?.site!=='xv'||frame?.src!==url)return;
- clearTimeout(timer);frame.onload=null;lastPlayer=reason;
- const retry=node('button','primary','重新加载');
+function showEmbedRetry(reason,fallback=''){
  const item=currentItem;
+ window.pgoVideo?.close();
+ window.pgoVertical?.useWeb?.(item.uid);
+ const label=sites.get(item.site).shortName;
+ const retry=node('button','primary','重新加载');
  retry.onclick=()=>{if(currentItem===item)openInput(item.page,item.raw)};
- const error=node('div','epLoading','XV 嵌入页 '+reason+' ');
- error.append(retry);stage.replaceChildren(error);msg.textContent='XV · '+reason;
+ const error=node('div','epLoading',label+' 嵌入页 '+reason+' ');
+ error.append(retry);stage.replaceChildren(error);msg.textContent=$('#detailState').textContent=label+' · '+reason;
+ lastPlayer=fallback+reason;
+}
+window.embedBackground=()=>{
+ if(!playing||!['eporner','xv'].includes(currentItem?.site)||window.pgoVideo?.isNative?.())return;
+ // Invalidate even a pending EP lookup so a late reply cannot start in the background.
+ ++detailId;clearTimeout(timer);showEmbedRetry('已在后台停止');
 };
-function webPlayer(r){
+window.embedFailure=(url,reason)=>{
+ const frame=stage.querySelector('iframe');
+ if(!['eporner','xv'].includes(currentItem?.site)||!frame||frame.src!==url)return;
+ clearTimeout(timer);frame.onload=null;
+ // Retry the canonical URL once on a rejected parameter, never on a denial or a rate limit.
+ if(frame.pgoAuto&&/^HTTP (400|404|422)$/.test(reason)){
+  const route=sites.get(currentItem.site).route(currentItem.page);
+  stage.replaceChildren();webPlayer(route,false,frame.pgoFallback);return;
+ }
+ showEmbedRetry(reason,frame.pgoFallback);
+};
+function webPlayer(r,requestAuto=true,fallback=''){
  const site=sites.get(r.site);
  if(!sites.allowed(site.id)||!site.capabilities.embed||!r.url||site.route(r.page).url!==r.url){msg.textContent='此来源暂无可用嵌入播放器';return}
- const openedAt=Date.now();lastPlayer='加载中';
+ const portalEmbed=r.site==='eporner'||r.site==='xv';
+ if(portalEmbed)window.pgoVertical?.useWeb?.(r.uid);
+ if(portalEmbed&&(document.hidden||document.body.classList.contains('locked'))){showEmbedRetry('已暂停',fallback);return}
+ const openedAt=Date.now();lastPlayer=fallback+'加载中';
  const f=document.createElement('iframe');f.loading='eager';f.fetchPriority='high';f.title='官方嵌入播放器';f.allow='fullscreen; picture-in-picture';f.allowFullscreen=true;
+ f.pgoFallback=fallback;
  msg.textContent='正在请求官方播放器…';
- timer=setTimeout(()=>{lastPlayer='超过15秒';if(site.capabilities.directEmbed){$('#detailState').textContent='加载已超过 15 秒，请检查网络或返回重试'}msg.textContent='嵌入页加载已超过 15 秒，可打开原页对比。'},15000);
- f.onload=()=>{if(f.isConnected){clearTimeout(timer);lastPlayer=(Date.now()-openedAt)+'ms';if(site.capabilities.directEmbed)$('#detailState').textContent='XV 嵌入页已响应 · 请在画面内点击播放';msg.textContent='嵌入页响应 '+lastPlayer+' · 不含视频缓冲时间'}};
+ timer=setTimeout(()=>{lastPlayer=fallback+'超过15秒';if(site.capabilities.directEmbed){$('#detailState').textContent='加载已超过 15 秒，请检查网络或返回重试'}msg.textContent='嵌入页加载已超过 15 秒，可打开原页对比。'},15000);
+ f.onload=()=>{if(f.isConnected){
+  clearTimeout(timer);
+  lastPlayer=fallback+(Date.now()-openedAt)+'ms'+(portalEmbed?(f.pgoAuto?' · 已请求自动播放':' · 原地址重试'):'');
+  if(portalEmbed)$('#detailState').textContent=site.shortName+' 官方播放器 · '+(f.pgoAuto?'若未自动播放，请轻点画面':'请轻点画面播放');
+  msg.textContent='嵌入页响应 '+lastPlayer+' · 不含视频缓冲时间';
+ }};
  if(site.lookup){f.allow='fullscreen; xr-spatial-tracking';f.scrolling='no'}
  if(site.capabilities.directEmbed)f.referrerPolicy='no-referrer';
- f.src=r.url;stage.append(f);if(!site.lookup&&!site.capabilities.directEmbed)controls(f,false);
+ // Keep input, API validation and saved URLs canonical. Only add a fixed hint
+ // to a validated embed, never pass through user-provided parameters.
+ f.pgoAuto=portalEmbed&&requestAuto;
+ if(f.pgoAuto)f.allow="autoplay 'src'; "+f.allow;
+ f.src=r.url+(f.pgoAuto?'?autoplay=1':'');
+ stage.append(f);if(!site.lookup&&!site.capabilities.directEmbed)controls(f,false);
 }
 $('form').onsubmit=e=>{e.preventDefault();openInput()};
 $('#embed').onclick=()=>{if(playing)setMini(false);else home();input.focus()};

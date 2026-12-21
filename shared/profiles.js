@@ -1,4 +1,13 @@
-let profileItems=[],profileBusy=false;
+let profileItems=[],profileBusy=false,profileStats='';
+function renderProfileItems(added){
+ const visible=profileItems.filter(item=>!hiddenByAdvancedFilter(item));
+ if(added){
+  const fresh=new Set(added);
+  grid.append(...visible.filter(item=>fresh.has(item)).map(item=>card(item,false)));
+ }else grid.replaceChildren(...visible.map((item,i)=>card(item,i<4)));
+ if(profileStats)$('#stats').textContent=profileStats+(visible.length!==profileItems.length?' · 筛选后 '+visible.length+' 条':'');
+ syncButtons();window.pgoInfinite?.sync?.();
+}
 function openProfile(text,type='model',tab){
  text=text.trim();
  let ref=profileRef(text);
@@ -13,7 +22,7 @@ function openProfile(text,type='model',tab){
  input.value='';return loadProfile(ref,1,false);
 }
 function resetProfileUI(){
- profileBusy=false;profileItems=[];
+ profileBusy=false;profileItems=[];profileStats='';
  $('#profileActions').hidden=$('#moreProfiles').hidden=true;
  sort.hidden=false;
 }
@@ -23,12 +32,12 @@ async function loadProfile(ref,n,append,refresh=false){
  controller?.abort();const current=controller=new AbortController();
  const trace=listTrace=[];listStarted=Date.now();listElapsed=null;
  const timeout=setTimeout(()=>current.abort(),20000);
- activeFilter=ref;section='people';homeCache=null;homeNeedsReload=false;personalized=false;query='';
+ activeFilter=ref;section='people';homeCache=listCache=null;homeNeedsReload=false;personalized=false;query='';
  profileBusy=true;
  window.desktopUI?.home([]);
  if(!append){
   window.pgoInfinite?.reset?.();
-  clear('discover');profileItems=[];window.desktopUI?.profile(ref);page=n;grid.replaceChildren();window.scrollTo(0,0);
+  clear('discover');profileItems=[];profileStats='';window.desktopUI?.profile(ref);page=n;grid.replaceChildren();window.scrollTo(0,0);
   $('#stats').textContent='正在读取公开作品页…';$('#loading').hidden=false;
  }
  $('#profile').hidden=$('#profileActions').hidden=$('#profileLink').hidden=$('#diagnose').hidden=false;
@@ -103,7 +112,6 @@ async function loadProfile(ref,n,append,refresh=false){
   trace.push('作品页 '+n+' · 解析 '+result.items.length+' · 新增 '+added.length);
   if(added.length){
    profileItems.push(...added);page=n;
-   grid.append(...added.map((item,i)=>card(item,!append&&i<4)));syncButtons();
    more=n<999&&(result.hasMore!==false);
   }
   if(!append)applyProfileMedia(bestAvatar,bestBanner,profileItems[0]?.thumb||'');
@@ -132,12 +140,15 @@ async function loadProfile(ref,n,append,refresh=false){
    note.textContent+=' '+label+'。';
    if(result.stale)more=false;
   }
+  profileStats=$('#stats').textContent;
+  renderProfileItems(append?added:null);
  }catch(e){
   if(!live()||controller!==current)return;
   trace.push('作品页 '+n+' 读取失败');
   more=append;
   note.textContent=e.name==='AbortError'?'主页请求超时，请稍后重试。':e instanceof TypeError?'主页响应无法解析，请核对地址。':e.message;
   $('#stats').textContent=(append?'已加载 '+profileItems.length+' 条 · ':'')+note.textContent;
+  profileStats=append?$('#stats').textContent:'';
   if(!append&&platform.mobile){
    const actions=node('span','profileRecovery','');
    const official=node('a','','打开官网主页 ↗');

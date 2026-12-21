@@ -104,11 +104,11 @@ async function main(){
  assert.equal(results.items.length,1);
  assert.equal(results.items[0].siteId,'demoA');
  assert.ok(results.hasMore);
- assert.equal(calls[2].value,first.name);
+ assert.equal(calls[2].value,'person 17');
  assert.equal(calls[2].sort,'newest');
  assert.equal(calls[2].page,'1');
  const trace=[];
- await site.getHome({q:first.name,sort:'newest',page:1},undefined,trace);
+ await site.getHome({q:'person 17',sort:'newest',page:1},undefined,trace);
  assert.deepEqual(trace,['EP 发布者 2/5 · 出演标注 3/5']);
  await site.performerDirectory(1);
  await site.lookup('demoA');

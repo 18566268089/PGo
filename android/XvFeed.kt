@@ -22,13 +22,15 @@ internal object XvFeed {
                 require(Regex("[A-Za-z0-9_-]{1,80}").matches(value))
                 "/c/$value"+(if(n>1)"/${n-1}" else "")
             }
+            "publisher"->xvPublisherPath(value,n,args.optString("suffix"))
             else->error("Unknown XV listing")
         }
         return "https://www.xvideos.com"+path
     }
     fun load(args:JSONObject,webAgent:String):JSONObject{
         val allowLatest=args.getInt("page")==1&&args.getString("kind") in listOf("home","categories")
-        val chain=XvRedirects(address(args),allowLatest)
+        val strict=args.getString("kind")=="publisher"||args.optString("strictPage")=="1"
+        val chain=XvRedirects(address(args),allowLatest&&!strict,preservePage=strict)
         val numbered=chain.current.path.startsWith("/new/")
         val agent=webAgent.trim().takeIf{it.isNotEmpty()&&it.all{ch->ch in ' '..'~'}}
         val client=if(agent==null)"PGo" else "WebView + PGo"
@@ -48,7 +50,7 @@ internal object XvFeed {
                 c.setRequestProperty("Accept","text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
                 c.setRequestProperty("Accept-Language",java.util.Locale.getDefault().toLanguageTag()+",en;q=0.7")
                 c.setRequestProperty("Upgrade-Insecure-Requests","1")
-                c.setRequestProperty("User-Agent",listOfNotNull(agent,"PGo/0.46.0 (Android)").joinToString(" "))
+                c.setRequestProperty("User-Agent",listOfNotNull(agent,"PGo/0.50.1 (Android)").joinToString(" "))
                 chain.cookie().takeIf{it.isNotEmpty()}?.let{c.setRequestProperty("Cookie",it)}
                 val code=c.responseCode
                 val summary="$source HTTP $code ${elapsed()}ms"
@@ -62,6 +64,10 @@ internal object XvFeed {
                     continue
                 }
                 trace.add(summary)
+                if(strict&&(code==429||code==503)){
+                    val delay=c.getHeaderField("Retry-After")?.toIntOrNull()?.coerceIn(1,86400)?:60
+                    return failed("XV HTTP $code · 请稍后再试").put("retryAfter",delay)
+                }
                 if(code!=200)return failed("XV HTTP $code")
                 if(c.contentType?.substringBefore(';')?.trim()?.lowercase()!="text/html")return failed("XV 返回格式异常")
                 val limit=4*1024*1024

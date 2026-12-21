@@ -103,6 +103,7 @@
    const likedMap=new Map((Array.isArray(curV2.liked)?curV2.liked:[]).map(x=>[x.page,x]));
    for(const l of Array.isArray(incV2.liked)?incV2.liked:[])if(l?.page&&!likedMap.has(l.page))likedMap.set(l.page,l);
    result.recV2={
+    exploreStep:curV2.exploreStep??incV2.exploreStep,
     seen:uniq(curV2.seen,incV2.seen,500),
     blocks:{
      authors:uniq(curV2.blocks?.authors,incV2.blocks?.authors,100),
@@ -414,6 +415,7 @@
   if(!lockEnabled()||!overlay)return;
   unlocked=false;
   window.pgoSiteFollows?.close();
+  window.pgoSiteFollows?.suspend?.();
   window.pgoVideo?.suspend?.();
   document.body.classList.add('locked');
   overlay.hidden=false;lockErr.textContent='';pinInput.value='';

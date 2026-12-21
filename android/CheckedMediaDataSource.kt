@@ -22,14 +22,15 @@ internal class CheckedMediaDataSource(private val task:Transfer):BaseDataSource(
         var url=URL(spec.uri.toString())
         try{
             repeat(5){
+                task.checkActive()
                 if(!task.allowed(url))throw IOException("媒体地址不属于当前来源")
                 val c=url.openConnection() as HttpsURLConnection
                 connection=c
                 c.instanceFollowRedirects=false
                 c.connectTimeout=5000
                 c.readTimeout=10000
-                c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
-                c.setRequestProperty("Referer","https://www.pornhub.com/view_video.php?viewkey="+task.id)
+                c.setRequestProperty("User-Agent",YtPlaybackResolver.USER_AGENT)
+                c.setRequestProperty("Referer",task.page)
                 c.setRequestProperty("Accept-Encoding","identity")
                 if(spec.position>0||spec.length>=0){
                     val end=if(spec.length<0)"" else (spec.position+spec.length-1).toString()
@@ -45,6 +46,8 @@ internal class CheckedMediaDataSource(private val task:Transfer):BaseDataSource(
                     remaining=0
                 }else{
                     if(code!=200&&code!=206)throw IOException("媒体请求失败 HTTP "+code)
+                    if(task.site!="ph"&&c.contentType?.substringBefore(';')?.trim()?.lowercase() in listOf("text/html","application/json"))
+                        throw IOException("未返回视频流")
                     if(code==206&&c.getHeaderField("Content-Range")?.startsWith("bytes "+spec.position+"-")!=true)
                         throw IOException("媒体返回位置错误")
                     val input=c.inputStream
@@ -73,6 +76,7 @@ internal class CheckedMediaDataSource(private val task:Transfer):BaseDataSource(
         }
     }
     override fun read(buffer:ByteArray,offset:Int,length:Int):Int{
+        task.checkActive()
         if(length==0)return 0
         if(remaining==0L)return C.RESULT_END_OF_INPUT
         val n=stream!!.read(buffer,offset,if(remaining<0)length else minOf(length.toLong(),remaining).toInt())

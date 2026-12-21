@@ -107,7 +107,7 @@ body #viewer.mini{position:fixed;inset:auto 10px calc(var(--dock) + 7px);height:
 #miniBar{flex:1;min-width:0;gap:2px;padding:0 0 0 8px}
 #miniBar button{padding:5px;min-height:40px}
 #miniBar #closeMini{font-size:23px}#miniName{font-size:13px}
-#toast{bottom:calc(var(--dock) + 80px)}
+#toast{bottom:calc(var(--dock) + 80px);width:max-content;max-width:calc(100vw - 28px);overflow-wrap:anywhere}
 #preferences[open]{width:100%;height:100%;max-width:100%;max-height:100%;border:none;border-radius:0;background:var(--bg);padding:0 var(--pad) 32px;overflow:auto}
 #preferences>.row:first-child{position:sticky;top:0;background:var(--bg);z-index:2;margin:0;padding:12px 0;gap:8px;align-items:center}
 #prefBackBtn{padding:6px 12px;border-radius:16px;background:var(--panel);color:var(--accent);border:0;font-size:13px;font-weight:600}
@@ -372,13 +372,14 @@ body.vWebMode .vTags{display:none}
 body.vWebMode .vHint{padding-bottom:4px}
 .vWebActions{display:flex;gap:5px}
 .vWebActions button{min-width:0;flex:1;padding:0 2px;min-height:42px;font-size:13px;border-radius:14px;white-space:nowrap}
+@media(max-width:360px){.vWebActions{gap:3px}.vWebActions button{font-size:12px;padding:0}}
 .vWebActions button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
 .vWebActions button:last-child:not(:disabled){background:var(--accent);color:#17171a;font-weight:600}
-body.vWebMode #toast{z-index:30;bottom:52px;max-height:80px;overflow:hidden}
+body.vWebMode #toast{z-index:30;bottom:52px;max-height:80px;overflow:hidden;font-size:13px;line-height:1.35;padding:8px 12px}
 @media(max-height:500px){
  body.verticalMode.vWebMode{--webTools:calc(60px + env(safe-area-inset-bottom,0px))}
  body.vWebMode .vInfo :is(.vTitle,.vWebCredits,.vHint){display:none}
- body.vWebMode #toast{bottom:8px;max-height:44px;padding:8px}
+ body.vWebMode #toast{bottom:8px;max-height:44px;padding:4px 8px}
 }
 .dlPlayAllBtn{padding:6px 10px!important;border-radius:10px;border:0;background:color-mix(in srgb,var(--accent) 20%,var(--panel));color:var(--accent);font-size:12px!important;font-weight:700;flex:none}
 #catCountBadge{padding:2px 8px;border-radius:10px;background:var(--panel);color:var(--muted);font-size:11px;font-weight:600;flex:none;margin-right:auto}
@@ -637,22 +638,32 @@ body #viewer.mini[data-web-player]{height:auto;padding:6px;align-items:center}
 .private #viewer.mini[data-web-player] #miniName{display:none}
 #viewer.mini[data-web-player] #expand{display:block;min-width:40px}
 
-/* Local publisher directory and creator profiles */
+/* Publisher directory and creator profiles */
 .sitePeopleRoles{display:flex;gap:5px}
 .sitePeopleRoles button{min-width:0;flex:1;padding:8px 2px;border-radius:18px;font-size:12px}
 .sitePeopleRoles button[aria-pressed=true]{background:var(--accent);color:#17171a;border-color:var(--accent);font-weight:650}
+.sitePeopleActions{display:flex;gap:8px}
+.sitePeopleActions button{min-width:0;flex:1;padding:10px 4px}
+.sitePeopleActions:has(>button:only-child[hidden]){display:none}
 .siteWorksBar.siteProfile{display:block;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin:4px 0 10px}
 .siteProfile .sitePersonName,.siteProfileActions{display:flex;align-items:center;gap:9px;min-width:0}
 .siteProfile .sitePersonName strong{color:var(--text)}
 .siteProfileActions{justify-content:space-between;border-top:1px solid var(--line);margin-top:6px;padding-top:8px;line-height:1.5}
 .siteProfileActions .siteOfficial{border-radius:18px}
+.siteRefresh{padding:7px 10px;color:var(--accent);background:var(--bg);border:1px solid var(--line);border-radius:16px;white-space:nowrap;flex:none;font-size:12px}
+.siteCheckToggle{display:flex;align-items:center;gap:14px;justify-content:space-between;margin:4px 3px 18px}
+.siteCheckToggle span{display:grid;gap:4px;flex:1;font-size:13px}
+.siteCheckToggle small{color:var(--muted);font-size:11px;line-height:1.5}
+.siteCheckToggle input{accent-color:var(--accent);width:20px;height:20px;flex:none}
+.siteUnread{background:var(--accent);color:#17171a;font-size:11px;font-style:normal;border-radius:5px;padding:1px 5px}
+.siteWorksBar .siteProfileActions span{min-width:0;overflow-wrap:anywhere}
 .siteFindPublished{width:100%;margin-top:8px;border-radius:12px;white-space:normal;overflow-wrap:anywhere;font-size:13px;color:var(--accent);background:var(--bg);border:1px solid var(--line)}
 
-/* EP/XV local sorting and metadata filters */
-body.siteDiscovery.catFeed #feedTools{flex-wrap:wrap}
-body.siteDiscovery.catFeed:not(.followFeed) #note{display:block;font-size:12px;color:var(--muted);margin:4px 0 8px}
-body.siteDiscovery #advFilters select:disabled{opacity:.52}
+/* Keep the refresh and filter controls reachable even with the active count. */
+body:is(.catFeed,.profileFeed,.homeFeed) #feedTools{flex-wrap:wrap}
+body.siteDiscovery.catFeed:not(.followFeed) #note,body.catFeed #feedTools:has(.activeFilter) ~ #note{display:block;font-size:12px;color:var(--muted);margin:4px 0 8px}
+#advFilters select:disabled{opacity:.52}
 @media(max-width:359px){
- body.siteDiscovery.catFeed #feedTools{gap:4px}
- body.siteDiscovery.catFeed #feedTools :is(#sort,#filterToggle,#colsQuick){padding-inline:6px}
+ body:is(.catFeed,.profileFeed,.homeFeed) #feedTools{gap:4px}
+ body:is(.catFeed,.profileFeed,.homeFeed) #feedTools :is(#sort,#filterToggle,#colsQuick){padding-inline:6px}
 }

@@ -57,6 +57,11 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private val handler=Handler(Looper.getMainLooper())
     private val worker=Executors.newFixedThreadPool(2)
     private val preloadWorker=Executors.newFixedThreadPool(2)
+    private val portalPreloader=Executors.newSingleThreadExecutor()
+    private val resolver=YtPlaybackResolver(host.applicationContext)
+    private var enabledSites=setOf("ph")
+    private var warmNext=true
+    private var launchMode="resolve"
     private val box=FrameLayout(host).apply{setBackgroundColor(Color.BLACK);visibility=View.GONE}
     private val vPoster=ImageView(host).apply{scaleType=ImageView.ScaleType.FIT_CENTER;visibility=View.GONE;setBackgroundColor(Color.BLACK)}
     private val screen=TextureView(host)
@@ -341,7 +346,10 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         setTextColor(0x88cfd3e0.toInt());textSize=10.5f;maxLines=1
         setPadding(0,dp(2),0,0)
     }
-    private class WarmEntry(val id:String,val task:Transfer,val sources:List<Source>,val resolved:Source?,val time:Long)
+    private class WarmEntry(val task:Transfer,val sources:List<Source>,val resolved:Source,val time:Long){
+        val id=task.key
+        fun fresh(now:Long)=now-time<(if(task.site=="ph")120000L else 60000L)&&!task.stopped
+    }
     private val diagLogs=ArrayDeque<String>()
     private var openAt=0L
     private var prepareAt=0L
@@ -367,7 +375,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val cacheMb=(cache(host)?.cacheSpace?:0L)/1048576.0
         val head=listOf(
             "状态: vertical=$vertical portfolio=$portfolio limitHeight=${if(limitHeight==Int.MAX_VALUE)"MAX" else "${limitHeight}p"}",
-            "磁盘缓存: %.1f MB / 200 MB (SimpleCache %s)".format(cacheMb,if(privateMode)"隐私旁路" else "已启用"),
+            "磁盘缓存: %.1f MB / 200 MB (SimpleCache %s)".format(cacheMb,if(privateMode||task?.site!="ph")"本次不写盘" else "已启用"),
             "预加载池: warmPool=${warmPool.size} [${warmPool.keys.joinToString(","){shortId(it)}}]",
             "预缓冲器: preId=${if(preId.isEmpty())"无" else shortId(preId)} state=$preSt buffered=${preBuf}ms",
             "--- 最近起播与预加载时间线 ---"
@@ -389,76 +397,87 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     private var prePlayer:ExoPlayer?=null
     private var preId=""
     private var preSource:Source?=null
-    private var preloadSeq=0
+    @Volatile private var preloadSeq=0
+    private val preparing=mutableSetOf<Transfer>()
     private var limitHeight=Int.MAX_VALUE
     private var attempts=0
     private var selected:Source?=null
     private var pendingPosition=0L
+    private var resumeResolution=false
     private var bufferingAt=0L
     private fun releasePrePlayer(){
         val old=prePlayer;prePlayer=null;preId="";preSource=null;old?.release()
     }
+    private fun cancelPreloadJobs(keepKey:String?=null){
+        ++preloadSeq
+        preparing.filterNot{it.key==keepKey&&it.site!="ph"}.forEach{it.stop()}
+        preparing.clear()
+    }
     private fun clearPreload(){
-        preloadSeq++;releasePrePlayer()
+        cancelPreloadJobs();releasePrePlayer()
         for(e in warmPool.values)e.task.stop()
         warmPool.clear()
     }
-    private fun warm(id:String){
-        preload(if(id.isEmpty())emptyList() else listOf(id))
-    }
-    private fun preload(ids:List<String>){
-        val currentId=task?.id?:""
-        val targets=ids.filter{it.matches(Regex("[a-zA-Z0-9_-]{4,100}"))&&it!=currentId}.distinct().take(3)
-        val seq=++preloadSeq
+    private fun preload(site:String,ids:List<String>){
+        if(privateMode||!warmNext||site !in enabledSites||!foreground||task==null){clearPreload();return}
+        val targets=ids.filter{MediaPolicy.playback(site,it)&&MediaPolicy.key(site,it)!=task?.key}
+            .distinct().take(3).associateBy{MediaPolicy.key(site,it)}
         if(targets.isEmpty()){clearPreload();return}
-        if(preId.isNotEmpty()&&preId!=targets.first())releasePrePlayer()
+        val firstId=targets.keys.first()
+        cancelPreloadJobs()
+        val seq=preloadSeq
         val now=SystemClock.elapsedRealtime()
-        val targetSet=targets.toSet()
+        if(preId.isNotEmpty()&&(preId!=firstId||warmPool[preId]?.fresh(now)!=true))releasePrePlayer()
         val it=warmPool.entries.iterator()
         while(it.hasNext()){
             val entry=it.next()
-            if(entry.key !in targetSet||now-entry.value.time>120000){entry.value.task.stop();it.remove()}
+            if(entry.key !in targets||!entry.value.fresh(now)){entry.value.task.stop();it.remove()}
         }
-        val firstId=targets.first()
         val targetHeight=if(vertical)720 else limitHeight
-        for(id in targets){
+        for((id,videoId) in targets){
             val existing=warmPool[id]
-            if(existing!=null&&now-existing.time<120000){
-                if(id==firstId&&preId!=id){
-                    val best=existing.resolved?:runCatching{existing.task.pickFast(existing.sources,targetHeight)}.getOrNull()
-                    if(best!=null){
-                        val updated=if(existing.resolved!=null)existing else WarmEntry(id,existing.task,existing.sources,best,existing.time)
-                        warmPool[id]=updated
-                        prebufferNext(seq,updated)
-                    }
-                }
+            if(existing!=null){
+                if(id==firstId&&preId!=id)prebufferNext(seq,existing)
                 continue
             }
-            preloadWorker.execute{
+            val t=Transfer(videoId,site){}
+            preparing.add(t)
+            // A single portal queue keeps the very next item ahead of the others.
+            val executor=if(site=="ph")preloadWorker else portalPreloader
+            executor.execute{
                 if(seq!=preloadSeq)return@execute
                 val t0=SystemClock.elapsedRealtime()
-                val t=Transfer(id){}
-                val choices=runCatching{t.fastSources()}.getOrNull()
-                if(choices.isNullOrEmpty()){
-                    t.stop()
-                    logDiag("PRELOAD-FAIL ${shortId(id)} ${SystemClock.elapsedRealtime()-t0}ms")
-                    return@execute
-                }
-                val best=runCatching{t.pickFast(choices,targetHeight)}.getOrNull()
+                val resolved=runCatching{
+                    if(site=="ph"){
+                        val src=t.fastSources()
+                        src to t.pickFast(src,targetHeight)
+                    }else{
+                        // When the user opens this exact item mid-request the foreground
+                        // resolver can consume the reply without restarting Python.
+                        val raw=resolver.resolve(site,videoId,false,false,true){!t.stopped}
+                        if(seq!=preloadSeq)return@execute
+                        t.portalSource(raw,targetHeight)
+                    }
+                }.getOrNull()
                 val cost=SystemClock.elapsedRealtime()-t0
                 handler.post{
-                    if(seq!=preloadSeq||task?.id==id){t.stop();return@post}
-                    val entry=WarmEntry(id,t,choices,best,SystemClock.elapsedRealtime())
+                    preparing.remove(t)
+                    if(seq!=preloadSeq||task?.key==id||site !in enabledSites||privateMode){t.stop();return@post}
+                    if(resolved==null){
+                        t.stop();logDiag("PRELOAD-FAIL $site ${shortId(id)} ${cost}ms");return@post
+                    }
+                    val (choices,best)=resolved
+                    val entry=WarmEntry(t,choices,best,SystemClock.elapsedRealtime())
                     warmPool.put(id,entry)?.task?.stop()
-                    logDiag("PRELOAD-OK ${shortId(id)} parse=${cost}ms pick=${best?.height?:0}p/${if(best?.hls==true)"HLS" else "MP4"}")
+                    logDiag("PRELOAD-OK $site ${shortId(id)} parse=${cost}ms pick=${best.height}p/${if(best.hls)"HLS" else "MP4"}")
                     if(id==firstId&&preId!=id)prebufferNext(seq,entry)
                 }
             }
         }
     }
     private fun prebufferNext(seq:Int,entry:WarmEntry){
-        if(seq!=preloadSeq||task?.id==entry.id||preId==entry.id)return
-        val src=entry.resolved?:return
+        if(seq!=preloadSeq||task?.key==entry.id||preId==entry.id)return
+        val src=entry.resolved
         releasePrePlayer()
         val p=runCatching{ExoPlayer.Builder(host).setTrackSelector(trackSelector(vertical)).setLoadControl(fastLoadControl(true)).build()}.getOrNull()?:return
         prePlayer=p;preId=entry.id;preSource=src;preBufStartAt=SystemClock.elapsedRealtime()
@@ -481,16 +500,19 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     }
     fun networkChanged(){
         clearPreload()
+        resolver.clear()
         if(player?.playbackState==Player.STATE_BUFFERING&&!switched){
             sources=emptyList();recover()
         }
     }
     private fun recover(){
         if(task==null||switched)return
+        val current=task!!
+        if(current.site!="ph")resolver.invalidate(current.site,current.id)
         val p=player
         val pos=p?.currentPosition?.takeIf{it>0}?:pendingPosition
         val play=p?.playWhenReady?:true
-        if(++attempts>2){failed();return}
+        if(++attempts>2){failed("media");return}
         val bad=selected?.url?.toString()
         sources=sources.filter{it.url.toString()!=bad&&it.height<=limitHeight}
         if(sources.isEmpty()){
@@ -500,7 +522,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         selected=null
         resolve(limitHeight,pos,play)
     }
-    private var generation=0
+    @Volatile private var generation=0
     private var mini=false
     private var vertical=false
     private var portfolio=0
@@ -966,7 +988,30 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         layout();if(!on)js("layout()")
     }
     fun back():Boolean{if(!landscape)return false;fullscreen(false);return true}
+    private fun syncPrivacy(value:Boolean){
+        if(privateMode==value)return
+        privateMode=value
+        clearPreload()
+        resolver.clear()
+        synchronized(diagLogs){diagLogs.clear()}
+    }
+    private fun syncSites(a:JSONObject){
+        val enabled=a.optJSONArray("enabledSites")?:return
+        val next=(0 until enabled.length()).mapNotNull{enabled.optString(it).takeIf{s->s in listOf("ph","eporner","xv")}}.toSet()
+        val disabled=enabledSites-next
+        enabledSites=next
+        val site=a.optString("site")
+        warmNext=a.optBoolean("warmNext",true)
+        syncPrivacy(a.optBoolean("private",false))
+        if(disabled.isNotEmpty()){
+            if(task?.site in disabled)close()
+            clearPreload()
+            if(disabled.any{it!="ph"})resolver.clear()
+        }else if(!warmNext)clearPreload()
+        if(!privateMode&&warmNext&&foreground&&site!="ph"&&site in next)resolver.prime()
+    }
     fun command(a:JSONObject):JSONObject{
+        if(a.optString("action")=="prime"){syncSites(a);return JSONObject()}
         if(a.optString("action")=="vdiag")return JSONObject().put("report",diagReport())
         if(a.optString("action")=="vprefs"){
             val tSec=a.optInt("tapSeekSec",10).coerceIn(1,120)
@@ -986,7 +1031,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 player?.setAudioAttributes(AudioAttributes.DEFAULT,bgAudioFocus)
             }
             if(a.has("autoPip"))autoPip=a.optBoolean("autoPip",false)
-            if(a.has("private"))privateMode=a.optBoolean("private",false)
+            if(a.has("private"))syncPrivacy(a.optBoolean("private",false))
             if(player!=null)syncMediaSession()
             return JSONObject()
         }
@@ -994,9 +1039,10 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         if(a.getString("action")=="open"){
             val id=a.getString("id")
             val site=a.optString("site","ph")
-            if(!MediaPolicy.native(site,id))return failure("此来源不支持原生播放")
+            if(site !in enabledSites||!MediaPolicy.playback(site,id))return failure("此来源不支持原生播放")
+            val key=MediaPolicy.key(site,id)
             val isVert=a.optBoolean("vertical",false)
-            privateMode=a.optBoolean("private",false)
+            syncPrivacy(a.optBoolean("private",false))
             if(a.has("tapSeekSec"))tapSeekMs=a.optInt("tapSeekSec",10).coerceIn(1,120)*1000L
             if(a.has("dblSeekSec"))dblSeekMs=a.optInt("dblSeekSec",30).coerceIn(1,300)*1000L
             if(a.has("bgPlay"))bgPlay=a.optBoolean("bgPlay",false)
@@ -1008,10 +1054,15 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             metaAuthor=a.optString("author","")
             metaCover=null
             val coverUrl=a.optString("cover","")
-            val hitPre=if(preId==id&&prePlayer!=null&&preSource!=null)Triple(prePlayer!!,preSource!!,true) else null
+            val hitPre=if(preId==key&&prePlayer!=null&&preSource!=null)Pair(prePlayer!!,preSource!!) else null
             if(hitPre!=null){prePlayer=null;preId="";preSource=null}
-            val hitWarm=warmPool.remove(id)?.takeIf{SystemClock.elapsedRealtime()-it.time<120000&&it.sources.isNotEmpty()}
+            else releasePrePlayer()
+            val entry=warmPool.remove(key)
+            val hitWarm=entry?.takeIf{it.fresh(SystemClock.elapsedRealtime())}
+            if(hitWarm==null)entry?.task?.stop()
+            cancelPreloadJobs(key)
             close(keepWarm=true);played=0;covered=0;startedAt=0;serial=token;vertical=isVert
+            launchMode="resolve"
             if(coverUrl.isNotEmpty())loadMetaCover(coverUrl)
             openAt=SystemClock.elapsedRealtime();prepareAt=openAt;firstFrameLogged=false
             if(isVert){
@@ -1032,16 +1083,16 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 val stName=when(hitPre.first.playbackState){Player.STATE_READY->"READY";Player.STATE_BUFFERING->"BUF";else->"IDLE"}
                 logDiag("OPEN ${shortId(id)} HIT-PRE state=$stName buf=${hitPre.first.bufferedPosition}ms ${hitPre.second.height}p")
                 task=hitWarm.task;sources=hitWarm.sources;selected=hitPre.second;limitHeight=initialLimit
+                launchMode="prebuffer"
                 adoptPrePlayer(hitPre.first,hitPre.second,pos,true);return JSONObject()
             }
             hitPre?.first?.release()
             if(hitWarm!=null){
                 task=hitWarm.task;sources=hitWarm.sources
-                if(hitWarm.resolved!=null){
-                    logDiag("OPEN ${shortId(id)} HIT-WARM ${hitWarm.resolved.height}p/${if(hitWarm.resolved.hls)"HLS" else "MP4"}")
-                    selected=hitWarm.resolved;limitHeight=initialLimit
-                    try{prepare(hitWarm.task,hitWarm.resolved,pos,true);return JSONObject()}catch(_:Exception){selected=null}
-                }
+                logDiag("OPEN $site ${shortId(id)} HIT-WARM ${hitWarm.resolved.height}p/${if(hitWarm.resolved.hls)"HLS" else "MP4"}")
+                selected=hitWarm.resolved;limitHeight=initialLimit
+                launchMode="warm"
+                try{prepare(hitWarm.task,hitWarm.resolved,pos,true);return JSONObject()}catch(_:Exception){selected=null}
             }else{
                 logDiag("OPEN ${shortId(id)} MISS (vert=$isVert)")
                 task=Transfer(id,site){}
@@ -1049,12 +1100,19 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             resolve(initialLimit,pos,true);return JSONObject()
         }
         if(token!=serial)return JSONObject()
-        if(a.optString("action") in listOf("warm","preload")&&a.optString("site","ph")!="ph")return failure("此来源不支持预加载")
-        if(a.optString("action")=="warm"){if(!vertical&&(task!=null||a.optString("id").isEmpty()))warm(a.optString("id"));return JSONObject()}
+        if(a.optString("action")=="close"){
+            close(keepWarm=a.optBoolean("keepWarm",false))
+            return JSONObject()
+        }
+        val site=a.optString("site","ph")
+        if(a.optString("action")=="warm"){
+            if(!vertical)preload(site,listOf(a.optString("id")))
+            return JSONObject()
+        }
         if(a.optString("action")=="preload"){
             val arr=a.optJSONArray("ids")
             val list=if(arr!=null)(0 until arr.length()).mapNotNull{arr.optString(it).takeIf{s->s.isNotEmpty()}} else emptyList()
-            preload(list);return JSONObject()
+            preload(site,list);return JSONObject()
         }
         if(task==null)return JSONObject()
         when(a.optString("action")){
@@ -1091,7 +1149,6 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             "toggle"->togglePlay()
             "suspend"->{suspended=true;player?.pause();layout()}
             "resume"->{suspended=false;layout();if(foreground||inPip||bgPlay)player?.play()}
-            "close"->close(keepWarm=a.optBoolean("keepWarm",false))
         }
         return JSONObject()
     }
@@ -1099,36 +1156,59 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val t=task?:return
         val seq=++generation
         limitHeight=limit;pendingPosition=pos;bufferingAt=0L
+        if(t.site!="ph"&&!foreground&&!inPip&&!bgPlay){
+            resumeResolution=true
+            switched=false
+            return
+        }
         val cached=sources
+        val retry=attempts>0
+        val privateRequest=privateMode
         showHint(if(attempts==0)"正在解析视频…" else "正在切换来源…");switched=true
         worker.execute{
+            if(seq!=generation)return@execute
             try{
                 val t0=SystemClock.elapsedRealtime()
-                var usedFull=false
-                val choices=cached.ifEmpty{
-                    if(attempts==0)runCatching{t.fastSources()}.getOrElse{usedFull=true;t.sources()} else {usedFull=true;t.sources()}
+                var trace="FAST"
+                val (choices,source)=if(t.site=="ph"){
+                    val inputs=cached.ifEmpty{
+                        if(!retry)runCatching{t.fastSources()}.getOrElse{trace="FULL";t.sources()} else {trace="FULL";t.sources()}
+                    }
+                    val pick=if(!retry&&trace=="FAST")runCatching{t.pickFast(inputs,limit)}.getOrElse{t.playable(inputs,limit)} else t.playable(inputs,limit)
+                    inputs to pick
+                }else{
+                    trace="SELECT"
+                    val inputs=cached.ifEmpty{
+                        resolver.resolve(t.site,t.id,privateRequest,retry,false){seq==generation&&!t.stopped}
+                            .also{trace=resolver.lastTrace()}
+                    }
+                    t.portalSource(inputs,limit)
                 }
-                val source=if(attempts==0&&!usedFull)runCatching{t.pickFast(choices,limit)}.getOrElse{t.playable(choices,limit)} else t.playable(choices,limit)
                 val parseMs=SystemClock.elapsedRealtime()-t0
                 handler.post{
                     if(seq==generation){
-                        logDiag("PARSE ${shortId(t.id)} ${parseMs}ms ${if(usedFull)"FULL" else "FAST"} -> ${source.height}p/${if(source.hls)"HLS" else "MP4"}")
+                        if(!firstFrameLogged&&(retry||trace.startsWith("CACHE")))launchMode=if(retry)"resolve" else "cache"
+                        logDiag("PARSE ${t.site} ${shortId(t.id)} ${parseMs}ms $trace -> ${source.height}p/${if(source.hls)"HLS" else "MP4"}")
                         selected=source;sources=choices
                         try{prepare(t,source,pos,play)}catch(_:Exception){switched=false;recover()}
                     }
                 }
              }catch(e:Exception){handler.post{
                 if(seq==generation){
-                    logDiag("PARSE-ERR ${shortId(t.id)} ${e.javaClass.simpleName}:${e.message?.take(40)?:""}")
+                    val code=e.message?.takeIf{Regex("YT-[a-z-]{1,24}").matches(it)}
+                        ?:if(e is java.io.IOException)"network" else "source"
+                    logDiag("PARSE-ERR ${t.site} ${shortId(t.id)} ${e.javaClass.simpleName} $code")
                     switched=false
-                    if(attempts==0&&e is java.io.IOException&&e !is javax.net.ssl.SSLException)recover() else failed()
+                    if(attempts==0&&e is java.io.IOException&&e !is javax.net.ssl.SSLException)recover() else failed(code)
                 }
             }}
         }
     }
     private fun buildMediaSource(t:Transfer,src:Source):MediaSource{
         val upstream=DataSource.Factory{CheckedMediaDataSource(t)}
-        val dsFactory:DataSource.Factory=if(!privateMode){
+        // Portal URLs can contain temporary query tokens. Do not persist them
+        // in SimpleCache's on-disk index. The next player buffers in memory.
+        val dsFactory:DataSource.Factory=if(!privateMode&&t.site=="ph"){
             val c=cache(host)
             if(c!=null)CacheDataSource.Factory().setCache(c).setUpstreamDataSourceFactory(upstream).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR) else upstream
         }else upstream
@@ -1156,6 +1236,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 vPoster.visibility=View.GONE;vPoster.setImageDrawable(null)
                 val now=SystemClock.elapsedRealtime()
                 val sz=it.videoSize
+                js("firstFrame($serial,${now-openAt},'${launchMode}')")
                 logDiag("FIRST-FRAME ${shortId(task?.id?:"")} total=${now-openAt}ms buf=${now-prepareAt}ms ${sz.width}x${sz.height}")
             }
             override fun onPlayerError(error:PlaybackException){
@@ -1165,6 +1246,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                 if(size.height>0&&size.width>0){ratio=size.width*size.pixelWidthHeightRatio/size.height;resize()}
             }
             override fun onPlaybackStateChanged(state:Int){
+                if(player!==it)return
                 if(state==Player.STATE_ENDED){
                     save()
                     if(!mini){
@@ -1184,7 +1266,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         if(pos>=5000L){tapHintUntil=SystemClock.elapsedRealtime()+1600;showHint("已续播至 "+time(pos))}
         if(pos>0)p.seekTo(pos)
         p.setPlaybackSpeed(rate)
-        p.playWhenReady=play&&(foreground||inPip||bgPlay)
+        p.playWhenReady=play&&!suspended&&(foreground||inPip||bgPlay)
         switched=false;if(pos<5000L)showHint("");controls(false);layout();syncMediaSession();handler.removeCallbacks(tick);handler.post(tick)
     }
     private fun prepare(t:Transfer,src:Source,pos:Long,play:Boolean){
@@ -1193,7 +1275,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val p=player?:ExoPlayer.Builder(host).setTrackSelector(trackSelector(vertical)).setLoadControl(fastLoadControl(false)).build().also{attachPlayer(it)}
         quality.text=if(src.height>0)"${src.height}p" else "默认"
         if(pos>=5000L){tapHintUntil=SystemClock.elapsedRealtime()+1600;showHint("已续播至 "+time(pos))}
-        p.setMediaSource(source,pos);p.setPlaybackSpeed(rate);p.prepare();p.playWhenReady=play&&(foreground||inPip||bgPlay)
+        p.setMediaSource(source,pos);p.setPlaybackSpeed(rate);p.prepare();p.playWhenReady=play&&!suspended&&(foreground||inPip||bgPlay)
         switched=false;controls(!vertical);syncMediaSession();handler.removeCallbacks(tick);handler.post(tick)
     }
     private var playingState:Boolean?=null
@@ -1232,13 +1314,19 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         val position=if(p.playbackState==Player.STATE_ENDED||p.currentPosition>=p.duration-4000)0L else p.currentPosition
         if(played>0)js("progress($serial,$position,$played,$covered,${p.duration},$closing)")
     }
-    private fun failed(){val token=serial;close();js("failed($token)")}
+    private fun failed(code:String){
+        val token=serial
+        task?.takeIf{it.site!="ph"}?.let{resolver.invalidate(it.site,it.id)}
+        close()
+        js("failed($token,${JSONObject.quote(code)})")
+    }
     private fun close(keepWarm:Boolean=false){
         generation++;task?.stop();task=null;save(true)
         if(!keepWarm)clearPreload()
+        if(privateMode)resolver.clear()
         handler.removeCallbacks(tick);handler.removeCallbacks(hide)
         val old=player;player=null;old?.release()
-        attempts=0;selected=null;pendingPosition=0L;bufferingAt=0L
+        attempts=0;selected=null;pendingPosition=0L;bufferingAt=0L;switched=false;resumeResolution=false
         sources=emptyList();playingState=null;visible=false;box.keepScreenOn=false
         mini=false;vertical=false;portfolio=0;if(immersive){immersive=false;js("verticalImmersive(false)")};suspended=false;screenLocked=false;holding=false;seeking=false;seekTarget=-1;adjustMode=0;seek.progress=0;showHint("")
         vPoster.visibility=View.GONE;vPoster.setImageDrawable(null);unlockButton.visibility=View.GONE
@@ -1250,10 +1338,24 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     fun foreground(){
         foreground=true
         player?.setVideoTextureView(screen)
+        if(resumeResolution){
+            resumeResolution=false
+            resolve(limitHeight,pendingPosition,false)
+        }
         if(MediaPlaybackService.running&&!bgPlay)MediaPlaybackService.stop(host)
     }
     fun background(){
         foreground=false;save()
+        clearPreload()
+        if(!inPip&&!bgPlay){
+            // Do not let cancellation spawn a retry or autoplay behind the lock screen.
+            if(switched&&task?.site in setOf("eporner","xv")){
+                generation++
+                switched=false
+                resumeResolution=true
+            }
+            resolver.clear()
+        }
         if(bgPlay&&player?.playWhenReady==true&&player?.playbackState!=Player.STATE_ENDED){
             if(!inPip)player?.clearVideoTextureView(screen)
             syncMediaSession(forceNotify=true)
@@ -1269,6 +1371,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
         MediaPlaybackService.actionListener=null
         MediaPlaybackService.stop(host)
         mediaSession?.release();mediaSession=null
-        worker.shutdownNow();preloadWorker.shutdownNow();handler.removeCallbacksAndMessages(null)
+        resolver.destroy()
+        worker.shutdownNow();preloadWorker.shutdownNow();portalPreloader.shutdownNow();handler.removeCallbacksAndMessages(null)
     }
 }

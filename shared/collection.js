@@ -2,14 +2,18 @@ let folders=[{name:'默认收藏',items:[]}],recent=[],recording=false,selected=
 let favSortMode='default',favBatchMode=false;
 const favPicked=new Set();
 function favDurationSec(it){
- if(typeof parseDurationSec==='function')return parseDurationSec(it?.duration)||0;
+ if(typeof parseDurationSec==='function')return parseDurationSec(it?.duration);
  const parts=String(it?.duration||'').trim().split(':').map(Number);
- return parts.length>=2&&parts.every(Number.isFinite)?parts.reduce((a,b)=>a*60+b,0):0;
+ return parts.length>=2&&parts.every(Number.isFinite)?parts.reduce((a,b)=>a*60+b,0):null;
 }
 function orderedFolderItems(folder){
  const list=[...(folder?.items||[])];
- if(favSortMode==='durDesc')return list.sort((a,b)=>favDurationSec(b)-favDurationSec(a));
- if(favSortMode==='durAsc')return list.sort((a,b)=>favDurationSec(a)-favDurationSec(b));
+ if(favSortMode==='durDesc'||favSortMode==='durAsc'){
+  const direction=favSortMode==='durAsc'?1:-1;
+  return list.map(item=>({item,n:favDurationSec(item)}))
+   .sort((a,b)=>Number.isFinite(a.n)&&Number.isFinite(b.n)?direction*(a.n-b.n):Number.isFinite(b.n)-Number.isFinite(a.n))
+   .map(entry=>entry.item);
+ }
  if(favSortMode==='views')return list.sort((a,b)=>(Number.isFinite(b.views)?b.views:-1)-(Number.isFinite(a.views)?a.views:-1));
  return list;
 }
@@ -35,13 +39,14 @@ function libraryNotice(){
 }
 function restore(raw){
  const data=decodeLibrary(raw);
+ window.pgoVideo?.forget?.();
  folders=data.folders.length?data.folders:[{name:'默认收藏',items:[]}];
  held=data.held;
  followingBySite=data.followingBySite;saveSearch=data.saveSearch===true;
+ selected=0;recent=data.recent;recording=data.recording===true;
  restorePrefs(data.prefs);
  portal.restore(data);
  if(typeof epMaintenance!=='undefined')queueMicrotask(()=>epMaintenance.run(true));
- selected=0;recent=data.recent;recording=data.recording===true;
  queue.splice(0,queue.length,...data.queue);syncButtons();
 }
 async function initStore(){
@@ -71,14 +76,20 @@ function persist(){
 function remember(item){
  if(!recording||prefs.private)return;
  const previous=recent.find(x=>assetKey(x)===assetKey(item))||{};
- const {position,watch}=previous;
- item=preserveVideoPeople(item,previous);
- recent=[{...item,position,watch,at:Date.now()},...recent.filter(x=>assetKey(x)!==assetKey(item))].slice(0,200);persist();
+ const {position}=previous;
+ // Keep legacy feedback dated to the old play even if this new open fails.
+ const watch=previous.watch&&!previous.watch.at&&Number.isSafeInteger(previous.at)&&previous.at>0?
+  {...previous.watch,at:previous.at}:previous.watch;
+ item=preserveVideoPeople(item,previous,true);
+ const duration=item.duration||item.raw?.duration||previous.duration;
+ const views=[item.views,item.raw?.views,previous.views].find(Number.isFinite);
+ recent=[{...item,duration,views,position,watch,at:Date.now()},...recent.filter(x=>assetKey(x)!==assetKey(item))].slice(0,200);persist();
 }
 function refreshSaved(item){
  if(prefs.private)return;
  let changed=false;
  for(const list of [queue,recent,...folders.map(f=>f.items)]){
+  if(list===recent&&!recording)continue;
   const i=list.findIndex(x=>assetKey(x)===assetKey(item));
   if(i>=0){list[i]=preserveVideoPeople({...item,at:list[i].at,position:list[i].position,watch:list[i].watch},list[i]);changed=true}
  }

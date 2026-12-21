@@ -23,6 +23,7 @@ function Get-PGoPage([string]$Platform,[switch]$SiteTest){
   $code+="`n"+(Get-Content "$PSScriptRoot\windows\playback.js" -Raw -Encoding UTF8)
   $style+="`n"+(Get-Content "$PSScriptRoot\windows\desktop.css" -Raw -Encoding UTF8)
  }else{
+  $code+="`n"+(Get-Content "$PSScriptRoot\android\follow-updates.js" -Raw -Encoding UTF8)
   $code+="`n"+(Get-Content "$PSScriptRoot\android\site-follows.js" -Raw -Encoding UTF8)
   $code+="`n"+(Get-Content "$PSScriptRoot\android\mobile.js" -Raw -Encoding UTF8)
   $code+="`n"+(Get-Content "$PSScriptRoot\android\playback.js" -Raw -Encoding UTF8)

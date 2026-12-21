@@ -22,8 +22,8 @@ const waiting=new Map(),contexts=new Map();
 const run=(method,params={})=>new Promise((resolve,reject)=>{
  const id=++seq;waiting.set(id,{resolve,reject});socket.send(JSON.stringify({method,params,id}));
 });
-async function evaluate(expression,contextId){
- const r=await run('Runtime.evaluate',{expression,contextId,awaitPromise:true,returnByValue:true});
+async function evaluate(expression,contextId,userGesture=false){
+ const r=await run('Runtime.evaluate',{expression,contextId,userGesture,awaitPromise:true,returnByValue:true});
  if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||'evaluation failed');
  return r.result.value;
 }
@@ -53,16 +53,26 @@ async function main(){
   if(m.error)reject(Error(m.error.message));else resolve(m.result);
  };
  await run('Runtime.enable');await run('Page.enable');
- const media=await evaluate('('+read(path.join(__dirname,'generate.js'))+')()');
+ // Unlock only the recorder on about:blank. The test pages use real clicks.
+ const media=await evaluate('('+read(path.join(__dirname,'generate.js'))+')()',undefined,true);
  assert(media.length>8000);
  const child=read(path.join(__dirname,'child.html')).replace('MEDIA_DATA',media);
  fs.writeFileSync(out+'/host.html',host);fs.writeFileSync(out+'/child.html',child);
  let denied=0;
  const mediaOrigin=await serve((req,res)=>{
   if(req.url==='/blocked'){denied++;res.setHeader('Content-Security-Policy',"frame-ancestors 'none'")}
+  // The mock provider opts in only when the player URL requested it. No
+  // interaction or script injection inside the frame starts the video.
+  if(req.url.startsWith('/auto/')){
+   res.setHeader('Content-Type','text/html;charset=utf-8');
+   res.end(child.replace('loop muted',req.url.endsWith('?autoplay=1')?'loop autoplay':'loop')
+    .replaceAll('https://pgo.invalid',parentOrigin));
+   return;
+  }
   res.setHeader('Content-Type','text/html;charset=utf-8');res.end(child.replaceAll('https://pgo.invalid',parentOrigin));
  });
  const parentOrigin=await serve((req,res)=>{
+  res.setHeader('Permissions-Policy','autoplay=(self "'+mediaOrigin+'")');
   res.setHeader('Content-Type','text/html;charset=utf-8');res.end(host.replaceAll('https://media.invalid',mediaOrigin));
  });
  const results=[];
@@ -106,7 +116,24 @@ async function main(){
   assert(denied>prev&&await evaluate('!accepted'));
   await evaluate("document.querySelector('#normal').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent.includes('就绪 ·')"));
-  results.push({width,frames,pausedAt:paused,playResume:true,fullscreen,parentFullscreen,cspDenied:true,recovered:true});
+  const autoplay=[];
+  for(const site of ['eporner','xv']){
+   const previous=contexts.get(mediaOrigin);
+   await evaluate(`document.querySelector('#normal').onclick=()=>{
+    stage.replaceChildren();
+    window.$=()=>statusLine;
+    expected=originFrame+'/auto/${site}';
+    webPlayer({site:'${site}',url:expected,page:expected});
+   };true`);
+   const card=await evaluate('document.querySelector("#normal").getBoundingClientRect().toJSON()');
+   await click(card.x+card.width/2,card.y+card.height/2);
+   await until(()=>contexts.get(mediaOrigin)!==previous);
+   const id=contexts.get(mediaOrigin);
+   await until(()=>evaluate('typeof v!=="undefined" && !v.paused && v.currentTime>0.7',id));
+   assert(await evaluate('location.search==="?autoplay=1" && !v.muted && v.webkitAudioDecodedByteCount>0 && document.featurePolicy.allowsFeature("autoplay") && v.getVideoPlaybackQuality().totalVideoFrames>3',id));
+   autoplay.push(site);
+  }
+  results.push({width,frames,pausedAt:paused,playResume:true,fullscreen,parentFullscreen,cspDenied:true,recovered:true,autoplay});
  }
  console.log(JSON.stringify(results));
  fs.writeFileSync('build/s63/results.json',JSON.stringify(results,null,2));

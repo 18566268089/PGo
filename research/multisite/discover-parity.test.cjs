@@ -14,6 +14,10 @@ function mockPlatform(){
   if(a.site==='xv'){
    const sample=(key,time,views,extra='')=>'<article><a href="/video.'+key+'/demo">HD in title '+key+'</a><span class="duration">'+time+'</span><span class="metadata">'+views+'</span>'+extra+'</article>';
    if(a.value==='unknown')return {site:'xv',html:sample('missing','','')};
+   if(a.value==='markers')return {site:'xv',html:
+    '<article><a href="/video.mixed1/demo">One</a><time datetime="PT15M">15 minutes</time><i class="video-hd-mark"></i><time datetime="'+new Date().toISOString()+'"></time></article>'+
+    sample('mixed2','4 分钟 59 秒','', '<span class="quality">480p</span>')+
+    sample('mixed3','300','', '<span class="quality">1080p60</span>')};
    const first=sample('demo1','7 min','7K views','<span class="tags"><a href="/tags/winter">Winter</a></span><span class="video-hd-mark">HD</span><time datetime="'+new Date().toISOString()+'"></time>')+
     sample('demo2','1:59','10K views','<time datetime="2000-01-01"></time>')+sample('demo3','','');
    return {site:'xv',html:'<nav><a href="/c/Mountains">Mountains</a></nav>'+(a.page==='2'?sample('demo4','PT8M','5M views'):first)};
@@ -21,13 +25,18 @@ function mockPlatform(){
   if(a.site==='eporner'){
    if(a.kind==='categories')return {categories:[{name:'Travel'}]};
    if(a.kind==='removed')return {removed:[]};
+   if(a.value==='seconds')return {page:+a.page,total_pages:1,videos:[299,300,900,1800].map((sec,i)=>({
+    id:'ep'+i,url:'https://www.eporner.com/video-ep'+i+'/sample/',title:'Demo '+i,length_sec:sec,
+    added:Math.floor(Date.now()/1000)-(i*6+1)*86400,quality:i?{max:'480p'}:{available:[360,720]}
+   }))};
    return {page:+a.page,total_pages:1,videos:['one','two'].map((id,i)=>({
     id,url:'https://www.eporner.com/video-'+id+'/sample/',title:'EP '+id,keywords:i?'Blue, HD':'Spring, Forest',length_min:'4:31',
     added:i?'2000-05-01':new Date().toISOString(),quality:i?{max:'480p'}:{max:'1080p',available:['720p','1080p']},
     categories:[{id:5,name:'Studio',slug:'studio'}]
    }))};
   }
-  return {videos:[{video_id:'phdemo',title:'PH',tags:['ph-only']}]};
+  return {videos:[{video_id:'phdemo',title:'PH',tags:['ph-only'],duration:180,quality:'1080p',publish_date:new Date().toISOString()},
+   {video_id:'phdemo2',title:'HD',duration:'15:00',quality:'480p',publish_date:new Date(Date.now()-36*3600000).toISOString()}]};
  }};
 }
 async function test(){
@@ -36,6 +45,14 @@ async function test(){
  const ids=()=>[...grid.children].map(t=>t._pgoItem.siteId).join(',');
  const change=(sel,v)=>{const el=$(sel);el.value=v;el.dispatchEvent(new Event('change'))};
  const keyword=word=>[...$('#chips').children].find(b=>b.textContent===word);
+ async function checkTabs(site){
+  for(const [index,order,kind] of [[1,'featured','best'],[3,'newest','fresh'],[2,'weekly','home']]){
+   $('#mobileTabs').children[index].click();await tick();
+   ok(sort.value===order&&$('#mobileTabs').children[index].classList.contains('chosen'),site+' selected '+order);
+   if(site==='xv')ok(requests.at(-1).kind===kind,site+' request '+kind);
+   if(site==='eporner')ok(requests.at(-1).sort===order,site+' request '+order);
+  }
+ }
  await tick();
  ok(sites.get().id==='xv'&&ids()==='demo1,demo2,demo3','XV listing '+ids());
  ok(!$('#filterQuality').disabled&&!$('#filterTime').disabled,'XV metadata');
@@ -66,6 +83,11 @@ async function test(){
  await load('unknown',1,'relevance');await tick();
  ok($('#filterTime').disabled&&$('#filterDuration').disabled&&$('#filterQuality').disabled,'missing filter metadata');
  ok(sort.querySelector('[value="views"]').disabled&&sort.querySelector('[value="longest"]').disabled,'unavailable sort data');
+ await load('markers',1,'relevance');await tick();
+ change('#filterQuality','hd');ok(ids()==='mixed1,mixed3','XV badge and fps suffix '+ids());
+ change('#filterTime','daily');ok(ids()==='mixed1','XV duration and date in two time elements');
+ $('#filterReset').click();change('#filterDuration','short');ok(ids()==='mixed2','XV minute and second units');
+ $('#filterReset').click();await checkTabs('xv');
  portal.switchSite('eporner');await tick();
  ok(ids()==='one,two'&&!sort.options[1].hidden&&sort.options[3].textContent==='评分最高','EP order '+ids());
  change('#filterTime','daily');ok(ids()==='one','EP date');
@@ -75,10 +97,32 @@ async function test(){
  keyword('Forest').click();await tick();
  ok(requests.at(-1).kind==='list'&&requests.at(-1).value==='Forest'&&requests.at(-1).sort==='newest','EP keyword search');
  ok($('#feedTools').scrollWidth<=$('#feedTools').clientWidth+1,'EP tools fit '+innerWidth);
+ await load('seconds',1,'newest');await tick();
+ for(const [i,d] of ['short','medium','long','xl'].entries()){
+  change('#filterDuration',d);ok(ids()==='ep'+i,'EP duration boundary '+d+' '+ids());
+ }
+ $('#filterReset').click();change('#filterQuality','hd');ok(ids()==='ep0','EP available resolutions');
+ $('#filterReset').click();change('#filterTime','weekly');ok(ids()==='ep0','EP numeric date');
+ $('#filterReset').click();await checkTabs('eporner');
  portal.switchSite('ph');await tick();
  ok(sort.options[0].textContent==='相关度'&&sort.options[3].textContent==='精选'&&sort.querySelector('[value="views"]').hidden,'PH sorting restored');
  ok($('#categoryTabs').children[1].textContent==='标签'&&$('#localFilterHint').hidden&&!$('#filterTime').disabled,'PH controls restored');
  ok($('#letter').value==='a'&&$('#letter').querySelector('[value="*"]').hidden,'PH letter restored');
+ await load('search',2,'relevance');await tick();
+ change('#filterQuality','hd');ok(ids()==='phdemo','PH 1080p and explicit SD');
+ const beforeReset=requests.length;
+ $('#filterReset').click();await tick();
+ ok(page===2&&ids()==='phdemo,phdemo2'&&requests.length===beforeReset,'PH clear local filters retains page');
+ change('#filterTime','daily');await tick();
+ ok(ids()==='phdemo'&&requests.at(-1).period==='daily','PH daily cut-off');
+ $('#filterReset').click();await tick();
+ ok(ids()==='phdemo,phdemo2'&&!requests.at(-1).period,'PH clear period');
+ change('#filterDuration','short');await load('',1,'featured');await tick();
+ ok(ids()==='phdemo','PH active filter before ranked fetch');
+ const beforeClear=requests.length;
+ $('#filterReset').click();await tick();
+ ok(ids()==='phdemo,phdemo2'&&requests.length===beforeClear,'PH complete ranked batch after reset '+ids());
+ await checkTabs('ph');
 }
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pgo-discovery-'));
 try{

@@ -17,7 +17,7 @@ function showList(){
  if(homeNeedsReload&&!queued&&!personal&&!query&&!activeFilter)load('',1,sort.value,null,personalized);
 }
 function startPlayback(item){
- $('#downloadVideo').hidden=!platform.downloads||!item?.page||!sites.get(item.site).capabilities.download;
+ $('#downloadVideo').hidden=!canDownloadItem(item);
  $('#cinema').hidden=false;
  currentItem=item;$('#starNow').hidden=!item;if($('#likeNow'))$('#likeNow').hidden=!item||prefs.private;if(item)remember(item);playing=true;showRail(item&&section!=='queue');$('#minimize').hidden=false;
  $('#miniName').textContent=item?.title||'本地播放';syncButtons();

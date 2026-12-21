@@ -93,7 +93,13 @@ function createPhProfiles({feed,route,normalize,videoRows,matchUrl,cardAuthor}){
      const mediabook=box.querySelector('[data-mediabook]')?.getAttribute('data-mediabook')||img?.getAttribute('data-mediabook')||a.getAttribute('data-mediabook')||'';
      const author=cardAuthor(box,unwrapped?{...ref,tab:'overview'}:ref);
      if(unwrapped&&(!author?.url||profileRef(author.url)?.profile!==ref.profile))continue;
-     const entry={url,title,author,duration:box.querySelector('.duration')?.textContent.trim(),mediabook,thumbs};
+     const when=box.querySelector('time[datetime]:not([datetime^="PT"]),[itemprop="uploadDate"],[itemprop="datePublished"]');
+     const publish_date=when?.getAttribute?.('datetime')||when?.getAttribute?.('content')||box.getAttribute('data-publish-date');
+     const quality=box.getAttribute('data-quality')||box.querySelector('.quality,.video-quality')?.textContent?.trim()||
+      (box.querySelector('.isHD,.hd-mark,.video-hd-mark')?'HD':'');
+     const clock=box.querySelector('.duration')||box.querySelector('time[datetime^="PT"]');
+     const duration=clock?.getAttribute?.('datetime')||clock?.textContent?.trim()||box.getAttribute('data-duration');
+     const entry={url,title,author,duration,quality,publish_date,mediabook,thumbs};
      if(isPersonalModel&&author){
       const aUrl=typeof author==='object'?author.url:'';
       const aRef=aUrl&&profileRef(aUrl);
@@ -106,6 +112,7 @@ function createPhProfiles({feed,route,normalize,videoRows,matchUrl,cardAuthor}){
    for(const item of batch){
     const old=rows.get(item.url);
     rows.set(item.url,{url:item.url,title:old?.title||item.title,author:old?.author||item.author,duration:old?.duration||item.duration,
+     quality:old?.quality||item.quality,publish_date:old?.publish_date||item.publish_date,
      mediabook:old?.mediabook||item.mediabook,thumbs:[...new Set([...(old?.thumbs||[]),...item.thumbs])]});
    }
   }

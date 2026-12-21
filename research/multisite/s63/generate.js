@@ -3,7 +3,12 @@ async function generate(){
  const canvas=document.createElement('canvas');
  canvas.width=640;canvas.height=360;
  const ctx=canvas.getContext('2d'),stream=canvas.captureStream(24);
- const rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:360000});
+ // Include a silent audio track so the autoplay fixture is not video-only.
+ const ac=new AudioContext(),sound=ac.createMediaStreamDestination();
+ await ac.resume();
+ const source=ac.createConstantSource();source.offset.value=0;source.connect(sound);source.start();
+ stream.addTrack(sound.stream.getAudioTracks()[0]);
+ const rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8,opus',videoBitsPerSecond:360000});
  const chunks=[];
  rec.ondataavailable=e=>chunks.push(e.data);
  const done=new Promise(resolve=>rec.onstop=resolve);
@@ -21,7 +26,7 @@ async function generate(){
   }
   requestAnimationFrame(paint);
  });
- rec.stop();await done;stream.getTracks().forEach(t=>t.stop());
+ rec.stop();await done;stream.getTracks().forEach(t=>t.stop());await ac.close();
  return await new Promise(resolve=>{
   const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(new Blob(chunks));
  });

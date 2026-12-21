@@ -124,17 +124,37 @@ function assetKey(item){
  try{return storedIdentity(item?.page).uid}catch{return item?.page}
 }
 function preserveVideoPeople(item,previous,merging=false){
- // A newer listing/backup may predate creator support and lack these fields.
- if(item.site!=='eporner'&&item.site!=='xv')return item;
+ // A link, sparse listing or older backup can omit previously verified
+ // metadata for this same video. Keep the adapter's own field shapes.
+ if(!['ph','eporner','xv'].includes(item.site))return item;
  const source=previous.raw||previous,current=item.raw||item;
  const keep={};
- if(source.author&&!current.author)keep.author=source.author;
- if(item.site==='eporner'&&source.pornstars?.length&&
-    (current.pornstars===undefined||merging&&!current.pornstars?.length))keep.pornstars=source.pornstars;
- if(!keep.author&&!keep.pornstars)return item;
+ if(item.site==='ph'){
+  const {read,pack}=sites.get('ph').credits;
+  const prior=read(source);
+  if(prior&&!read(current))keep.author=pack(prior);
+ }else if(source.author&&!current.author)keep.author=source.author;
+ else if(source.author?.personId&&!current.author?.personId&&matchesSiteFollow(source.author,current.author))
+  keep.author={...current.author,personId:source.author.personId};
+ for(const key of ['tags','categories','pornstars','performers']){
+  if(key==='performers'&&item.site!=='xv')continue;
+  if(key==='pornstars'&&item.site==='eporner'&&!merging&&current.pornstars!==undefined)continue;
+  if(Array.isArray(source[key])&&source[key].length&&!current[key]?.length)keep[key]=source[key];
+ }
+ if(!Object.keys(keep).length)return item;
  item={...item,...keep};
  if(item.raw)item.raw={...item.raw,...keep};
  return item;
+}
+function storedWatch(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))return;
+ const count=n=>Number.isSafeInteger(n)&&n>0?n:0;
+ const ms=count(value.ms),views=count(value.views),skips=count(value.skips);
+ const ratio=Number.isFinite(value.ratio)&&value.ratio>0&&value.ratio<=1?value.ratio:0;
+ if(!ms&&!views&&!skips&&!ratio)return;
+ const watch={ms,views,ratio,skips};
+ if(count(value.at))watch.at=value.at;
+ return watch;
 }
 function mergeVideo(a,b){
  if(!a)return b;
@@ -142,9 +162,10 @@ function mergeVideo(a,b){
  const result=preserveVideoPeople({...latest,position:latest.position??other.position},other,true);
  if(a.watch||b.watch){
   result.watch={...other.watch,...latest.watch};
-  for(const k of ['ms','views','ratio','skips']){
+  for(const k of ['ms','views','ratio','skips','at']){
    if(k in result.watch)result.watch[k]=Math.max(a.watch?.[k]||0,b.watch?.[k]||0);
   }
+  if(!latest.watch&&!result.watch.at&&Number.isSafeInteger(other.at)&&other.at>0)result.watch.at=other.at;
  }
  return result;
 }
@@ -183,7 +204,8 @@ function unpack(rows=[],held=[],scope='video'){
    }
    const [item]=normalize({site:id.site,videos:[row]});
    if(item?.uid!==id.uid)throw Error();
-   active.push(id.site==='eporner'?{...item,at:row.at}:{...item,at:row.at,position:row.position,watch:row.watch});
+   const position=Number.isSafeInteger(row.position)&&row.position>=0?row.position:undefined;
+   active.push({...item,at:row.at,position,watch:storedWatch(row.watch)});
   }catch{held.push({scope,reason:'invalid',record})}
  }
  return mergeVideos(active);

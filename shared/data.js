@@ -126,5 +126,5 @@ function mediaReport(){
   '列表封面 '+(Object.entries(counts).map(([k,v])=>k+v).join('/')||'无'),
   '本地重试 '+(Object.entries(relay).map(([k,v])=>k+'×'+v).join('/')||'无'),
   '使用备用 '+stats.filter(s=>s.tries>1).length,'成功平均 '+avg,'图片域 '+([...hosts].join(',')||'无'),
-  '最近嵌入页 '+lastPlayer].join(' · ');
+  (lastPlayer.includes('Media3')||lastPlayer.startsWith('原生')?'最近原生播放 ':'最近嵌入页 ')+lastPlayer].join(' · ');
 }

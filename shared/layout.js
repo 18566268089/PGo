@@ -23,10 +23,7 @@ function renderPortalRelated(item){
  // Keep the player's site separate from the browsing site. No outgoing queries,
  // and no history, queue or favorites in private mode.
  const candidates=[...(listCache?.all||[]),...(homeCache?.all||[]),...(savedHome?.cache?.all||[])];
- if(!prefs.private){
-  candidates.push(...queue,...folders.flatMap(f=>f.items));
-  if(recording)candidates.push(...recent);
- }
+ if(!prefs.private)candidates.push(...queue,...folders.flatMap(f=>f.items));
  const rows=window.pgoRecs?.relatedPortal(item,candidates)||[];
  state.textContent=rows.length?'本站已加载的相似作品 · '+rows.length:'本站已加载的作品中暂无匹配';
  target.replaceChildren(...rows.map(row=>attachCardMenu(card(row),row)));

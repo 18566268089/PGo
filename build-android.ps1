@@ -28,6 +28,7 @@ $java="$JavaHome\bin\java.exe"
 $assetName=if($SiteTest){'pgoSiteTest'}else{'pgo'}
 $assets=New-Item -Path "$PSScriptRoot\build\generated\$assetName" -ItemType Directory -Force
 [IO.File]::WriteAllText("$assets\index.html",(Get-PGoPage 'Android' -SiteTest:$SiteTest),[Text.UTF8Encoding]::new($false))
+& "$PSScriptRoot/prepare-yt-runtime.ps1" -Online:$Online
 $options=@('--max-workers=4','-Pandroid.useAndroidX=true','-Dorg.gradle.jvmargs=-Xmx3g','assembleRelease','-x','lintVitalRelease')
 if($SiteTest){$options+='-PpgoSiteTest=true'}
 if(!$Online){$options+='--offline'}
@@ -45,8 +46,19 @@ try{
    try{$reader.ReadToEnd()}finally{$reader.Dispose()}
   }
  }
- foreach($class in @('app/pgo/mobile/MainActivity','app/pgo/mobile/Playback','androidx/media3/exoplayer/ExoPlayer','androidx/media3/exoplayer/hls/HlsMediaSource')){
+ foreach($class in @('app/pgo/mobile/MainActivity','app/pgo/mobile/Playback','app/pgo/mobile/YtTransfer','app/pgo/mobile/YtRuntime','app/pgo/mobile/YtPlaybackResolver','app/pgo/mobile/CheckedMediaDataSource','androidx/media3/exoplayer/ExoPlayer','androidx/media3/exoplayer/hls/HlsMediaSource')){
   if(!($classes -match "L$class;")){throw "Missing class $class"}
+ }
+ foreach($entry in $zip.Entries){
+  if($entry.FullName -cmatch '^lib/([^/]+)/' -and $Matches[1] -cne 'arm64-v8a'){
+   throw "Unexpected APK architecture in $($entry.FullName). Only arm64-v8a is supported."
+  }
+ }
+ foreach($name in 'libpython.so','libpython.zip.so'){
+  if(!$zip.GetEntry("lib/arm64-v8a/$name")){throw "Missing arm64-v8a/$name"}
+ }
+ foreach($name in 'ytdlp','ytdlp_runner.py','build-id','NOTICE.txt','cpython-LICENSE.txt','yt-dlp-LICENSE.txt','youtubedl-android-LICENSE.txt'){
+  if(!$zip.GetEntry("assets/yt/$name")){throw "Missing yt/$name"}
  }
 }finally{$zip.Dispose()}
 
@@ -64,7 +76,7 @@ try{
  Invoke-PGoBuildTool $java -jar "$bt\lib\apksigner.jar" sign --ks $key --ks-pass pass:android --out "$work\PGo.apk" $unsigned
  Invoke-PGoBuildTool $java -jar "$bt\lib\apksigner.jar" verify --verbose "$work\PGo.apk"
  $badging=Invoke-PGoBuildTool "$bt\aapt.exe" dump badging "$work\PGo.apk"
- $badging | Select-String 'package:|sdkVersion:|launchable-activity:'
+ $badging | Select-String 'package:|sdkVersion:|launchable-activity:|native-code:'
  $packageLine=$badging | Where-Object { $_ -like 'package:*' } | Select-Object -First 1
  $expected=if($SiteTest){'app.pgo.mobile.sitetest'}else{'app.pgo.mobile'}
  if(!$packageLine.StartsWith("package: name='$expected' ") -or $packageLine -notmatch "versionName='(\d+(?:\.\d+)+)'"){

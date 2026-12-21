@@ -8,12 +8,12 @@ import org.json.JSONTokener
 import android.media.*
 
 class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
-    init{require(MediaPolicy.native(site,id)){"不支持此来源的原生媒体"}}
+    val key=MediaPolicy.key(site,id)
     @Volatile var stopped=false
     @Volatile private var connection:HttpsURLConnection?=null
     fun stop(){ stopped=true; val c=connection; if(c!=null)Thread{c.disconnect()}.start() }
     fun checkActive(){if(stopped)throw InterruptedIOException()}
-    private val page="https://www.pornhub.com/view_video.php?viewkey="+id
+    val page=MediaPolicy.reference(site,id)
     fun allowed(u:URL)=MediaPolicy.allowed(site,u)
     private fun <T> read(start:URL,offset:Long=0,validator:String="",gzip:Boolean=false,pageOnly:Boolean=false,use:(HttpsURLConnection)->T):T {
         var u=start
@@ -64,6 +64,7 @@ class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
         Manifest(c.url,lines)
     }}
     fun fastSources():List<Source>{
+        require(MediaPolicy.native(site,id))
         val list=mutableListOf<Source>()
         val visited=mutableSetOf<String>()
         for(address in listOf("https://www.pornhub.com/embed/"+id,page)){
@@ -97,6 +98,7 @@ class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
         return choices.minByOrNull{if(it.height>0)it.height else Int.MAX_VALUE}?:choices.first()
     }
     fun sources():List<Source>{
+        require(MediaPolicy.native(site,id))
         report("正在读取可用清晰度…")
         val list=mutableListOf<Source>()
         val visited=mutableSetOf<String>()
@@ -131,6 +133,19 @@ class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
         return hls.choices(list)
     }
     fun playable(choices:List<Source>,height:Int)=hls.resolve(choices,height)
+    // Do not fetch an HLS manifest when a progressive file is already usable.
+    // Keep the manifest as a fallback. For HLS-only videos validate the selected
+    // VOD variant and any audio rendition on the worker before handing it to Media3.
+    fun portalSource(raw:List<Source>,limit:Int):Pair<List<Source>,Source>{
+        require(site!="ph")
+        checkActive()
+        val inputs=raw.filter{allowed(it.url)&&(it.audio?.let(::allowed)?:true)}
+        val mp4=inputs.filterNot{it.hls}
+        if(mp4.isNotEmpty())return inputs to pickFast(mp4,limit)
+        val variants=hls.choices(inputs).filter{allowed(it.url)&&(it.audio?.let(::allowed)?:true)}
+        val ceiling=if(variants.any{it.height<=limit})limit else Int.MAX_VALUE
+        return variants to hls.resolve(variants,ceiling)
+    }
     private fun copy(c:HttpsURLConnection,out:OutputStream,progress:(Long)->Unit){
         require(c.contentType?.lowercase()?.let{it.contains("html")||it.contains("json")}!=true){"来源未返回视频"}
         var count=0L

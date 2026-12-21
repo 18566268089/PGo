@@ -1,4 +1,4 @@
-$('#hostInfo').textContent='PGo '+'0.46.0'+' · '+platform.name;
+$('#hostInfo').textContent='PGo '+'0.50.1'+' · '+platform.name;
 const themes=[
  ['琥珀','#ffad59','#101115','#191b22'],
  ['海盐','#7dcaff','#0b1521','#152639'],
@@ -61,6 +61,7 @@ function restorePrefs(p){
  if(sites.ids.includes('xv')&&p?.xvConfigured!==true&&!enabledSites.includes('xv'))enabledSites.push('xv');
  const activeSite=enabledSites.includes(p?.activeSite)?p.activeSite:enabledSites[0];
  prefs={activeSite,enabledSites,xvConfigured:true,epChecked:Number.isSafeInteger(p?.epChecked)&&p.epChecked>0&&p.epChecked<=Date.now()?p.epChecked:0,diskCovers:p?.diskCovers!==false,warmNext:p?.warmNext!==false,rate:['0.5','1','1.5','2'].includes(p?.rate)?p.rate:'1',folded:p?.folded===true,tray:p?.tray===true,quality:qualityOptions.includes(p?.quality)?p.quality:'best',dlConcurrency,mode:modes.includes(p?.mode)?p.mode:'custom',hideMM:p?.hideMM!==false,hideFF:p?.hideFF!==false,theme:Number.isInteger(p?.theme)&&themes[p.theme]?p.theme:0,compact:p?.compact===true,cols,infinite:p?.infinite!==false,previewMode,vTapSeek,vDblSeek,bgPlay:p?.bgPlay===true,bgMask,bgNoisyPause:p?.bgNoisyPause!==false,bgAudioFocus:p?.bgAudioFocus!==false,autoPip:p?.autoPip===true,lastSyncAddr,lastSyncCode,syncPin,autoHostSync:p?.autoHostSync===true,autoSync:p?.autoSync===true,recWeights:normalizeWeights(p?.recWeights),lockHash:typeof p?.lockHash==='string'?p.lockHash:'',lockSalt:typeof p?.lockSalt==='string'?p.lockSalt:'',lockBio:p?.lockBio===true,lockTimeout,motion:p?.motion!==false,private:p?.private===true};
+ if(window.pgoSiteFollows?.activity)prefs.followChecks=window.pgoSiteFollows.activity.clean(p?.followChecks);
  applyPrefs();refreshHome();
  if(dlConcurrency!==2&&platform.downloads)platform.downloads.request(new URLSearchParams({op:'concurrency',value:String(dlConcurrency)})).catch(()=>{});
  window.pgoLock?.onPrefsRestored?.();
@@ -117,7 +118,7 @@ function applyPrefs(){
  $('#searchPref').checked=saveSearch&&!prefs.private;
  $('#historyPref').disabled=prefs.private;
  $('#historyPref').checked=recording&&!prefs.private;
- $('#historyHint').textContent=prefs.private?'退出隐私模式后恢复之前的记录设置。':window.pgoRecs?'保留最近 200 条。PH 记录原生播放进度，按兴趣查询视频。EP 和 XV 记录打开的作品，仅在本机按本站偏好排序。':'只保存最近 200 个打开过的在线视频页面。';
+ $('#historyHint').textContent=prefs.private?'退出隐私模式后恢复之前的记录设置。':window.pgoRecs?'保留最近 200 条。记录原生播放进度，按站点推荐。网页播放仅记录打开的作品。':'只保存最近 200 个打开过的在线视频页面。';
  $('#themes').replaceChildren(...themes.map(([name,color,bg,panel],i)=>{
   const b=node('button','swatch',name);
   window.desktopUI?.swatch(b,bg,panel);
@@ -126,11 +127,27 @@ function applyPrefs(){
   b.onclick=()=>{prefs.theme=i;savePrefs()};return b;
  }));
 }
-function savePrefs(){
+function savePrefs(change){
  if(typeof epMaintenance!=='undefined'&&!prefs.private)queueMicrotask(()=>epMaintenance.run());
- if(prefs.private&&personalized)load('',1,'weekly');
+ const privacyChange=change==='private'||prefs.private&&personalized;
+ const historyChange=change==='history'&&personalized;
+ if(privacyChange||historyChange)window.pgoInfinite?.reset();
+ if(privacyChange&&!prefs.private)portal.clearHomes();
  if(activeFilter?.author||activeFilter?.kind==='stars[]')updateFollowButton(activeFilter);
+ // privacy() invalidates the old sessions. Start the replacement only after that.
  applyPrefs();
+ const home=!query&&!activeFilter&&['discover','forYou'].includes(section);
+ if(privacyChange){
+  if(home&&(!playing||mini)&&(personalized||window.pgoRecs)){
+   load('',1,personalized?'weekly':sort.value||'weekly');
+  }else if(personalized||homeCache?.batch){
+   controller?.abort();controller=null;personalized=false;homeCache=null;
+   if(home){section='discover';homeNeedsReload=true}
+   grid.replaceChildren();$('#match').textContent='';
+  }
+ }else if(historyChange&&home&&!$('#loading').hidden){
+  load('',1,sort.value||'weekly',null,true,'refresh');
+ }
  $('#prefState').textContent=revision?'保存中…':'本次修改不会保存';
  if(!$('#personal').hidden)renderPersonal();
  persist();
@@ -189,7 +206,7 @@ function renderRecV2Controls(){
    const row=node('label','weightRow',label),val=node('span','',String(prefs.recWeights[k]));
    const rng=node('input','','');rng.type='range';rng.min='0';rng.max='10';rng.value=String(prefs.recWeights[k]);
    rng.oninput=()=>{val.textContent=rng.value};
-   rng.onchange=()=>{prefs.recWeights[k]=Number(rng.value);window.pgoRecs?.reset?.();savePrefs()};
+   rng.onchange=()=>{prefs.recWeights[k]=Number(rng.value);window.pgoRecs?.clearSessions?.();savePrefs()};
    row.append(rng,val);return row;
   }));
  }
@@ -221,27 +238,35 @@ function renderRecV2Controls(){
  if(chips&&window.pgoRecs?.getBlocks){
   const b=window.pgoRecs.getBlocks();
   const namesMap={authors:'作者',tags:'标签',keywords:'关键词'};
-  const list=['authors','profiles','tags','keywords'].flatMap(kind=>(b[kind]||[]).map(v=>{
+  const selectedKind=platform.mobile?$('#blockKind')?.value:'';
+  const kinds=selectedKind?(selectedKind==='authors'?['authors','profiles']:[selectedKind]):['authors','profiles','tags','keywords'];
+  const list=kinds.flatMap(kind=>(b[kind]||[]).map(v=>{
    const person=kind==='profiles'&&window.pgoRecs.profileBlock(v);
    const label=person?person.label+' · '+person.profile:namesMap[kind]+' · '+v;
    const btn=node('button','blockChip',label+' ×');btn.type='button';
-   btn.onclick=()=>{window.pgoRecs.removeBlock(kind,v);renderRecV2Controls();refreshHome()};
+   btn.onclick=()=>{window.pgoRecs.removeBlock(kind,v);renderRecV2Controls();refreshBlockResults(true)};
    return btn;
   }));
-  chips.replaceChildren(...(list.length?list:[node('small','','暂无屏蔽规则')]));
+  chips.replaceChildren(...(list.length?list:[node('small','',selectedKind?'此分类暂无屏蔽规则':'暂无屏蔽规则')]));
  }
 }
 $('#weightPresets').onclick=e=>{
  const p=e.target?.dataset?.preset;
  if(!p||!weightPresets[p])return;
  prefs.recWeights={...weightPresets[p]};
- window.pgoRecs?.reset?.();savePrefs();
+ window.pgoRecs?.clearSessions?.();savePrefs();
 };
+function refreshBlockResults(removed){
+ if(removed)updateHomePreferences(false);
+ else if(!query&&!activeFilter&&['discover','forYou'].includes(section))refreshHome();
+ if((query||activeFilter)&&listCache&&!$('#feed').hidden)renderFilteredList();
+}
+if(platform.mobile&&$('#blockKind'))$('#blockKind').onchange=renderRecV2Controls;
 $('#blockAdd').onclick=()=>{
  const kind=$('#blockKind').value,val=$('#blockInput').value.trim();
  if(!val)return;
  if(window.pgoRecs?.addBlock?.(kind,val)){
-  $('#blockInput').value='';renderRecV2Controls();refreshHome();notify('已添加屏蔽规则');
+  $('#blockInput').value='';renderRecV2Controls();refreshBlockResults(false);notify('已添加屏蔽规则');
  }else notify('规则已存在或无效');
 };
 if($('#customTagAdd'))$('#customTagAdd').onclick=()=>{
@@ -255,23 +280,34 @@ if($('#clearLikesBtn'))$('#clearLikesBtn').onclick=()=>{
  if(!window.pgoRecs?.likedCount?.())return;
  window.pgoRecs.clearLikes();renderRecV2Controls();notify('已清空喜欢记录');
 };
-$('#privacy').onclick=()=>{prefs.private=!prefs.private;savePrefs()};
+$('#privacy').onclick=()=>{prefs.private=!prefs.private;savePrefs('private')};
 $('#density').onclick=()=>{prefs.compact=!prefs.compact;savePrefs()};
-for(const k of ['compact','motion','private'])$('#'+k+'Pref').onchange=e=>{prefs[k]=e.target.checked;savePrefs()};
-$('#historyPref').onchange=e=>{if(!prefs.private){recording=e.target.checked;savePrefs()}};
+for(const k of ['compact','motion','private'])$('#'+k+'Pref').onchange=e=>{prefs[k]=e.target.checked;savePrefs(k)};
+$('#historyPref').onchange=e=>{if(!prefs.private){recording=e.target.checked;savePrefs('history')}};
 
+function updateHomePreferences(reload){
+ portal.invalidateHomePreferences?.();
+ const home=!query&&!activeFilter&&['discover','forYou'].includes(section);
+ // A plain unranked page still has the unfiltered list. S10 batches and EP
+ // requests may have removed items before the page was stored.
+ if(home&&!reload&&homeCache&&!homeCache.batch&&sites.get().id!=='eporner'){
+  refreshHome();return;
+ }
+ savedHome=null;homeCache=null;
+ homeNeedsReload=home;
+ if(home&&!$('#feed').hidden&&(!playing||mini))load('',1,sort.value||'weekly',null,personalized);
+}
 function changeMode(mode){
  if(!modes.includes(mode)||mode===prefs.mode)return;
  prefs.mode=mode;
  savePrefs();
- if(!query&&!activeFilter){
-  if(!$('#feed').hidden&&['discover','forYou'].includes(section))load('',1,sort.value,null,personalized);
-  else homeNeedsReload=true;
- }
+ updateHomePreferences(true);
 }
 $('#prefMode').onchange=$('#homeMode').onchange=e=>changeMode(e.target.value);
 for(const key of ['hideMM','hideFF'])$('#'+key).onchange=e=>{
- prefs[key]=e.target.checked;savePrefs();refreshHome();
+ if(prefs[key]===e.target.checked)return;
+ prefs[key]=e.target.checked;savePrefs();
+ if(prefs.mode==='custom')updateHomePreferences(false);
 };
 
 $('#defaultQuality').onchange=e=>{if(qualityOptions.includes(e.target.value)){prefs.quality=e.target.value;savePrefs()}};

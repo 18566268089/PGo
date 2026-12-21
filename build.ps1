@@ -20,7 +20,7 @@ try {
  if ($LASTEXITCODE) { throw 'Build failed' }
  $test = Start-Process -FilePath $exe -ArgumentList '--test' -WindowStyle Hidden -Wait -PassThru
  if ($test.ExitCode -ne 0) { throw "Self-test failed ($($test.ExitCode))" }
- $sources = @('shared','windows','android','bundle.ps1','build.ps1','tests.cjs','recommend.test.cjs','manage.test.cjs','ARCHITECTURE.md','build.gradle','settings.gradle','build-android.ps1','build-both.ps1')
+ $sources = @('shared','windows','android','bundle.ps1','build.ps1','tests.cjs','recommend.test.cjs','manage.test.cjs','ARCHITECTURE.md','build.gradle','settings.gradle','build-android.ps1','prepare-yt-runtime.ps1','build-both.ps1')
  Compress-Archive -LiteralPath ($sources + $exe) -DestinationPath $zip
  foreach ($file in @($exe,$zip)) {
   $target = Join-Path $dist ([IO.Path]::GetFileName($file))

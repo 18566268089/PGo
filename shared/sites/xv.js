@@ -2,6 +2,16 @@
 // Parse inside inert template content. No remote markup is inserted into the PGo document.
 function createXvSite(){
  const id='xv',base='https://www.xvideos.com/';
+ // Public category labels can differ from /c/ slugs. Keep only the latest
+ // navigation index and never guess a route from a label or imported data.
+ const categoryRoutes=new Map();
+ function indexCategories(categories){
+  categoryRoutes.clear();
+  for(const [slug,label] of categories){
+   const key=label.toLowerCase();
+   categoryRoutes.set(key,categoryRoutes.has(key)?null:slug);
+  }
+ }
  const searchUrl=q=>q?base+'?k='+encodeURIComponent(q):base;
  function route(text){
   const s=String(text||'').trim();
@@ -48,6 +58,32 @@ function createXvSite(){
   const target=publisher(follow);
   return !!target&&matchesSiteFollow(author,target);
  }
+ // A cast credit identifies an appearance, never an upload. Keep only an
+ // explicit XV /models/ path from the same video and discard any local links.
+ function performers(raw){
+  if(!Array.isArray(raw?.performers))return [];
+  try{if(identifyVideo(raw).site!==id)return []}catch{return []}
+  const rows=new Map();
+  for(const entry of raw.performers.slice(0,32)){
+   if(entry?.site!==id||entry.role!=='performer')continue;
+   const f=normalizeSiteFollow(entry);
+   if(!f)continue;
+   const old=rows.get(f.profile);
+   if(old===null)continue;
+   if(old&&!matchesSiteFollow(old,f))rows.set(f.profile,null);
+   else if(!old||f.personId)rows.set(f.profile,f);
+  }
+  return [...rows.values()].filter(Boolean);
+ }
+ function matchesPerformer(item,person){
+  if(person?.role!=='performer'||person.site!==id)return false;
+  if(item?.raw){
+   try{if(identifyVideo(item).uid!==identifyVideo(item.raw).uid)return false}
+   catch{return false}
+  }
+  const target=normalizeSiteFollow(person);
+  return !!target&&performers(item?.raw||item).some(f=>matchesSiteFollow(f,target));
+ }
  function terms(value){
   const entries=Array.isArray(value)?value:typeof value==='string'?value.split(','):[];
   return [...new Set(entries.map(v=>typeof v==='string'?v.trim():'').filter(v=>v&&v.length<=80))].slice(0,32);
@@ -59,7 +95,8 @@ function createXvSite(){
   }
   const date=data.publish_date||data.uploadDate||data.datePublished;
   if(typeof date==='string'&&/^\d{4}-\d{2}-\d{2}(?:$|[T ])/.test(date)&&Number.isFinite(Date.parse(date)))row.publish_date??=date;
-  const quality=data.quality??data.max_quality;
+  else if(/^\d{10}(?:\d{3})?$/.test(date))row.publish_date??=new Date(+date*(String(date).length===10?1000:1)).toISOString();
+  const quality=data.quality?.max??data.max_quality??data.quality;
   if((typeof quality==='string'||typeof quality==='number')&&quality)row.quality??=String(quality).slice(0,32);
   if(data.hd!=null||data.is_hd!=null)row.hd??=data.hd??data.is_hd;
  }
@@ -77,6 +114,8 @@ function createXvSite(){
     mergeFields(raw,row);
     const author=publisher(row.author);
     if(author)raw.author=author;
+    const cast=performers(row);
+    if(cast.length)raw.performers=cast;
     items.push({...raw,raw,covers});
    }catch{}
   }
@@ -122,11 +161,70 @@ function createXvSite(){
   if(key.length>80)return skip('编号过长');
   return fromId(key)||skip('编号格式不符');
  }
- function parse(html,kind,page,trace){
+ const unrelatedSection='aside,footer,.sidebar,.favorites,.favourites,.playlists,.liked,.trending,.sponsored,'+
+  '[id*="related" i],[id*="recommend" i],[class*="related" i],[class*="recommend" i],[class*="suggest" i],[class*="similar" i],'+
+  '[data-section*="related" i],[data-section*="recommend" i],[data-section="favorites"],'+
+  '.thumb-nat-exo-ad,.thumb-ad,.advertisement,[data-ad-slot],[data-ad-id]';
+ // Only follow a same-profile next link that the current page actually
+ // advertised. The native side independently checks this short suffix.
+ function profileLink(raw){
+  if(!raw||/[\\#%]|\.\./.test(raw)||!raw.startsWith('/')&&!/^https:\/\//i.test(raw))return null;
+  const u=listingUrl(raw);
+  return u?.protocol==='https:'&&/^(?:www\.)?xvideos2?\.com$/.test(u.hostname)?u:null;
+ }
+ function profileNext(root,f,page,path){
+  const prefix='/'+f.profile;
+  for(const a of root.querySelectorAll('.pagination a[href],a[rel~="next"],link[rel~="next"]')){
+   const href=a.getAttribute('href').trim();
+   const u=profileLink(href.startsWith('?')?path.split('?')[0]+href:href);
+   if(!u||!u.pathname.startsWith(prefix))continue;
+   const suffix=u.pathname.slice(prefix.length)+u.search;
+   const m=suffix.match(/^(?:\/(?:videos|uploads)(?:\/(?:latest|new|best))?)?(?:\/([1-9]\d{0,2})\/?|\/?\?(?:page|p)=([1-9]\d{0,2}))$/);
+   if(!m||u.pathname+u.search===path||![page,page+1].includes(Number(m[1]||m[2])))continue;
+   if(a.matches('.next,[rel~="next"]')||Number(a.textContent.trim())===page+1)return suffix;
+  }
+  return '';
+ }
+ function profileScope(root,scope,page){
+  const {person:f,suffix}=scope,prefix='/'+f.profile,path=prefix+suffix;
+  const markers=root.querySelectorAll('link[rel~="canonical" i],meta[property="og:url" i],.profile-header [rel~="author"][href]');
+  const scoped=root.ownerDocument.createDocumentFragment();
+  if(!markers.length)return scoped;
+  for(const el of markers){
+   const raw=el.getAttribute('href')||el.getAttribute('content');
+   const u=profileLink(raw);
+   if(!u||![prefix,path.split('?')[0].replace(/\/$/,'')].includes(u.pathname.replace(/\/$/,''))){
+    throw Error('XV 返回的主页身份不一致');
+   }
+  }
+  if(f.personId)for(const el of root.querySelectorAll('.profile-header,.channel-header')){
+   const number=el.getAttribute('data-person-id')||el.getAttribute('data-user-id');
+   if(number&&number!==f.personId)throw Error('XV 主页编号不一致');
+  }
+  if(page===1&&!suffix){
+   // A profile overview may have no rows. Follow at most one explicitly
+   // advertised works tab on that same verified account, never a guessed URL.
+   for(const a of root.querySelectorAll('a[href*="/videos"],a[href*="/uploads"]')){
+    const href=a.getAttribute('href').trim(),u=profileLink(href);
+    if(!u||href.includes('?')||!u.pathname.startsWith(prefix))continue;
+    const tab=u.pathname.slice(prefix.length);
+    if(/^\/(?:videos|uploads)\/?$/.test(tab)){scope.tab=tab;break}
+   }
+  }
+  scope.next=profileNext(root,f,page,path);
+  const selector='.profile-videos,#profile-videos,.profile-uploads,.channel-videos,#channel-videos,.model-videos,#videos,.uploads,#uploads,[data-section="uploads"],[data-section="videos"],[data-tab="videos"]';
+  const sections=root.querySelectorAll(selector);
+  for(const section of sections){
+   if(section.parentElement?.closest(selector))continue;
+   scoped.append(section);
+  }
+  return scoped;
+ }
+ function parse(html,kind,page,trace,scope){
   if(typeof html!=='string'||!html.trim())throw Error('XV 返回空页面');
   const template=document.createElement('template');
   template.innerHTML=html;
-  const root=template.content;
+  let root=template.content;
   const clean=s=>typeof s==='string'?s.replace(/\s+/g,' ').trim():'';
   const categories=new Map();
   for(const a of root.querySelectorAll('a[href*="/c/"]')){
@@ -134,11 +232,17 @@ function createXvSite(){
    if(slug)categories.set(slug,clean(a.textContent).slice(0,70)||slug);
   }
   const gate=root.querySelector('#challenge-form,#cf-challenge-running,form[action*="/age-verification"],form[action*="/captcha"]')||
+   scope&&root.querySelector('iframe[src*="captcha" i],form[action*="captcha" i],meta[http-equiv="refresh" i],#age-verification-container')||
    /^(?:age verification|verify your age|just a moment|access denied|验证码|年龄验证)/i.test(clean(root.querySelector('title')?.textContent));
+  if(gate)throw Error('XV 返回验证或访问限制页面，请在官网核对访问状态');
+  if(scope){
+   root.querySelectorAll(unrelatedSection).forEach(el=>el.remove());
+   if(kind==='publisher')root=profileScope(root,scope,page);
+  }
   const cards=root.querySelectorAll('.thumb-block,[data-eid],[data-video],[id^="video-thumb-"]');
   const anchors=root.querySelectorAll('a[href*="/video"],a[href*="/embedframe/"],a[href*="/search-video/"]');
   trace.push('卡片 '+cards.length+' · 候选链接 '+anchors.length+' · 分类 '+categories.size+' · 脚本 '+root.querySelectorAll('script').length);
-  if(gate)throw Error('XV 返回验证或访问限制页面，请在官网核对访问状态');
+  if(categories.size&&!scope)indexCategories(categories);
   if(kind==='categories'){
    if(!categories.size)throw Error('XV 页面未识别到分类链接，请检查官网访问状态');
    return {site:id,categories:[...categories.keys()],labels:Object.fromEntries(categories)};
@@ -160,21 +264,21 @@ function createXvSite(){
   const byline='.uploader,.publisher,.author,.channel,[rel~="author"],[itemprop="author"],[itemprop="publisher"]';
   const unrelated='nav,[role="navigation"],.nav,.menu,.pagination,.title,.tags,.tag,[rel~="tag"],.categories,.category,'+
    '.cast,.performer,.performers,.model,.models,.pornstar,.pornstars,.related,.related-videos,.recommended,.recommendations,.suggestions';
-  function listedPublisher(href,name){
+  function listedCredit(href,name,cast=false,personId){
    if(typeof href!=='string')return null;
    let url=href.trim();
    if(url.startsWith('//'))url='https:'+url;
    else if(url.startsWith('/'))url=base+url.slice(1);
    // As for the video link, ignore language/redirect aliases. Validate the
    // original path before URL normalization can discard dot segments.
-   url=url.replace(/^https:\/\/(?:(?:www|m|[a-z]{2})\.)?xvideos2?\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/(?=(?:profiles|channels)\/))?/i,base);
-   const author=normalizeSiteFollow({site:id,url,value:clean(name)});
-   return author?.author?author:null;
+   url=url.replace(/^https:\/\/(?:(?:www|m|[a-z]{2})\.)?xvideos2?\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/(?=(?:profiles|channels|models)\/))?/i,base);
+   const f=normalizeSiteFollow({site:id,url,value:clean(name),personId});
+   return f&&f.author!==cast?f:null;
   }
   function rememberPublisher(row,author){
    if(row.author===null)return;
    if(row.author&&!matchesSiteFollow(row.author,author))row.author=null;
-   else row.author||=author;
+   else if(!row.author||author.personId)row.author=author;
   }
   function readPublisher(block,row){
    const channel=block.getAttribute('data-is-channel');
@@ -187,7 +291,8 @@ function createXvSite(){
     const explicit=inside(byline)||a.querySelector(byline);
     const namedUnder=named&&inside('.thumb-under');
     if(!explicit&&!metadata&&!namedUnder)continue;
-    const author=listedPublisher(a.getAttribute('href'),(name||a).textContent);
+    const personId=a.getAttribute('data-publisher-id')||a.getAttribute('data-channel-id')||a.getAttribute('data-user-id');
+    const author=listedCredit(a.getAttribute('href'),(name||a).textContent,false,personId);
     if(!author)continue;
     if(!author.profile.includes('/')&&!explicit&&!(metadata&&(channel==='1'||namedUnder)))continue;
     if((channel==='1'&&author.role!=='channel')||(channel==='0'&&author.role==='channel')){
@@ -214,7 +319,7 @@ function createXvSite(){
     template?src.replace('/xv_THUMBNUM_t.jpg','/xv_1_t.jpg'):null].filter(Boolean);
    const clock=block?.querySelector('.duration,.video-duration,time[datetime^="PT"],time:not([datetime])')?.cloneNode(true);
    clock?.querySelectorAll('.video-hd-mark,.quality,.video-quality').forEach(el=>el.remove());
-   const duration=clean(clock?.textContent)||clean(clock?.getAttribute('datetime'))||clean(data.duration);
+   const duration=clean(clock?.getAttribute('datetime'))||clean(clock?.textContent)||clean(block?.getAttribute('data-duration'))||clean(String(data.duration??''));
    const match=clean(block?.querySelector('.video-metadata,.metadata,.views')?.textContent).match(/([\d,.]+)\s*([KMB]?)\s*views?\b/i);
    const views=match?Math.round(Number(match[1].replace(/,/g,''))*({K:1e3,M:1e6,B:1e9}[match[2].toUpperCase()]||1)):undefined;
    const row=found.get(ref.uid)||{...ref,url:ref.page};
@@ -224,7 +329,7 @@ function createXvSite(){
    if(!block){
     for(const entry of [data.author,data.uploader]){
      if(!entry||typeof entry!=='object'||entry.site&&entry.site!==id||entry.role==='performer')continue;
-     const author=listedPublisher(entry.url,entry.name);
+     const author=listedCredit(entry.url,entry.name);
      if(author&&(!entry.role||entry.role===author.role))rememberPublisher(row,author);
     }
    }
@@ -286,21 +391,28 @@ function createXvSite(){
   }
   for(const [block,row] of cardRows){
    if(!row)continue;
+   if(scope&&block.hasAttribute('data-eid')&&block.getAttribute('data-eid')!==row.siteId)continue;
    if(row.author!==null)readPublisher(block,row);
    // Never lift navigation labels or a neighbouring video's badges onto this card.
    const within=selector=>[...block.querySelectorAll(selector)].filter(el=>
     el.closest(cardSelector)===block&&!el.closest('nav,.related,.recommended,.suggestions')&&!isAd(el,block));
-   const when=within('time[datetime],[itemprop="datePublished"],[itemprop="uploadDate"]')[0];
+   for(const a of within('a[href*="/models/"]')){
+    if(!block.contains(a.closest('.cast,.performer,.performers,.model,.models,.pornstar,.pornstars,[itemprop="actor"]')))continue;
+    const f=listedCredit(a.getAttribute('href'),a.textContent,true,a.getAttribute('data-person-id'));
+    if(f)(row.performers??=[]).push(f);
+   }
+   const when=within('time[datetime]:not([datetime^="PT"]),[itemprop="datePublished"],[itemprop="uploadDate"]')[0];
+   const mark=within('.video-hd-mark,.quality,.video-quality')[0];
    mergeFields(row,{
     tags:within('a[rel~="tag"],.tags a,a.tag').map(el=>clean(el.textContent)),
     categories:within('a[href*="/c/"]').filter(el=>listingUrl(el.getAttribute('href'))?.pathname.startsWith('/c/')).map(el=>clean(el.textContent)),
-    quality:block.getAttribute('data-quality')||clean(within('.video-hd-mark,.quality,.video-quality')[0]?.textContent),
+    quality:block.getAttribute('data-quality')||clean(mark?.textContent)||(mark?.classList.contains('video-hd-mark')?'HD':''),
     hd:block.getAttribute('data-hd'),
     publish_date:when?.getAttribute('datetime')||when?.getAttribute('content')||block.getAttribute('data-publish-date')
    });
   }
   // Read declarative JSON only. Do not evaluate scripts or import page nodes.
-  if(!found.size){
+  if(!found.size&&!scope){
    function visit(value,depth=0){
     if(!value||typeof value!=='object'||depth>7||found.size>=200)return;
     if(Array.isArray(value)){for(const item of value.slice(0,200))visit(item,depth+1);return}
@@ -319,6 +431,7 @@ function createXvSite(){
   if(videos.length)trace.push('XV 封面地址 '+videos.filter(row=>row.thumb).length+'/'+videos.length);
   if(videos.length)trace.push('XV 发布者 '+videos.filter(row=>row.author).length+'/'+videos.length);
   if(rejected.size)trace.push('候选排除 '+[...rejected].map(([key,n])=>key+' '+n).join(' / '));
+  if(kind==='publisher')return {site:id,videos,hasMore:!!scope.next&&page<999};
   if(!videos.length){
    trace.push('卡片字段 eid '+eidCount+' · video '+rawCount+' · id '+numberCount);
    // Only structural buckets. Never log IDs, titles, raw hosts, query values or HTML.
@@ -346,25 +459,33 @@ function createXvSite(){
   const links=[...root.querySelectorAll('.pagination a')];
   // The first numbered URL (/new/1) is labelled 2 in the site's pagination.
   const listedPage=kind==='fresh'?page+1:page;
-  const hasMore=!!videos.length&&(!links.length||links.some(a=>Number(clean(a.textContent))>listedPage||a.matches('.next,[rel="next"]')||/next|›|»/i.test(a.textContent)));
+  const hasMore=!!videos.length&&((!links.length&&(!scope||videos.length>=24))||links.some(a=>Number(clean(a.textContent))>listedPage||a.matches('.next,[rel="next"]')||/next|›|»/i.test(a.textContent)));
   return {site:id,videos,hasMore,categoryKeywords:[...categories.values()]};
  }
- async function list(a,signal,trace=[]){
-  const kind=a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'fresh':a.sort==='featured'?'best':'home';
+ async function list(a,signal,trace=[],scope=null){
+  const kind=scope?.person?'publisher':a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'fresh':a.sort==='featured'?'best':'home';
   const page=a.page||1;
   if(!sites.allowed(id)||signal?.aborted)throw Error('XV 已停用或请求已取消');
-  const data=await platform.feed(new URLSearchParams({site:id,kind,page,value:a.value||a.q||''}),signal);
-  if(!sites.allowed(id)||signal?.aborted)throw new DOMException('已取消','AbortError');
+  const params=new URLSearchParams({site:id,kind,page,value:a.value||a.q||''});
+  if(scope){
+   params.set('strictPage','1');
+   if(scope.person){params.set('value',scope.person.profile);params.set('suffix',scope.suffix)}
+  }
+  const data=await platform.feed(params,signal);
+  if(!sites.allowed(id)||signal?.aborted||scope&&(!scope.live()||prefs.private))throw new DOMException('已取消','AbortError');
   if(data.trace)trace.push(data.trace);
-  if(data.error){trace.push('XV '+kind+' '+data.error);throw Error(data.error)}
+  if(data.error){
+   trace.push('XV '+kind+' '+data.error);
+   throw Object.assign(Error(data.error),{retryAfter:data.retryAfter});
+  }
   if(data.redirects)trace.push('XV 跳转 '+data.redirects+' 次 · '+data.host+(data.upgrades?' · HTTPS 升级 '+data.upgrades+' 次':''));
   if(data.site!==id)throw Error('XV 响应来源不一致');
   trace.push('XV '+kind+' HTML '+(data.html?.length||0)+' 字符');
   const usedLatest=data.usedLatest===true&&page===1&&(kind==='home'||kind==='categories');
   if(usedLatest)trace.push('XV 首页跳转循环，改读最新页');
   try{
-   const result=parse(data.html,usedLatest&&kind==='home'?'fresh':kind,page,trace);
-   if(result.categoryOnly){
+   const result=parse(data.html,usedLatest&&kind==='home'?'fresh':kind,page,trace,scope);
+   if(result.categoryOnly&&!scope){
     if(usedLatest)throw Error('最新页仅返回分类入口');
     trace.push('XV 首页只有分类入口，改读最新页');
     const latest=await list({page:1,sort:'newest'},signal,trace);
@@ -377,11 +498,84 @@ function createXvSite(){
    throw error;
   }
  }
+ // A user-selected page may follow an advertised continuation. Aggregate
+ // updates only use video search and never load a followed account page.
+ const continuations=new Map();
+ function personRequest(page,signal){
+  if(!Number.isInteger(page)||page<1||page>999)throw Error('XV 人物页码无效');
+  if(signal?.aborted||prefs.private||!sites.allowed(id)||sites.get&&sites.get().id!==id)throw new DOMException('已取消','AbortError');
+  return sites.capture?.()||(()=>true);
+ }
+ async function publisherPage(person,page=1,signal,trace=[],{listingOnly=false}={}){
+  const live=personRequest(page,signal);
+  const f=person?.site===id&&normalizeSiteFollow({...person,links:undefined});
+  if(!f)throw Error('XV 主页身份无效');
+  const match=item=>f.author?item.author?.profile===f.profile&&matchesPublisher(item,f):
+   performers(item.raw).some(row=>row.profile===f.profile&&matchesSiteFollow(row,f));
+  const key=f.profile+':'+(f.personId||'');
+  const previous=continuations.get(key);
+  if(!listingOnly&&page>1&&previous?.page!==page)throw Error('XV 主页分页已失效，请刷新后再试');
+  let scope={live};
+  let source='search',items,hasMore;
+  if(!listingOnly&&(page===1||previous.source==='profile')){
+   scope.person=f;scope.suffix=page===1?'':previous.suffix;
+   let data=await list({page},signal,trace,scope);
+   items=normalize(data).filter(match);
+   if(!items.length&&scope.tab){
+    if(!live()||prefs.private||signal?.aborted)throw new DOMException('已取消','AbortError');
+    scope={live,person:f,suffix:scope.tab};
+    trace.push('XV 主页转入同一发布者的作品页');
+    data=await list({page},signal,trace,scope);
+    items=normalize(data).filter(match);
+   }
+   source='profile';hasMore=data.hasMore;
+   if(!items.length&&!hasMore&&page===1){
+    trace.push('XV 主页未识别到署名作品，改查站内署名');
+    source='search';
+   }
+  }
+  if(source==='search'){
+   if(signal?.aborted||!live()||prefs.private)throw new DOMException('已取消','AbortError');
+   const slug=f.profile.split('/').pop();
+   const data=await list({page,q:slug},signal,trace,{live});
+   items=normalize(data).filter(match);
+   hasMore=data.hasMore&&page<999;
+  }
+  if(!live()||prefs.private||signal?.aborted)throw new DOMException('已取消','AbortError');
+  if(!listingOnly){
+   continuations.delete(key);
+   if(hasMore){
+    if(continuations.size>=80)continuations.delete(continuations.keys().next().value);
+    continuations.set(key,{page:page+1,source,suffix:scope.next});
+   }
+  }
+  trace.push('XV 核实署名 '+items.length+' 条');
+  return {items,hasMore,source};
+ }
+ async function publisherDirectory(role='all',page=1,signal,trace=[],query=''){
+  const live=personRequest(page,signal);
+  if(!['all','author','channel','performer'].includes(role))throw Error('XV 人物类型无效');
+  if(typeof query!=='string'||query.trim().length>80)throw Error('XV 人物搜索词过长');
+  const q=query.trim(),data=await list({page,q},signal,trace,{live});
+  if(!live()||prefs.private||signal?.aborted)throw new DOMException('已取消','AbortError');
+  const people=new Map(),fold=s=>s.normalize('NFKC').toLowerCase().replace(/[ _-]+/g,' '),term=fold(q);
+  for(const item of normalize(data)){
+   for(const f of [owner(item.raw),...performers(item.raw)]){
+    if(!f||role!=='all'&&role!==f.role)continue;
+    if(term&&![f.value,f.profile.split('/').pop()].some(value=>fold(value).includes(term)))continue;
+    if(!people.has(f.profile))people.set(f.profile,f);
+   }
+  }
+  trace.push('XV 已核实人物 '+people.size+' 位');
+  return {items:[...people.values()],hasMore:!!data.hasMore&&page<999,source:q?'search':'listing'};
+ }
  return Object.freeze({id,base,displayName:'XVideos',shortName:'XV',hotTags:[],
-  capabilities:{directEmbed:true,webBrowse:true,search:true,categories:true,embed:true,nativePlayback:false,download:false,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
+  capabilities:{directEmbed:true,webBrowse:true,search:true,categories:true,embed:true,nativePlayback:true,download:true,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
   route,normalize,coverSources,searchUrl,videoKey:text=>route(text).siteId,
   getHome:list,search:list,getCategories:signal=>list({kind:'categories'},signal),
+  categorySlug:label=>categoryRoutes.get(label.toLowerCase()),
   names:(raw,k)=>k==='categories[]'&&Array.isArray(raw.categories)?raw.categories:k==='tags[]'&&Array.isArray(raw.tags)?raw.tags:[],
-  owner,matchesPublisher,profileRef:()=>null,previewVideoUrl:()=>''
+  owner,matchesPublisher,performers,matchesPerformer,publisherPage,publisherDirectory,
+  clearCache:()=>continuations.clear(),profileRef:()=>null,previewVideoUrl:()=>''
  });
 }

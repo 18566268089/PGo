@@ -1,0 +1,17 @@
+PGo Android 下载组件
+
+从 io.github.junkfood02.youtubedl-android:library:0.18.1 提取 Android Python
+运行库和 yt-dlp 归档。PGo 单独提供调用脚本，不含 FFmpeg 或在线自更新。
+https://github.com/yausername/youtubedl-android
+https://central.sonatype.com/artifact/io.github.junkfood02.youtubedl-android/library/0.18.1
+
+CPython 3.12.11 — Copyright Python Software Foundation. All rights reserved.
+Python Software Foundation License Version 2 及所含组件许可
+https://docs.python.org/3.12/license.html
+https://github.com/python/cpython/blob/v3.12.11/LICENSE
+
+yt-dlp 2025.11.12 — yt-dlp contributors
+https://github.com/yt-dlp/yt-dlp/tree/2025.11.12
+https://github.com/yt-dlp/yt-dlp/blob/2025.11.12/LICENSE
+
+下载仅限你有权保存并取得站点许可的内容。请遵守相应站点规则。

@@ -1,4 +1,6 @@
-# PGo Windows 0.46.0 / Android 0.46.0
+# PGo Windows 0.50.1 / Android 0.50.1
+
+从 0.48.1 起，Android 正式包与站点测试包只支持 ARM64（`arm64-v8a`）。构建脚本只提取 ARM64 运行库，Gradle 过滤其他架构，签名前校验 APK 内的原生库。保留原有包名、签名和 `dist/` 文件名格式。
 
 Windows 专用界面由 windows/desktop.js 和 desktop.css 组合共享控件。窗口按钮通过受限的原生操作控制 WebView2 宿主，可在系统设置中启用关闭到托盘。暂停下载会中断当前引擎任务并将它放回队首。恢复时能否续传取决于引擎和源站。
 
@@ -8,9 +10,31 @@ Android 通过 Logo 打开站点选择器。shared/portal.js 保存各站首页�
 
 shared/modules.json 定义共享脚本顺序，bundle.ps1 与 tests.cjs 共用。Android 注册 ph、eporner 和 xv，-SiteTest 另注册离线样例。Windows 只注册 ph。shared/sites/ph.js 处理站内链接、视频、首页与搜索、分类、详情、封面和能力声明。ph-profiles.js 负责周榜与作者主页，ph-credits.js 区分上传者和出演者。界面通过注册表获取能力，网络请求沿用 platform.feed，显式附带 site=ph。Android Feed.address 与 Windows Api 兼容不带站点的旧请求，拒绝显式未知来源。收藏、历史、队列和关注使用 v2 格式。
 
+## Android 作者主页与关注动态（S11）
+
+EP、XV 作者主页会先展示本机已核实作品。用户打开具体主页时，站点适配器读取对应公开页面，只在核实页面身份后处理作品区和明确的下一页。无法识别作品区时尝试从本站搜索结果核对署名，遇到限流、验证或身份冲突则停止。发现页的站内目录按可核实的署名汇总，EP 出演者另有目录。详见 [S11 决策](design/adr/007-follow-activity.md)。
+
+`android/site-follows.js` 负责主页、人物目录、聚合动态和失败重试。`android/follow-updates.js` 负责分站前台检查，`prefs.followChecks` 只保存本机开关和按关注对象分组的近期视频编号。进入关注页时检查更新的开关默认关闭。关闭应用后不轮询，不代替官网账号执行订阅。
+
 ## Android 离线异常测试（S6）
 
 仅 `-SiteTest` 构建通过 bundle.ps1 注入 research/multisite/sample-site.js。沿用 sample 标识，使用合成数据与本地画布视频，支持个人资产恢复。同步快照排除本地测试来源。常规包包含 PH、EP 和 XV，不含测试来源。列表按站点与编号去重，区分空结果、无效记录、重复分页与请求失败。见 [S6 离线验证](design/PGo-v0400-S6-Offline.md)。
+
+## Android EP、XV 原生播放与预加载（0.48.0）
+
+EP、XV 进入播放页优先使用 Media3。EP 先核对视频详情，XV 直接从本站编号发起播放。解析或播放失败时清理原生会话，仍在同一视频且来源可用时回到网页播放器。PH 保留手动选择网页播放的入口。历史章节记录引入各功能时的行为。
+
+- `android/YtPlaybackResolver.kt` 复用一个播放解析进程。它只通过私有管道将候选地址交给原生播放器，下载仍走原有独立任务。带查询参数的媒体地址不交给 WebView，不写入 Media3 磁盘缓存或诊断。来源校验、重定向和清单检查见 `MediaPolicy.kt`、`CheckedMediaDataSource.kt`、`MediaSource.kt`。
+- `android/Playback.kt` 优先选音视频一体 MP4，可回退到未加密 HLS 点播。按站点和视频编号隔离地址缓存及预缓冲播放器。开启预加载时进入 EP 或 XV 即预热解析器，队列只预取明确的下一条，竖屏最多预解析同站后 3 条，只有下一条会加载媒体。主页不会为每张卡片解析视频。
+- 性能计时采用首帧回调。列表诊断显示点击到原生首帧的总耗时和原生侧耗时，竖屏诊断包含解析、预缓冲及首帧事件。落到网页播放器后仅测嵌入页响应。详见 [ADR 005](design/adr/005-native-playback.md) 和 [真机清单](design/PGo-v0480-S9-Android-Checklist.md)。
+
+## Android EP、XV 点开即请求播放与下载（0.47.0）
+
+用户点开卡片、队列或竖屏切换时，`shared/player.js` 先校验规范嵌入地址。EP 还需先核对视频状态。只有实际创建的 EP、XV iframe 会收到播放权限与固定的 `?autoplay=1`。主 WebView 允许媒体自动播放，页面权限策略仅委托给两个嵌入来源。HTTP 400、404、422 时用原地址重试一次。后台释放 iframe 并作废尚未完成的详情查询。跨域播放器决定是否起播，诊断只记请求和页面响应。
+
+从 [S0.4 探针](design/PGo-v0370-S04-Android.md) 移入正式包的运行库版本、存储边界和站点限制见 [ADR 004](design/adr/004-android-downloads.md)。PH 继续使用 Kotlin。EP、XV 从卡片、播放器、竖屏或下载中心加入同一队列，只有明确的下载或画质检测请求才启动 yt-dlp。停用站点会中止该站探测、暂停任务，不删除离线文件。只在服务端能验证同一资源且接受 Range 时续传。
+
+首次缺少依赖时运行 `./build-android.ps1 -Online -KeepPrevious`。后续使用本地固定版本缓存。构建后可在 PowerShell 设置 `$env:PGO_YTDLP_ZIP='build/generated/ytRuntime/assets/yt/ytdlp'`，执行 `python -B research/multisite/download/runner_test.py`。跨域本地播放测试执行 `node research/multisite/s63/verify.cjs`。两者均不访问真实视频，真机步骤见 [S8.6](design/PGo-v0370-MultiSite-Plan.md#s8--epxv-与-ph-的-android-功能差异)。
 
 ## Android EP、XV 功能补齐（0.46.0）
 
@@ -18,6 +42,7 @@ shared/modules.json 定义共享脚本顺序，bundle.ps1 与 tests.cjs 共用�
 
 - 首页沿用各站的分页与换批逻辑。`shared/recommend.js` 的 `rankPortal` 在本机按本站兴趣重排，`relatedPortal` 在同站作品内匹配主题、发布者、出演者和标题词。标题只用于相似度。卡片上的精确屏蔽使用 `recV2.blocks.profiles` 保存站点、角色、主页和可用的账号 ID，保留原有按名称输入的规则。
 - `shared/browse.js` 根据实际字段启用本地筛选。XV 搜索、分类的本地排序保留站点原顺序。`android/EpFeed.kt` 请求分类、出演者、画质字段，列表保留默认封面，详情允许返回分帧缩略图。
+- 0.50.1 起，PH 作者主页、作者匹配和关注动态在各自已加载的作品中筛选。PH 首页和普通搜索的时间条件会随请求发送。EP、XV 使用本地筛选，清除后可继续加载因条件不匹配而跳过的后续页。推荐缓存保留整批作品，调整时长或画质时直接重绘。内容偏好变更会使其他站点的旧首页缓存失效。
 - `android/site-follows.js` 从本站已有署名和关注构建作者目录。用户点查找后才发送按钮显示的公开主页标识对应的搜索词。候选视频须有同角色且匹配 ID 或主页的署名。请求取消、切站或进入隐私模式后不接收迟到数据。
 - `android/mobile.js` 的竖屏模式区分原生和嵌入播放。嵌入模式保留单个官方播放器，框外按钮和手势负责切换，原生播放控制与下载仍按站点能力限制。
 
@@ -89,7 +114,9 @@ shared/ 包含界面、列表解析、搜索、播放控制、收藏及下载队
 
 ## 两端共用功能
 
-shared/recommend.js 负责多来源推荐、内容筛选、换批及不感兴趣记录。换批按栏目和筛选条件保留最近 12 批视频编号，无法获取新内容时保留上一批。shared/watch.js 处理两端播放器上报的有效播放时间、观看比例和快速退出。只有开启观看历史且未开启隐私模式时才记录。推荐会将选中的主题、标签或作者作为查询参数发送给来源站点。
+S10 在 shared/recommend.js 统一 PH、EP、XV 的「为你推荐」。shared/watch.js 只在开启观看记录且未进入隐私模式时统计有效播放。兴趣按站点隔离，观看信号每 30 天衰减一半。仅打开、网页回退和预加载不增加观看兴趣。shared/portal-candidates.js 为 EP、XV 规划每批最多三路本站查询。选中的公开标签、自选词或公开人物路径中的名称会发给对应站点，标题分词仅用于本地相似度计算。
+
+单批上限 24 条。按栏目和筛选条件记住最近 12 批，按站保存最近 500 个推荐编号。新推荐批次排除已看、已收藏、已喜欢、不感兴趣和近期推荐项。没有新内容时保留上批，返回之前的页面可重看。详见 [推荐决策](design/adr/006-recommendations.md)。
 
 shared/credits.js 负责识别上传者，shared/covers.js 统一调度封面请求和失败重试。两端原生接口都支持大标签目录的流式解析与每页 120 项的分页。Windows 版使用 windows/TagDirectory.cs，安卓版使用 android/TagDirectory.kt。
 
@@ -109,7 +136,7 @@ windows/DesktopWindow.cs 使用 WebView2 原生 COM。优先查找 EXE 同目录
 
 安卓专用界面由 android/mobile.js 和 mobile.css 组装，底部导航包含首页、发现、关注和我的。播放详情按返回键收起到迷你栏，进入全屏切换横屏。双击播放暂停和长按临时二倍速仅用于可直接控制的本地视频。
 
-android/MainActivity.kt 装载 APK 中的本地页面，用限定目标来源的 WebMessagePort 传递消息。android/Services.kt 只接受受限的官网查询，使用 Android Keystore、AES-GCM 与 AtomicFile 保存应用数据。支持全屏、系统文件选择及返回键。Covers.kt 负责受限的原生图片请求及内存缓存。在线播放优先使用 Media3 ExoPlayer，播放失败时由用户手动选择网页播放器。android/playback.js 仅传递视频编号、进度及画面位置，android/Playback.kt 在原生侧解析来源并用 TextureView 显示画面。独立音轨使用 MergingMediaSource 同步。进度随观看历史加密保存，隐私模式下不读取和更新。
+android/MainActivity.kt 装载 APK 中的本地页面，用限定目标来源的 WebMessagePort 传递消息。android/Services.kt 只接受受限的官网查询，使用 Android Keystore、AES-GCM 与 AtomicFile 保存应用数据。支持全屏、系统文件选择及返回键。Covers.kt 负责受限的原生图片请求及内存缓存。在线播放优先使用 Media3 ExoPlayer。android/playback.js 向原生层传递站点、编号、进度、显示信息及播放偏好，android/Playback.kt 在原生侧解析来源并用 TextureView 显示画面。独立音轨使用 MergingMediaSource 同步。进度随观看历史加密保存，隐私模式下不读取和更新。
 
 android/Downloads.kt 通过 download 消息管理单任务前台服务、目录授权和离线播放。任务和已完成文件索引由 StateStore 加密保存在 downloads.bin，媒体文件本身不加密。应用重启后队列需手动继续。目录选择只影响新任务。android/MediaSource.kt 读取公开 mediaDefinitions，支持 MP4 条件续传及未加密的 HLS 分片续传，Hls.kt 解析多级清晰度列表和独立音频组，使用 MediaExtractor 和 MediaMuxer 转封装。不支持加密分片、字节范围分片和直播。
 

@@ -2,17 +2,40 @@ const downloadDialog=$('#downloads');
 let dlTimer,dlGeneration=0,qualityKey='',fileSignature='';
 let activeToken='',jobSignature='',lastBusy=false;
 const jobTitles=new Map();
+const downloadRights='仅下载您有权保存且获站点许可的公开、无保护视频。';
+let rightsShown=false;
+function downloadNotice(items){
+ if(rightsShown||!items.some(it=>it?.site==='eporner'||it?.site==='xv'))return '';
+ rightsShown=true;
+ return ' · '+downloadRights;
+}
 function downloadRef(job){
- const ref=job?.id?{site:job.site??'ph',siteId:job.id}:storedIdentity($('#dlUrl').value.trim());
+ let ref;
+ try{ref=job?{site:job.site??'ph',siteId:job.id}:storedIdentity($('#dlUrl').value.trim())}
+ catch{throw Error('请粘贴有效的视频详情页或嵌入页链接')}
  const source=sites.get(ref.site);
  if(!sites.allowed(ref.site))throw Error('来源已停用');
  if(!source.capabilities.download)throw Error('此来源不支持下载');
+ const valid=ref.site==='ph'?/^[-\w]{4,100}$/:ref.site==='eporner'?/^[a-zA-Z0-9]{1,80}$/:/^[a-z0-9]{1,80}$/;
+ if(typeof ref.siteId!=='string'||!valid.test(ref.siteId))throw Error('视频编号无效');
+ if(source.removed?.has(ref.siteId))throw Error('视频已下架');
  return {site:ref.site,id:ref.siteId,uid:ref.site+':'+ref.siteId};
+}
+function downloadItemRef(item){
+ const ref=identifyVideo(item);
+ return downloadRef({site:ref.site,id:ref.siteId});
+}
+function canDownloadItem(item){
+ if(!platform.downloads||!item?.page)return false;
+ try{downloadItemRef(item);return true}catch{return false}
+}
+function downloadSource(site){
+ return site&&sites.ids.includes(site)?sites.get(site).shortName+' · ':'';
 }
 function qualityLabel(q){return q==='best'?'最佳':q+'p'}
 function jobLabel(job,i){
- const title=prefs.private?'视频 '+i:jobTitles.get((job.site??'ph')+':'+job.id)||job.title||job.id;
- return (platform.mobile&&job.site?job.site.toUpperCase()+' · ':'')+title+' · '+qualityLabel(job.limit);
+ const title=prefs.private||job.private?'视频 '+i:jobTitles.get((job.site??'ph')+':'+job.id)||job.title||job.id;
+ return (platform.mobile?downloadSource(job.site):'')+title+' · '+qualityLabel(job.limit);
 }
 function renderJobs(data){
  const waiting=data.pending||[],failed=data.failed||[],actives=data.actives||[];
@@ -24,7 +47,7 @@ function renderJobs(data){
  }
  if(data.concurrency&&$('#dlConcurrency'))$('#dlConcurrency').value=String(data.concurrency);
  const extraActives=actives.slice(1);
- const sig=JSON.stringify([prefs.private,extraActives,waiting,failed]);
+ const sig=JSON.stringify([prefs.private,prefs.enabledSites,extraActives,waiting,failed]);
  if(sig===jobSignature)return;
  jobSignature=sig;
  $('#waitingTitle').textContent='等待下载 · '+waiting.length;
@@ -39,9 +62,11 @@ function renderJobs(data){
  function row(job,i){
   const r=node('div','row',''),remove=node('button','','移除');
   window.desktopUI?.job(r,job,i);
-  r.append(node('span','',jobLabel(job,i+1)));
+  const enabled=sites.allowed(job.site??'ph');
+  r.append(node('span','',jobLabel(job,i+1)+(enabled?'':' · 来源已停用')));
   if(job.reason){
    const retry=node('button','','重试');
+   retry.disabled=!enabled;
    retry.onclick=()=>dlRequest('start',job);
    r.append(node('small','',job.reason),retry);
   }
@@ -67,7 +92,7 @@ function renderDownloads(data){
  window.desktopUI?.downloads(data);
  $('#dlEngine').textContent='yt-dlp '+(data.engine?'已找到':'未安装')+'　·　FFmpeg '+(data.ffmpeg?'已找到':'未找到，仅尝试音视频一体格式');
  if(platform.mobile){
-  $('#dlEngine').textContent='支持 MP4 和未加密的 HLS 视频';
+  $('#dlEngine').textContent='PH · 原生下载　EP / XV · yt-dlp '+(data.ytDlp===false?'不可用':'已就绪');
   $('#dlPause').hidden=!data.active||data.phase==='probe';
  }
  $('#dlInstall').textContent=data.engine?'更新引擎':'安装引擎';
@@ -85,10 +110,10 @@ function renderDownloads(data){
  $('#dlStart').disabled=data.phase==='install'&&data.busy;
  $('#dlCancel').disabled=!data.busy||data.phase==='install';
  if(platform.mobile)$('#dlCancel').disabled=!data.active;
- let id='';
- try{id=downloadRef().id}catch{}
- const heights=id&&data.key===id&&(data.keySite??'ph')==='ph'?data.heights:[];
- const sig=id+'|'+heights.join(',')+'|'+prefs.quality;
+ let ref;
+ try{ref=downloadRef()}catch{}
+ const heights=ref&&data.key===ref.id&&(data.keySite??'ph')===ref.site&&Array.isArray(data.heights)?data.heights:[];
+ const sig=(ref?.uid||'')+'|'+heights.join(',')+'|'+prefs.quality;
  if(sig!==qualityKey){
   qualityKey=sig;
   const values=heights.length?[...heights]:qualityOptions.slice(1).map(Number);
@@ -99,12 +124,22 @@ function renderDownloads(data){
   }));
   $('#dlQuality').value=prefs.quality==='best'?'best':String(bestFit||prefs.quality);
  }
+ const search=$('#dlFileSearch');
+ if(search){
+  search.hidden=!!prefs.private;
+  if(prefs.private)search.value='';
+  // A local search must not supersede an in-flight download command.
+  search.oninput=()=>renderCompletedFiles(data);
+ }
+ renderCompletedFiles(data);
+}
+function renderCompletedFiles(data){
  const files=data.files||[];
- const searchQ=($('#dlFileSearch')?.value||'').trim().toLowerCase();
+ const searchQ=prefs.private?'':($('#dlFileSearch')?.value||'').trim().toLowerCase();
+ const visible=searchQ?files.filter(f=>(f.private?'本地视频':downloadSource(f.site)+(f.name||'')).toLowerCase().includes(searchQ)):files;
  const listKey=JSON.stringify([prefs.private,searchQ,files]);
  if(listKey!==fileSignature){
   fileSignature=listKey;
-  const visible=searchQ&&!prefs.private?files.filter(f=>String(f.name||'').toLowerCase().includes(searchQ)):files;
   const selectedTokens=new Set();
   const batchBtn=$('#dlBatchDelete');
   const syncBatch=()=>{if(batchBtn){batchBtn.hidden=!platform.mobile||selectedTokens.size===0;batchBtn.textContent='删除所选 ('+selectedTokens.size+')'}};
@@ -124,13 +159,13 @@ function renderDownloads(data){
     const chk=node('input','dlSelect','');chk.type='checkbox';
     chk.onchange=()=>{if(chk.checked)selectedTokens.add(file.token);else selectedTokens.delete(file.token);syncBatch()};
     row.append(chk);
-    if(!prefs.private){
+    if(!prefs.private&&!file.private){
      const th=new Image();th.className='offlineThumb';th.alt='';th.loading='lazy';
      th.src='offlineThumb?token='+encodeURIComponent(file.token);th.onerror=()=>th.remove();
      row.append(th);
     }
    }
-   const title=node('span','',prefs.private?'本地视频 '+(i+1):(file.site?file.site.toUpperCase()+' · ':'')+file.name);
+   const title=node('span','',prefs.private||file.private?'本地视频 '+(i+1):downloadSource(file.site)+file.name);
    const button=node('button','','播放');
    button.onclick=()=>{
     if(platform.mobile){dlRequest('play',file);return}
@@ -148,7 +183,7 @@ function renderDownloads(data){
   }));
   if(!visible.length)$('#dlFiles').textContent=searchQ?'没有匹配的已下载文件':'暂无已完成的下载';
  }
- window.mobileDlUI?.sync?.(data);
+ window.mobileDlUI?.sync?.({...data,files:visible});
 }
 async function dlRequest(op='status',job=null){
  clearTimeout(dlTimer);const seq=++dlGeneration;
@@ -158,20 +193,28 @@ async function dlRequest(op='status',job=null){
   if(platform.mobile&&op==='resume'){
    const state=await platform.downloads.request(new URLSearchParams({op:'status'}));
    if(state.error)throw Error(state.error);
-   if(state.pending?.some(row=>!sites.allowed(row.site??'ph')))throw Error('请先启用暂停任务所属的来源');
+   if(state.pending?.length&&state.pending.every(row=>!sites.allowed(row.site??'ph')))throw Error('请先启用暂停任务所属的来源');
   }
+  if(platform.mobile&&['start','probe','resume'].includes(op))args.set('enabledSites',enabledDownloadSites());
   if(op==='cancel'||op==='pause')args.set('token',job?.token||activeToken);
   if(['remove','play','delete'].includes(op))args.set('token',job.token);
   if(op==='deleteMany')args.set('tokens',job?.tokens||'');
   if(op==='start'||op==='probe'){
    const {site,id,uid}=downloadRef(job);
    if(platform.mobile)args.set('site',site);
-   if(currentItem&&assetKey(currentItem)===uid){jobTitles.set(uid,currentItem.title);window.desktopUI?.rememberJob(id,currentItem)}
+   const hidden=prefs.private||job?.private;
+   if(hidden){
+    jobTitles.delete(uid);
+    if(platform.mobile)args.set('private','1');
+   }else if(currentItem&&assetKey(currentItem)===uid){
+    jobTitles.set(uid,currentItem.title);window.desktopUI?.rememberJob(id,currentItem);
+   }
    args.set('id',id);
    args.set('quality',job?.limit||$('#dlQuality').value||prefs.quality);
-   if(op==='start'&&!prefs.private&&(jobTitles.get(uid)||job?.title))args.set('title',(jobTitles.get(uid)||job.title).slice(0,180));
+   const title=job?.title||jobTitles.get(uid);
+   if(op==='start'&&!hidden&&title)args.set('title',String(title).slice(0,180));
   }
-  const data=await platform.downloads.request(args);if(seq!==dlGeneration)return;
+  const data=await platform.downloads.request(args);if(seq!==dlGeneration)return data;
   if(data.error)throw Error(data.error);
   renderDownloads(data);
   if(op==='start'){window.desktopUI?.added();window.mobileDlUI?.added?.()}
@@ -184,35 +227,41 @@ async function dlRequest(op='status',job=null){
   return {error:e.message||'下载请求失败'};
  }
 }
-async function quickDownload(item=currentItem){
- if(!item?.page){showDownloads();return}
+async function quickDownload(item=currentItem,quiet=false){
  let ref;
- try{ref=identifyVideo(item);downloadRef({site:ref.site,id:ref.siteId})}catch(e){notify(e.message||'无法识别当前视频链接');return}
- qualityKey='';renderQualityDefaults();
- $('#dlUrl').value=item.page;
+ try{ref=downloadItemRef(item)}catch(e){
+  const error=e.message||'无法识别当前视频链接';
+  if(!quiet)notify(error);
+  return {error,skipped:true};
+ }
+ if(!quiet&&!prefs.private&&!downloadDialog.open)$('#dlUrl').value=item.page;
  const limit=prefs.quality||'best';
  const label=limit==='best'?'最佳可用':'不高于 '+limit+'p';
- const res=await dlRequest('start',{site:ref.site,id:ref.siteId,limit,title:item.title});
+ const res=await dlRequest('start',{site:ref.site,id:ref.id,limit,title:item.title});
+ if(quiet)return res;
  if(res?.error){
   notify('下载失败：'+res.error);
-  if(/引擎|yt-dlp/i.test(res.error))showDownloads();
+  if(/引擎|yt-dlp/i.test(res.error))showDownloads(item);
   return res;
  }
- notify('已加入下载队列 · '+label);
+ notify('已加入下载队列 · '+label+downloadNotice([item]));
  return res;
 }
-function showDownloads(){
+function showDownloads(item=null){
  qualityKey='';renderQualityDefaults();
- if(currentItem&&(!platform.mobile||!mini))$('#dlUrl').value=currentItem.page;
- else if(platform.mobile)$('#dlUrl').value='';
+ const video=item||((!platform.mobile||!mini)&&currentItem);
+ if(video?.page&&canDownloadItem(video)){
+  $('#dlUrl').value=video.page;
+  if(!prefs.private)jobTitles.set(assetKey(video),video.title);
+ }else if(platform.mobile)$('#dlUrl').value='';
+ window.mobileDlUI?.openTask(!!item);
  if(window.desktopUI)window.desktopUI.openDownloads();else downloadDialog.showModal();return dlRequest();
 }
-$('#downloadCenter').onclick=showDownloads;
+$('#downloadCenter').onclick=()=>showDownloads();
 $('#downloadVideo').onclick=()=>quickDownload(currentItem);
 $('#dlClose').onclick=()=>downloadDialog.close();
 downloadDialog.onclose=()=>{if(downloadDialog.open)return;clearTimeout(dlTimer);dlGeneration++};
-$('#dlUrl').oninput=()=>{renderQualityDefaults();try{qualityKey=downloadRef().id+'||'+prefs.quality}catch{qualityKey=''}};
-if($('#dlFileSearch'))$('#dlFileSearch').oninput=()=>{fileSignature='';dlRequest('status')};
+$('#dlUrl').oninput=()=>{renderQualityDefaults();try{qualityKey=downloadRef().uid+'||'+prefs.quality}catch{qualityKey=''}};
 function renderQualityDefaults(){
  $('#dlQuality').replaceChildren(...qualityOptions.map(v=>{
   const opt=node('option','',v==='best'?'最佳可用':'不高于 '+v+'p');opt.value=v;return opt;

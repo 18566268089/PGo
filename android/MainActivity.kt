@@ -222,6 +222,8 @@ class MainActivity: Activity() {
         web.settings.apply{
             javaScriptEnabled=true
             domStorageEnabled=true
+            // The separate site browser keeps its own gesture requirement.
+            mediaPlaybackRequiresUserGesture=false
             setSupportZoom(false)
             builtInZoomControls=false
             displayZoomControls=false
@@ -239,7 +241,10 @@ class MainActivity: Activity() {
                 if(!r.isForMainFrame && r.method=="GET" && r.url.scheme=="https" && r.url.path=="/offlineThumb")
                     return Downloads.thumbnail(this@MainActivity,r.url.getQueryParameter("token")?:"")
                 if(r.isForMainFrame && r.url.toString()==index)
-                    return WebResourceResponse("text/html","utf-8",200,"OK",mapOf("Cache-Control" to "no-store","Referrer-Policy" to "no-referrer","X-Frame-Options" to "DENY"),assets.open("index.html"))
+                    return WebResourceResponse("text/html","utf-8",200,"OK",mapOf(
+                        "Cache-Control" to "no-store","Referrer-Policy" to "no-referrer","X-Frame-Options" to "DENY",
+                        "Permissions-Policy" to """autoplay=(self "https://www.eporner.com" "https://www.xvideos.com")"""
+                    ),assets.open("index.html"))
                 return WebResourceResponse("text/plain","utf-8",404,"Not found",emptyMap(),null)
             }
             override fun shouldOverrideUrlLoading(view:WebView,r:WebResourceRequest):Boolean{
@@ -251,17 +256,17 @@ class MainActivity: Activity() {
                     runCatching{startActivity(Intent(Intent.ACTION_VIEW,url))}
                 return true
             }
-            private fun xvFailure(view:WebView,r:WebResourceRequest,message:String){
+            private fun embedFailure(view:WebView,r:WebResourceRequest,message:String){
                 if(view.url!=index||r.isForMainFrame)return
                 val url=r.url.toString()
-                if(!Regex("https://www[.]xvideos[.]com/embedframe/[a-zA-Z0-9_-]{1,80}").matches(url))return
-                view.evaluateJavascript("window.xvFailure?.(${JSONObject.quote(url)},${JSONObject.quote(message)})",null)
+                if(!Regex("""https://www[.](?:xvideos[.]com/embedframe/[a-zA-Z0-9_-]{1,80}|eporner[.]com/embed/[a-zA-Z0-9]{1,80}/)(?:\?autoplay=1)?""").matches(url))return
+                view.evaluateJavascript("window.embedFailure?.(${JSONObject.quote(url)},${JSONObject.quote(message)})",null)
             }
             override fun onReceivedHttpError(view:WebView,r:WebResourceRequest,res:WebResourceResponse){
-                xvFailure(view,r,"HTTP ${res.statusCode}")
+                embedFailure(view,r,"HTTP ${res.statusCode}")
             }
             override fun onReceivedError(view:WebView,r:WebResourceRequest,error:WebResourceError){
-                xvFailure(view,r,"网络错误 ${error.errorCode}")
+                embedFailure(view,r,"网络错误 ${error.errorCode}")
             }
             override fun onPageFinished(view:WebView,url:String){
                 if(url==index&&view.url==index)connect()
@@ -344,7 +349,7 @@ class MainActivity: Activity() {
     override fun onPictureInPictureModeChanged(pip:Boolean,config:android.content.res.Configuration){
         super.onPictureInPictureModeChanged(pip,config);playback.pip(pip)
     }
-    override fun onStop(){xv.close();playback.background();web.evaluateJavascript("window.pgoLock?.onBackground?.();window.xvBackground?.()",null);super.onStop()}
+    override fun onStop(){xv.close();playback.background();web.evaluateJavascript("window.pgoLock?.onBackground?.();window.embedBackground?.()",null);super.onStop()}
     override fun onStart(){super.onStart();playback.foreground();web.evaluateJavascript("window.pgoLock?.onForeground?.()",null)}
     override fun onPause(){if(!playback.keepsBackgroundAudio())web.onPause();super.onPause()}
     override fun onResume(){super.onResume();web.onResume()}

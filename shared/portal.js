@@ -1,3 +1,13 @@
+function enabledDownloadSites(){
+ return sites.ids.filter(id=>sites.allowed(id)&&sites.get(id).capabilities.download).join(',');
+}
+async function syncDownloadSites(){
+ if(!platform.mobile||!platform.downloads)return;
+ try{
+  const data=await platform.downloads.request(new URLSearchParams({op:'sites',enabledSites:enabledDownloadSites()}));
+  if(data?.error)throw Error();
+ }catch{notify('下载来源同步失败，请重新打开应用')}
+}
 // Keep the original PH fields for v2 backup and sync compatibility.
 const portal=(()=>{
  const homes=new Map(),catalogs=new Map(),checks=new Map(),pending=new Map();
@@ -7,6 +17,7 @@ const portal=(()=>{
  }
  function activate(){
   const id=sites.get().id,data=buckets[id]||{};
+  window.pgoVideo?.prime?.();
   following=followingBySite[id]??=[];
   searches=Array.isArray(data.searches)?data.searches.filter(s=>typeof s==='string').slice(0,30):[];
   window.pgoRecs?.restore(data.muted);
@@ -24,6 +35,7 @@ const portal=(()=>{
   clearHomes();
   sites.select(prefs.activeSite||'ph');
   buckets=unpackBuckets(data);activate();
+  syncDownloadSites();
   window.siteUI?.sync();
  }
  function merge(data,combine){
@@ -36,6 +48,7 @@ const portal=(()=>{
   if(typeof epMaintenance!=='undefined')queueMicrotask(()=>epMaintenance.run(true));
  }
  function clearHomes(){
+  window.pgoSiteFollows?.activity?.clear();
   homes.clear();catalogs.clear();profileReader.clear();
   if(sites.ids.includes('eporner'))sites.get('eporner').clearCache?.();
   window.pgoSiteFollows?.reset();
@@ -98,6 +111,7 @@ const portal=(()=>{
   else load('',1,sort.value,null,!prefs.private&&!!sites.get().capabilities.personalized&&!sites.get().capabilities.localRanking);
  }
  function afterReplace(){
+  window.pgoSiteFollows?.activity?.clear();
   cancelBrowse();window.pgoRecs?.clearSessions?.();
   for(const ctrl of pending.values())ctrl.abort();
   pending.clear();checks.clear();
@@ -111,10 +125,11 @@ const portal=(()=>{
   if(on)enabled.add(id);else enabled.delete(id);
   if(!enabled.size)return false;
   prefs.enabledSites=sites.ids.filter(key=>enabled.has(key));
+  syncDownloadSites();
   if(!on){
+   window.pgoSiteFollows?.activity?.clear();
    sites.get(id).clearCache?.();
-   const cap=sites.get(id).capabilities;
-   if(currentItem?.site===id&&cap.embed&&!cap.nativePlayback)stopPlayback();
+   if(currentItem?.site===id&&sites.get(id).capabilities.nativePlayback)stopPlayback();
    window.pgoWarm?.sync();
    if(currentItem?.site===id){$('#downloadVideo').hidden=true;window.pgoCredits?.cancel?.()}
    pending.get(id)?.abort();pending.delete(id);checks.delete(id);
@@ -123,10 +138,10 @@ const portal=(()=>{
    if(section==='favorites'||section==='recent')renderPersonal();
   }
   if(!enabled.has(sites.get().id))switchSite(prefs.enabledSites[0]);
-  else persist();
+  else {window.pgoVideo?.prime?.();persist()}
   window.siteUI?.sync();
   syncButtons();
-  if(currentItem?.site===id)$('#downloadVideo').hidden=!on||!sites.get(id).capabilities.download;
+  if(currentItem?.site===id)$('#downloadVideo').hidden=!canDownloadItem(currentItem);
   return true;
  }
  async function check(id){
@@ -144,7 +159,10 @@ const portal=(()=>{
    if(pending.get(id)===ctrl){pending.delete(id);window.siteUI?.sync()}
   }
  }
- return {invalidateEp(){
+ return {invalidateHomePreferences(){
+  // Other sites may have cached batches built with the previous content preferences.
+  for(const state of homes.values())state.savedHome=null;
+ },invalidateEp(){
   homes.delete('eporner');
   if(sites.get().id==='eporner'){
    const removed=sites.get().removed;

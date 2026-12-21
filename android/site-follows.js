@@ -4,9 +4,9 @@ window.pgoSiteFollows=(()=>{
  const allowed=id=>supported()&&id===sites.get().id&&sites.allowed(id)&&!prefs.private&&!document.body.classList.contains('locked');
  const existing=f=>following.find(x=>matchesSiteFollow(x,f));
  const performer=p=>normalizeSiteFollow({site:'eporner',role:'performer',value:p.name,personId:p.id,url:p.url});
- const hasWorks=f=>f.site==='eporner'?f.role==='performer'?!!f.personId:
-  !!f.author&&!!f.profile&&localItems().some(i=>i.site===f.site&&matchesSiteFollow(sites.get(f.site).owner(i.raw),f)):
-  f.site==='xv'&&['author','channel'].includes(f.role)&&!!(f.links?.length||localItems().some(item=>sites.get('xv').matchesPublisher(item,f)));
+ const hasWorks=f=>!!f?.profile&&f.role!=='legacy'&&
+  (f.site==='xv'||f.site==='eporner'&&(f.author||f.role==='performer'&&!!f.personId));
+ const activity=createFollowActivity({allowed,hasWorks,visibleWork,linked:xvLinked});
  const subtitle=f=>f.role==='legacy'?'旧记录 · 暂无可核对的主页':
   (f.site==='eporner'&&f.personId?'ID '+f.personId+' · ':'')+(f.profile||'')+(f.links?.length?' · 已关联 '+f.links.length+' 部':'');
  function button(text,run,cls=''){
@@ -32,13 +32,17 @@ window.pgoSiteFollows=(()=>{
  }
  function changed(message){
   if(currentItem&&sites.belongs(currentItem))renderCreators(currentItem);
-  if(active()&&feed.person&&feed.site.id==='eporner')profileBar(feed);
-  if(active()&&(!feed.person||feed.site.id==='xv')){
-   if(feed.busy){feed.ctrl.abort();feed.busy=false}
-   feed.targets=targetsFor(feed.person);
-   feed.items.clear();feed.next=[];
-   drawWorks(feed,feed.site.id==='eporner'?epKnown(feed.targets):[]);
-   loadWorks(false);
+  if(active()){
+   const state=feed;
+   state.targets=targetsFor(state.person);
+   if(state.person){
+    profileBar(state);
+    drawWorks(state);
+   }else{
+    suspend();
+    state.results.clear();state.fresh.clear();state.extra.clear();
+    drawWorks(state);loadWorks(false);
+   }
   }
   window.siteUI?.refreshFollows();
   if(message)notify(message);
@@ -94,17 +98,26 @@ window.pgoSiteFollows=(()=>{
   }
   update();row.append(go,toggle);return row;
  }
- // Never infer accounts from names. Include only the current site's verified bylines
- // and existing profile bookmarks. Manual XV video links stay on the bookmark.
- function discover({query='',role='all'}={}){
+ // Search the displayed handle, label and account ID without changing stored identities.
+ function personFilter(query){
+  const fold=s=>canonical(String(s).normalize('NFKC').replace(/^\s*@/,'')).trim();
+  const term=fold(query);
+  return f=>!term||[f.value,f.profile,f.legacyProfile,f.personId].some(s=>s&&fold(s).includes(term));
+ }
+ // Opening the directory is local. Only the explicit lookup button sends a query.
+ // The cursor and returned identities stay with the originating sheet, never in a backup.
+ function discover({query='',role='all',directoryState=null,limit=30,offset=0,castDirectory=null}={}){
   const site=sites.get();
   if(!allowed(site.id))return;
-  const {box,valid}=sheet(site.shortName+' 作者与频道');
+  if(castDirectory&&site.id==='eporner')return directory(castDirectory.origin,castDirectory);
+  const {box,valid,signal}=sheet(site.shortName+' 作者与频道');
+  const data=directoryState?.site===site.id?directoryState:{site:site.id,people:[],pages:new Map()};
   const rows=[];
   for(const item of localItems()){
    if(!visibleWork(item))continue;
    const f=site.owner(item.raw);
    if(f)upsertSiteFollow(rows,f);
+   if(site.id==='xv')for(const cast of site.performers?.(item.raw)||[])upsertSiteFollow(rows,cast);
    if(site.id==='eporner')for(const p of item.raw?.pornstars||[]){
     const cast=performer(p);
     if(cast?.personId)upsertSiteFollow(rows,cast);
@@ -114,70 +127,122 @@ window.pgoSiteFollows=(()=>{
    const f=normalizeSiteFollow(prior);
    if(f?.site===site.id)upsertSiteFollow(rows,f);
   }
+  for(const f of data.people)upsertSiteFollow(rows,{...f});
   const search=node('input','sitePeopleQuery','');search.type='search';search.value=query;
   search.placeholder='搜索姓名、主页路径或编号';search.setAttribute('aria-label',search.placeholder);
   const tabs=node('div','sitePeopleRoles',''),results=node('div','siteDirectory','');
   const status=node('small','siteTip','');
+  status.setAttribute('role','status');
   const filters=[['all','全部'],['author','发布者'],['channel','频道'],['performer','出演者']];
-  const origin=()=>({query:search.value,role});
-  let limit=30;
+  const origin=()=>({query:search.value,role,directoryState:data,limit,offset});
+  const lookupTerm=()=>search.value.normalize('NFKC').trim().replace(/^@/,'').trim();
+  const key=()=>role+':'+lookupTerm().toLowerCase();
+  let request=null,problem='';
+  function cancel(){
+   request?.abort();request=null;
+  }
+  signal.addEventListener('abort',cancel,{once:true});
+  function filter(){
+   cancel();problem='';offset=0;limit=30;draw();
+  }
   function draw(){
    if(!valid())return;
-   const q=search.value.trim().toLowerCase();
-   const matches=rows.filter(f=>(role==='all'||role===f.role)&&[f.value,f.profile,f.personId].some(s=>s?.toLowerCase().includes(q)));
+   const term=lookupTerm(),match=personFilter(term);
+   const matches=rows.filter(f=>(role==='all'||role===f.role)&&match(f));
    for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.role===role));
    results.replaceChildren(...matches.slice(0,limit).map(f=>personRow(f,()=>changed(),()=>works(f,origin()))));
-   status.textContent=matches.length?'本机已知 '+matches.length+' 位 · 来自本站署名和关注':
-    rows.length?'未找到匹配的本站资料。':'暂无本站署名，请先浏览视频或添加主页。';
+   results.scrollTop=offset;
    more.hidden=matches.length<=limit;
+   const page=data.pages.get(key()),next=(page?.number||0)+1;
+   const cast=site.id==='eporner'&&role==='performer';
+   const localOnly=term.length>80||/[\\/:?#&]/.test(term);
+   lookup.hidden=cast||!site.publisherDirectory||localOnly||page?.hasMore===false;
+   lookup.disabled=!!request;
+   lookup.textContent=request?'正在查找…':problem?'重试第 '+next+' 页':page?'查找第 '+next+' 页':term?'站内查找署名':'加载站内署名';
+   const count=matches.length?'匹配 '+matches.length+' 位':'暂无匹配';
+   const source=page?'已查 '+page.number+' 页'+(page.hasMore?'':'，已到末页'):
+    data.people.length?'已加载的署名及关注':'本机署名及关注';
+   const hint=localOnly&&!cast?'站内查找请输入姓名或主页末段，最多 80 字':
+    page?.source==='directory'?'公开目录':page||data.people.length?'署名汇总，非完整目录':'';
+   status.textContent=[count,request?'正在查找第 '+next+' 页':problem||source,hint].filter(Boolean).join(' · ');
+  }
+  async function loadPeople(){
+   if(!valid()||request||lookup.hidden)return;
+   const cursor=key(),number=(data.pages.get(cursor)?.number||0)+1;
+   const ctrl=request=new AbortController();
+   const live=()=>valid()&&request===ctrl&&!ctrl.signal.aborted&&cursor===key();
+   problem='';draw();
+   try{
+    const page=await site.publisherDirectory(role,number,ctrl.signal,[],lookupTerm());
+    if(!live())return;
+    for(const row of page.items){
+     const f=normalizeSiteFollow({...row,links:undefined});
+     if(f?.site!==site.id||role!=='all'&&f.role!==role)continue;
+     upsertSiteFollow(data.people,f);
+     upsertSiteFollow(rows,{...f});
+    }
+    data.pages.set(cursor,{number,source:page.source,hasMore:!!page.hasMore&&number<999});
+   }catch(e){
+    if(live())problem=e.retryAfter?'站点限流，请稍后再试':'加载失败，已保留结果';
+   }finally{
+    if(live()){request=null;draw()}
+   }
   }
   for(const [key,label] of filters){
-   if(key==='performer'&&site.id==='xv'&&!rows.some(f=>f.role===key))continue;
-   const tab=button(label,()=>{role=key;limit=30;draw()});
+   const tab=button(label,()=>{if(key!==role){role=key;filter()}});
    tab.dataset.role=key;tabs.append(tab);
   }
-  const more=button('加载更多',()=>{limit+=30;draw()},'accent');
-  search.oninput=()=>{limit=30;draw()};
-  box.append(search,tabs,status,results,more);
-  if(site.id==='eporner')box.append(button('浏览 EP 出演者目录',()=>directory(origin()),'accent'));
+  const more=button('显示更多已加载结果',()=>{limit+=30;draw()},'accent');
+  const actions=node('div','sitePeopleActions',''),lookup=button('',loadPeople,'sitePeopleLoad accent');
+  actions.append(lookup);
+  if(site.id==='eporner')actions.append(button('浏览 EP 出演者目录',()=>directory(origin()),'accent'));
+  search.oninput=filter;
+  results.onscroll=()=>{offset=results.scrollTop};
+  box.append(search,tabs,actions,status,results,more);
   box.append(button('粘贴主页链接',()=>add(),'siteSubAction'));
   draw();
  }
- function directory(origin=null){
+ function directory(origin=null,view={origin,page:0,persons:new Map(),query:origin?.query||'',offset:0,hasMore:true}){
   if(!allowed('eporner'))return;
   const state=sheet('EP 出演者目录'),box=state.box;
   const search=node('input','','');search.type='search';search.placeholder='筛选已加载的出演者';
+  search.value=view.query;
   search.setAttribute('aria-label',search.placeholder);
   const results=node('div','siteDirectory',''),message=node('small','siteTip','');
-  let page=0;
-  const persons=new Map();
+  const {persons}=view;
+  const back=origin?{castDirectory:view}:null;
   function draw(){
-   const q=search.value.trim().toLowerCase();
-   const list=[...persons.values()].filter(f=>[f.value,f.profile,f.personId].some(s=>s.toLowerCase().includes(q)));
-   results.replaceChildren(...list.map(f=>personRow(f,()=>changed(),()=>works(f,origin))));
-   if(!list.length&&q)results.append(node('small','siteTip','本页没有匹配，可继续加载。'));
+   const q=search.value.trim();
+   const list=[...persons.values()].filter(personFilter(q));
+   results.replaceChildren(...list.map(f=>personRow(f,()=>changed(),()=>works(f,back))));
+   if(!list.length&&q)results.append(node('small','siteTip',view.hasMore?'暂无匹配，可继续加载。':'暂无匹配，已到末页。'));
+   results.scrollTop=view.offset;
+   next.hidden=!view.hasMore;
+   if(!next.disabled)message.textContent='已加载 '+persons.size+' 位 · 点姓名查看参演作品';
   }
   const next=button('加载更多',async()=>{
-   if(!state.valid())return;
+   if(!state.valid()||next.disabled||!view.hasMore)return;
    next.disabled=true;message.textContent='正在加载目录…';
    try{
-    const data=await sites.get('eporner').performerDirectory(page+1,state.signal);
+    const data=await sites.get('eporner').performerDirectory(view.page+1,state.signal);
     if(!state.valid())return;
-    page++;
-    for(const p of data.items){const f=performer(p);if(f)persons.set(f.personId,f)}
-    draw();message.textContent='已加载 '+persons.size+' 位 · 点姓名查看参演作品';
-    next.hidden=!data.hasMore;
+    view.page++;view.hasMore=data.hasMore;
+    for(const p of data.items){const f=performer(p);if(f?.personId)persons.set(f.personId,f)}
+    next.disabled=false;draw();
    }catch(e){if(state.valid())message.textContent=e.message+'，请稍后重试。'}
    finally{next.disabled=false}
   },'accent');
-  search.oninput=draw;
-  box.append(search,message,results,next);next.click();
+  search.oninput=()=>{view.query=search.value;view.offset=0;draw()};
+  results.onscroll=()=>{view.offset=results.scrollTop};
+  if(origin)box.append(button('‹ 返回作者与频道',()=>discover(origin),'siteSubAction'));
+  box.append(search,message,results,next);
+  if(view.page)draw();else next.click();
  }
  function menu(f){
   if(!allowed(f.site))return;
   const {box}=sheet(f.value);
   box.append(node('small','siteTip',subtitle(f)));
-  if(hasWorks(f))box.append(button(f.role==='performer'?'查看参演作品':'查看关联作品',()=>{close();works(f)},'accent'));
+  if(hasWorks(f))box.append(button(f.role==='performer'?'查看参演作品':'查看发布作品',()=>{close();works(f)},'accent'));
   if(f.url)box.append(external(f));
   box.append(node('small','siteTip','关注保存在 PGo，官网订阅由你在浏览器中管理。'));
   if(f.role==='legacy')box.append(button('添加有效主页',()=>add()));
@@ -274,6 +339,8 @@ window.pgoSiteFollows=(()=>{
   if(author)return (author.role==='channel'?'频道':'发布')+' · '+author.value;
   const cast=item.site==='eporner'&&item.raw?.pornstars;
   if(cast?.length)return '出演 · '+cast[0].name+(cast.length>1?' 等 '+cast.length+' 人':'');
+  const models=item.site==='xv'&&sites.get('xv').performers?.(item.raw);
+  if(models?.length)return '出演 · '+models[0].value+(models.length>1?' 等 '+models.length+' 人':'');
   return '';
  }
  // The video and the byline are separate, independently focusable buttons.
@@ -319,7 +386,10 @@ window.pgoSiteFollows=(()=>{
     if(f)stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
    }
    if(!stack.children.length)stack.append(node('small','','EP 未提供发布者或出演者'),button('添加主页',()=>{if(allowed(item.site))add()},'siteSubAction'));
-  }else if(!stack.children.length)stack.append(button('＋ 关联发布者或频道',()=>add(item),'siteSubAction'));
+  }else{
+   for(const f of sites.get('xv').performers?.(item.raw)||[])stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
+   if(!linked&&!author)stack.append(button('＋ 关联发布者或频道',()=>add(item),'siteSubAction'));
+  }
   return stack;
  }
  function showPeople(item){
@@ -347,7 +417,7 @@ window.pgoSiteFollows=(()=>{
     if(item)result.push({...item,at:row.at});
    }
    for(const item of local){
-    if(item.site==='xv'&&site.matchesPublisher(item,f)&&!xvLinked(item))result.push(item);
+    if(item.site==='xv'&&(f.role==='performer'?site.matchesPerformer?.(item,f):site.matchesPublisher(item,f)&&!xvLinked(item)))result.push(item);
    }
   }
   return result.sort((a,b)=>(b.at||0)-(a.at||0));
@@ -363,21 +433,26 @@ window.pgoSiteFollows=(()=>{
   });
  }
  const bar=node('div','siteWorksBar',''),more=button('继续查看',()=>loadWorks(true),'siteWorksMore');
- bar.hidden=more.hidden=true;$('#note').before(bar);grid.after(more);
+ const retry=button('重试',()=>loadWorks(true,true),'siteWorksMore siteRetry');
+ bar.hidden=more.hidden=retry.hidden=true;$('#note').before(bar);grid.after(more,retry);
  function targetsFor(person){
-  if(!person)return following.filter(hasWorks);
+  if(!person){
+   const rows=activity.eligible(),unread=new Set(rows.filter(f=>activity.unseen(f).length));
+   return rows.sort((a,b)=>Number(unread.has(b))-Number(unread.has(a)));
+  }
   const prior=existing(person);
   return [prior&&(!person.personId||prior.personId)?prior:person];
  }
  function profileBar(state){
   const f=state.person,ep=state.site.id==='eporner';
-  const online=ep&&state.targets.some(t=>t.role==='performer'&&t.personId);
-  const local=ep?'仅显示已核对的发布者署名':'已核对的发布作品与手动关联作品';
-  const hint=online?(state.targets.some(t=>t.author)?'参演作品按出演者 ID 核对，发布作品来自本机署名':'按 EP 出演者 ID 核对参演作品'):
-   f?.role==='performer'?'已记录出演者主页，暂无可核对的出演者 ID':local;
+  const hint=f?.role==='performer'&&ep?(f.personId?'按 EP 出演者 ID 核对参演作品':'暂无可核对的出演者 ID'):
+   f?'仅展示可核实的作品'+(ep?'':'，手动关联另行标注'):'按本站公开署名核对关注动态';
   bar.classList.toggle('siteProfile',!!f);
   bar.replaceChildren();
-  if(!f){bar.append(node('span','',hint));return}
+  if(!f){
+   bar.append(node('span','',hint),button('刷新动态',()=>loadWorks(false),'siteRefresh'));
+   return;
+  }
   const row=node('div','sitePerson',''),meta=node('div','sitePersonName','');
   const text=node('span','','');
   text.append(node('strong','',f.value),node('small','',f.label+' · '+subtitle(f)));
@@ -392,7 +467,9 @@ window.pgoSiteFollows=(()=>{
   toggle.setAttribute('aria-pressed',String(!!prior&&!upgrade));
   row.append(meta,toggle);
   const actions=node('div','siteProfileActions','');
-  actions.append(node('span','',hint),external(f,'官网主页 ↗'));
+  actions.append(node('span','',hint));
+  if(hasWorks(f))actions.append(button('刷新',()=>loadWorks(false),'siteRefresh'));
+  actions.append(external(f,'官网主页 ↗'));
   bar.append(row,actions);
   if(f.author&&f.profile){
    // A saved display name can be a private alias. Search only the public slug
@@ -423,7 +500,8 @@ window.pgoSiteFollows=(()=>{
    });
    const known=new Set(state.known.map(i=>i.uid)),before=state.items.size;
    for(const item of checked)if(!known.has(item.uid))state.known.push(item);
-   drawWorks(state,checked);
+   for(const item of checked)state.extra.set(item.uid,item);
+   drawWorks(state);
    note.textContent='第 '+page+' 页 · 明确署名 '+checked.length+' 部 · 新增 '+(state.items.size-before)+' 部 · 非完整作品目录';
    state.findPage=data.hasMore&&page<999?page+1:1;
    lookup.textContent=state.findPage===1?'重新搜索「'+term+'」并核对署名':'继续核对第 '+state.findPage+' 页署名';
@@ -446,22 +524,24 @@ window.pgoSiteFollows=(()=>{
   }
   const targets=targetsFor(person);
   if(!targets.length)return;
-  const ep=site.id==='eporner';
+  activity.cancel();
   const known=(feed?.known||listCache?.all||[]).filter(i=>i.site===site.id);
   if(source?.site===site.id&&!known.includes(source))known.push(source);
   if(document.body.classList.contains('verticalMode'))window.pgoVertical?.exit();
   portal.rememberPosition();
   controller?.abort();window.pgoInfinite?.reset?.();
   resetProfileUI();homeCache=null;homeNeedsReload=false;listCache=null;activeFilter=null;query='';personalized=false;
-  feed={site,person,targets,known,origin,items:new Map(),next:[],live:sites.capture(),busy:false};
+  feed={site,person,targets,known,origin,items:new Map(),next:[],live:sites.capture(),busy:false,
+   extra:new Map(),results:new Map(),fresh:new Map(),failed:[]};
   section='followingFeed';clear('discover');scrollTopNow();highlight('following');
   $('#homeMode').hidden=$('#profile').hidden=$('#authorTabs').hidden=$('#advFilters').hidden=true;
+  $('#filterToggle').setAttribute('aria-expanded','false');
   $('#diagnose').hidden=$('#reportPreview').hidden=$('#profileLink').hidden=true;
   $('#prev').disabled=$('#next').disabled=true;$('#page').textContent='';
   $('#match').textContent='';$('#scrollSentinel').hidden=true;
   grid.setAttribute('aria-busy','false');$('#loading').hidden=true;
-  bar.hidden=false;more.hidden=true;
-  if(ep)drawWorks(feed,epKnown(targets));
+  bar.hidden=false;more.hidden=retry.hidden=true;
+  drawWorks(feed);
   loadWorks(false);
  }
  function backToDirectory(){
@@ -475,13 +555,27 @@ window.pgoSiteFollows=(()=>{
   discover(origin);
   return true;
  }
- function drawWorks(state,items){
-  for(const item of items)state.items.set(item.uid,item);
-  const rows=[...state.items.values()].filter(visibleWork);
-  if(state.site.id==='eporner')rows.sort((a,b)=>String(b.raw.publish_date||'').localeCompare(String(a.raw.publish_date||'')));
+ function drawWorks(state){
+  const items=new Map(),unread=new Set();
+  const collect=rows=>{for(const item of rows)if(visibleWork(item))items.set(item.uid,item)};
+  for(const f of state.targets){
+   const key=personKey(f);
+   for(const uid of state.fresh.get(key)||[])unread.add(uid);
+   collect(state.results.get(key)?.items.values()||[]);
+  }
+  collect(state.extra.values());
+  const known=state.site.id==='eporner'?epKnown(state.targets):xvWorks(state.targets);
+  for(const item of known)if(!items.has(item.uid)&&visibleWork(item))items.set(item.uid,item);
+  state.items=items;
+  const date=i=>Date.parse(String(i.raw?.publish_date||'').replace(' ','T'))||0;
+  const rows=[...items.values()].sort((a,b)=>Number(unread.has(b.uid))-Number(unread.has(a.uid))||date(b)-date(a));
   listCache={all:rows};
   grid.replaceChildren(...rows.map((it,i)=>{
-   const tile=card(it,i<4),manual=it.site==='xv'&&xvLinked(it);
+   const manual=it.site==='xv'&&xvLinked(it),tile=card(it,i<4);
+   if(unread.has(it.uid)){
+    tile.classList.add('newRelease');
+    tile.append(node('small','reason','新发现'));
+   }
    if(manual)tile.querySelector('.card').append(node('small','cardInfo','手动关联 · '+manual.value));
    return attachCardMenu(tile,it);
   }));
@@ -491,80 +585,139 @@ window.pgoSiteFollows=(()=>{
  function active(){
   return !!feed&&section==='followingFeed'&&feed.live()&&allowed(feed.site.id);
  }
- async function loadWorks(append){
+ function showProgress(state,count){
+  const failed=state.failed.length;
+  const pending=state.next.filter(t=>t.page===1).length;
+  const sources=new Set([...state.results.values()].map(r=>r.source));
+  const scope=sources.has('profile')?'公开主页已核实作品':sources.has('search')?'按署名核对，可能不完整':
+   sources.has('cast')?'按出演者 ID 核对':'本机已知作品';
+  const fresh=new Set([...state.fresh.values()].flatMap(ids=>[...ids]).filter(id=>state.items.has(id))).size;
+  const status=count?'共 '+count+' 部'+(fresh?' · 新发现 '+fresh+' 部':''):'尚未找到可核实的作品';
+  const errors=failed?' · '+failed+' 项读取失败'+(state.problem?'（'+state.problem+'）':'')+(count?' · 已保留列表':''):'';
+  note.textContent=status+' · '+scope+(pending?' · 还有 '+pending+' 位未查':'')+errors;
+  if(state.person&&!hasWorks(state.person))note.textContent='缺少可核实的出演者 ID，请从目录确认身份或前往官网。';
+  more.hidden=!state.next.length&&!failed;
+  more.textContent=state.limited||!state.next.length&&failed?'重试':pending?'继续检查关注':'加载更多作品';
+  retry.hidden=!failed||!state.next.length||state.limited;
+  retry.textContent='重试失败的 '+failed+' 项';
+ }
+ function acceptPage(state,task,res){
+  const {person,page}=task,key=personKey(person);
+  let group=state.results.get(key);
+  if(!group||page===1)group={items:new Map(),pages:new Set(),source:res.source};
+  group.source=res.source;
+  const signature=res.items.map(i=>i.uid).sort().join('|');
+  const repeated=signature&&group.pages.has(signature);
+  if(signature)group.pages.add(signature);
+  for(const item of res.items)group.items.set(item.uid,item);
+  state.results.set(key,group);
+  if(!state.person&&page===1){
+   activity.store(person,res);
+   state.fresh.set(key,activity.unseen(person).map(i=>i.uid));
+   activity.remember(person,res.items.map(i=>i.uid));
+  }else if(state.person&&existing(person)){
+   const fresh=activity.unseen(person).filter(i=>group.items.has(i.uid)).map(i=>i.uid);
+   if(fresh.length){
+    state.fresh.set(key,[...(state.fresh.get(key)||[]),...fresh]);
+    activity.remember(person,fresh);persist();
+   }
+  }
+  if(res.hasMore&&!repeated)state.next.push({person,page:page+1});
+ }
+ async function loadWorks(append,failedOnly=false){
   if(!active()||feed.busy)return;
-  const state=feed;
+  const state=feed,firstOpen=!state.opened;
+  state.opened=true;
   if(!append){
    state.targets=targetsFor(state.person);
    profileBar(state);
+   state.failed=[];state.limited=false;
+   state.next=state.targets.filter(hasWorks).map(person=>({person,page:1}));
+   state.fresh.clear();
   }
-  const xv=state.site.id==='xv';
-  const tasks=append?state.next:state.targets.filter(f=>f.role==='performer'&&f.personId).map(person=>({person,page:1}));
-  if(xv||!tasks.length){
-   state.items.clear();
-   const count=drawWorks(state,xv?xvWorks(state.targets):epKnown(state.targets));
-   note.textContent=count?'本机已知 '+count+' 部作品 · 不含官网自动更新':
-    xv&&state.person?.role!=='performer'?'暂无关联作品，可在播放页手动关联。':'暂无已知作品，可到官网主页查看。';
-   more.hidden=true;
-   return;
-  }
-  // Retain the previous pages until a complete refresh succeeds, including across retries.
-  if(!append){
-   state.pending=new Map(epKnown(state.targets).map(item=>[item.uid,item]));
-   state.deferred=null;state.checkedIds=new Set();
-  }
-  const next=[];
+  const retrying=failedOnly||state.limited||!state.next.length&&state.failed.length;
+  const queue=retrying?state.failed:state.next;
+  const tasks=queue.splice(0,activity.limits.turn);
+  state.limited=false;
+  const started=Date.now(),log=state.log=listTrace=[];
+  listElapsed=null;
+  if(!tasks.length){showProgress(state,drawWorks(state));return}
   controller?.abort();const ctrl=controller=new AbortController(),untrack=sites.track(ctrl);
   const valid=()=>state===feed&&active()&&controller===ctrl&&!ctrl.signal.aborted;
-  state.ctrl=ctrl;state.busy=true;more.disabled=true;
+  state.ctrl=ctrl;state.busy=true;more.disabled=retry.disabled=true;
+  const buttons=bar.querySelectorAll('.siteRefresh,.siteFindPublished');
+  for(const b of buttons)b.disabled=true;
+  let saved=false;
   try{
-   let count=grid.children.length;
    for(let i=0;i<tasks.length;i++){
     if(!valid())return;
-    const {person,page}=tasks[i];
-    note.textContent='正在核对参演作品 · '+(i+1)+' / '+tasks.length;
+    const task=tasks[i],{person,page}=task;
+    if(!state.person&&!following.includes(person))continue;
+    note.textContent=state.person?'正在读取作品 · 第 '+page+' 页':'正在核对关注动态 · '+(i+1)+' / '+tasks.length;
     try{
-     const res=await state.site.performerPage(person,page,ctrl.signal);
+     const cached=firstOpen&&!state.person&&page===1&&activity.cached(person);
+     const res=cached?.fromShelf?cached:await activity.read(state.site,person,page,ctrl.signal,!state.person);
      if(!valid())return;
-     for(const item of res.items)state.checkedIds.add(item.uid);
-     if(state.pending){
-      for(const item of res.items)state.pending.set(item.uid,item);
-     }else count=drawWorks(state,res.items);
-     if(res.hasMore&&page<999)next.push({person,page:page+1});
+     if(!state.person&&!following.includes(person))continue;
+     log.push((res.source==='profile'?'主页':res.source==='cast'?'出演者':'发布署名')+'第 '+page+' 页 · 核实 '+res.items.length+' 部'+(cached?.fromShelf?' · 本次检查缓存':''));
+     acceptPage(state,task,res);
+     if(!state.person&&page===1)saved=true;
+     if(!state.person&&i===0&&tasks.length>1)drawWorks(state);
     }catch(e){
      if(!valid())return;
-     state.next=tasks.slice(i);state.deferred=[...(state.deferred||[]),...next];
-     if(state.pending?.size)count=drawWorks(state,state.pending.values());
-     note.textContent=(e.retryAfter?'EP 暂时限流，请稍后再试':e.message||'作品暂时不可用')+(count?' · 已保留列表':'');
-     more.textContent='重试';more.hidden=false;return;
+     const status=e.message?.match(/HTTP \d{3}/)?.[0];
+     state.problem=status||(/超时/.test(e.message)?'超时':activity.limited(e)?'限流或验证':/身份|账号|来源/.test(e.message)?'身份不符':'请重试');
+     log.push('第 '+page+' 页核对失败 · '+state.problem);
+     state.failed.push(task);
+     if(activity.limited(e)){
+      state.limited=true;
+      queue.unshift(...tasks.slice(i+1));break;
+     }
     }
    }
-   if(state.pending){state.items=state.pending;state.pending=null;count=drawWorks(state,[])}
-   state.next=[...(state.deferred||[]),...next];state.deferred=null;more.hidden=!state.next.length;
-   more.textContent=count?'加载更多参演作品':'继续核对下一页';
-   const checked=listCache.all.filter(i=>state.checkedIds.has(i.uid)).length;
-   note.textContent=count?'共 '+count+' 部 · 本次核对参演 '+checked+' 部'+(count>checked?' · 其余来自本机署名':''):'本次没有匹配的出演者 ID，可到官网查看。';
-  }finally{untrack();if(state===feed&&state.ctrl===ctrl){state.busy=false;more.disabled=false}}
+   if(!valid())return;
+   listElapsed=Date.now()-started;
+   if(saved)persist();
+   showProgress(state,drawWorks(state));
+  }finally{
+   untrack();
+   if(state===feed&&state.ctrl===ctrl){
+    state.busy=false;more.disabled=retry.disabled=false;
+    for(const b of buttons)b.disabled=false;
+   }
+  }
+ }
+ function suspend(){
+  activity.cancel();
+  if(feed?.busy){
+   feed.ctrl?.abort();feed.ctrl=null;feed.busy=false;
+   more.hidden=retry.hidden=true;
+   for(const btn of bar.querySelectorAll('button'))btn.disabled=false;
+   note.textContent='作品检查已暂停，可刷新重试。';
+  }
  }
  function reset(){
-  close();
-  if(feed&&feed.busy&&feed.ctrl===controller)controller?.abort();
+  close();suspend();
   if(feed&&section==='followingFeed'&&prefs.private){
    section='following';listCache=null;grid.replaceChildren();note.textContent='';
   }
-  feed=null;bar.hidden=more.hidden=true;bar.replaceChildren();
+  if(feed?.log&&listTrace===feed.log)listTrace=[];
+  feed=null;bar.hidden=more.hidden=retry.hidden=true;bar.replaceChildren();
   document.body.classList.remove('siteFollowFeed');
   if(prefs.private&&currentItem===creatorItem&&creatorItem)renderCreators(currentItem);
  }
  function sync(){
+  activity.sync();
   if(prefs.private)close();
   if(feed&&!active()&&!document.body.classList.contains('locked'))reset();
   if(creatorItem!==currentItem)creatorItem=null;
   if(creatorItem&&creatorVisible!==allowed(creatorItem.site))renderCreators(creatorItem);
   document.body.classList.toggle('siteFollowFeed',active());
  }
- return {supported,empty,add,hasWorks,menu,subtitle,works,renderCreators,reset,sync,active,close,
-  byline,bindByline,canShowPeople,showPeople,discover,backToDirectory,
-  title:()=>active()?(feed.person?.value||(feed.site.id==='xv'?'已关联的作品':feed.targets.some(f=>f.author)?'关注作品':'出演者动态')):'',
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)activity.cancel()});
+ return {supported,empty,add,hasWorks,menu,subtitle,works,renderCreators,reset,sync,active,close,activity,suspend,
+  byline,bindByline,canShowPeople,showPeople,discover,backToDirectory,personFilter,
+  title:()=>active()?(feed.person?.value||'关注动态'):'',
+  diagnostic:()=>active()?(feed.person?'作者主页':'关注动态'):'',
   refresh:()=>loadWorks(false)};
 })();
