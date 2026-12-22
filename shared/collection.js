@@ -35,7 +35,7 @@ function snapshot(forSync=false){
  });
 }
 function libraryNotice(){
- return held.length?'已隔离 '+held.length+' 条来源未启用或信息不一致的记录，备份中保留原数据。':'';
+ return '';
 }
 function restore(raw){
  const data=decodeLibrary(raw);
