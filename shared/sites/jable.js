@@ -259,7 +259,7 @@ function createJableSite(){
   return parseVideoMeta(data.html);
  }
  return Object.freeze({id,base,displayName:'Jable',shortName:'JB',hotTags:[],
-  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:false,profiles:false,verticalFeed:true,personalized:false,localRanking:true},
+  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:false,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
   route,normalize,coverSources,searchUrl,videoKey:text=>route(text).siteId,
   getHome:list,search:list,getCategories:signal=>list({kind:'categories'},signal),
   categorySlug:label=>categoryRoutes.get(label.toLowerCase()),

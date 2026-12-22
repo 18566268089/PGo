@@ -679,3 +679,8 @@ body.siteDiscovery.catFeed:not(.followFeed) #note,body.catFeed #feedTools:has(.a
  body:is(.catFeed,.profileFeed,.homeFeed) #feedTools{gap:4px}
  body:is(.catFeed,.profileFeed,.homeFeed) #feedTools :is(#sort,#filterToggle,#colsQuick){padding-inline:6px}
 }
+#mobileTabs #mobileTabAdd{position:sticky;right:0;margin-left:auto;flex:none;width:30px;height:30px;min-height:30px;padding:0!important;border-radius:50%;background:var(--panel);color:var(--text);display:grid;place-items:center;box-shadow:-10px 0 12px var(--bg)}
+#mobileTabs #mobileTabAdd:active{color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--panel))}
+#mobileTabs #mobileTabAdd svg{width:17px;height:17px}
+#mobileTabs #mobileTabAdd::after{display:none!important}
+#mobileTabs button.customTabBtn{white-space:nowrap}

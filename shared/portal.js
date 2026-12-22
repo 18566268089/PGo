@@ -122,14 +122,14 @@ const portal=(()=>{
   $('#chips').replaceChildren();$('#catalogState').textContent='';$('#authorName').value=input.value='';
   $('#advFilters').hidden=true;$('#filterToggle').setAttribute('aria-expanded','false');
   if($('#searchSuggest'))$('#searchSuggest').hidden=true;
-  resetProfileUI();query='';activeFilter=null;homeCache=listCache=null;homeNeedsReload=false;
+  resetProfileUI();query='';activeFilter=null;if(typeof activeCustomTab!=='undefined')activeCustomTab='';homeCache=listCache=null;homeNeedsReload=false;
   listTrace=[];listElapsed=null;$('#reportPreview').hidden=true;
   $('#authorTabs').hidden=$('#profile').hidden=$('#profileLink').hidden=true;
   section='discover';personalized=false;page=1;sort.value=savedHome?.order||'weekly';
   if(!mini)clear('discover');
   showList();grid.replaceChildren();scrollTopNow();
   $('#web').href=sites.get().base;$('#officialSite').href=sites.get().base;
-  syncButtons();window.siteUI?.sync(true);
+  syncButtons();window.siteUI?.sync(true);window.pgoCustomTabs?.sync?.();
   if(savedHome?.cache&&!prefs.private)restoreHome();
   else openDefaultHome();
  }

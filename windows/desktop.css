@@ -88,7 +88,10 @@ body .heroDots button{display:grid;place-items:center;border:0;background:transp
 .sortTabs,.dlTabs,.prefNav,.authorLine,.folderBar{display:flex;gap:9px;align-items:center}
 body #feedTools .sortTabs button,body .dlTabs button,body #profileActions button,body .prefNav button,body #railTabs button{border:0;background:transparent;color:var(--muted)}
 body #feedTools .sortTabs button[aria-pressed=true],body .prefNav button[aria-pressed=true]{color:var(--accent);background:var(--tint)}
-#feedTools .sortTabs button{border-radius:20px}
+#feedTools .sortTabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}
+#feedTools .sortTabs button{border-radius:20px;white-space:nowrap;flex:none}
+#feedTools .sortTabs #deskTabAdd{width:30px;height:30px;min-height:30px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--panel);color:var(--text)}
+#feedTools .sortTabs #deskTabAdd:hover{color:var(--accent);background:var(--tint)}
 @media(min-width:1170px){.sortTabs:not([hidden])~#sort{display:none}#feedTools .sortTabs{margin-right:auto}#feedTools:has(.sortTabs:not([hidden])) #heading{margin-right:18px}}
 @media(max-width:1169px){.sortTabs{display:none}}
 #note{margin:7px 0 14px;color:var(--muted)}

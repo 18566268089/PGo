@@ -394,14 +394,16 @@ window.pgoRecs=(()=>{
   clearTimeout(saveSeenTimer);
   saveSeenTimer=setTimeout(()=>{if(typeof persist==='function')persist()},1500);
  }
- async function batch({order,n,personal,q,period='',action,previous,signal,trace=[]}){
+ async function batch({order,n,personal,topic='',q,period='',action,previous,signal,trace=[]}){
   const live=sites.capture(),site=sites.get(),local=!!site.capabilities?.localRanking;
+  const jav=site.id==='jable'||site.id==='missav';
+  const topicTerm=typeof topic==='string'?topic.trim():'';
   const wasRecording=recording,wasPrivate=prefs.private;
-  const key=JSON.stringify([site.id,personal?'personal':order,prefs.mode,prefs.hideMM,prefs.hideFF,prefs.private,local?'':period,personal&&recording]);
-  if(signal.aborted||personal&&wasPrivate)throw new DOMException('已取消','AbortError');
+  const key=JSON.stringify([site.id,topicTerm?'topic:'+topicTerm.toLowerCase():personal?'personal':order,prefs.mode,prefs.hideMM,prefs.hideFF,prefs.private,local?'':period,(personal||!!topicTerm)&&recording]);
+  if(signal.aborted||personal&&!topicTerm&&wasPrivate)throw new DOMException('已取消','AbortError');
   let state=sessions.get(key);
   if(!state){
-   if(sessions.size>=6)sessions.delete(sessions.keys().next().value);
+   if(sessions.size>=12)sessions.delete(sessions.keys().next().value);
    state={cursor:0,history:[],pages:new Map()};sessions.set(key,state);
   }
   const old=state.pages.get(n);
@@ -410,20 +412,20 @@ window.pgoRecs=(()=>{
   const current=()=>live()&&!signal.aborted&&sessions.get(key)===state&&state.cursor===start&&prefs.private===wasPrivate&&
    (!personal||wasRecording===recording)&&(typeof sites.allowed!=='function'||sites.allowed(site.id));
   const blocked=new Set(state.history.flat());
-  const blockedKeys=wasPrivate?new Set():personal?new Set(seenRecs):priorSeen;
+  const blockedKeys=wasPrivate?new Set():(personal||topicTerm)?new Set(seenRecs):priorSeen;
   for(const i of previous?.all||[])blocked.add(keyOf(i.page));
   if(!wasPrivate)for(const id of mutedIds)blocked.add(id);
-  const ctx=personal?interests():null;
+  const ctx=(personal||(topicTerm&&!wasPrivate))?interests():null;
   let error,limited=false,received=false,advance=1,requests=0,filtered=0;
   const seenFallback=[],categoryKeywords=new Set();
-  const deadline=Date.now()+24000;
+  const deadline=Date.now()+(jav?90000:24000);
   async function fetchGroup(job){
-   if(!personal)return readGroup(job,signal);
+   if(!personal&&!topicTerm)return readGroup(job,signal);
    const ctrl=new AbortController(),abort=()=>ctrl.abort();
    if(!current()||limited||Date.now()>=deadline)return {...job,items:[]};
    personalRequests.add(ctrl);
    signal.addEventListener('abort',abort);
-   const timer=setTimeout(abort,Math.min(8500,deadline-Date.now()));
+   const timer=setTimeout(abort,Math.min(jav?45000:8500,deadline-Date.now()));
    try{return await readGroup(job,ctrl.signal)}
    finally{personalRequests.delete(ctrl);clearTimeout(timer);signal.removeEventListener('abort',abort)}
   }
@@ -433,7 +435,9 @@ window.pgoRecs=(()=>{
    try{
     let items;
     requests++;
-    if(job.ref){
+    if(job.publisher&&typeof site.publisherPage==='function'){
+     items=(await site.publisherPage(job.publisher,job.args.page||1,signal,trace)).items;
+    }else if(job.ref){
      const ref=followedProfile(job.ref);
      if(!ref)return group;
      items=(await getProfilePage(ref,job.args.page,signal,trace)).items;
@@ -451,14 +455,14 @@ window.pgoRecs=(()=>{
      if(!item?.page||!sites.belongs(item)||site.removed?.has(item.siteId))continue;
      if(job.accept&&!job.accept(item)||job.author&&!job.ref&&!matches(item.raw,job.author))continue;
      const id=keyOf(item.page);
-     if(unique.has(id)||blocked.has(id)||ctx?.seen.has(id)){filtered++;continue}
+     if(unique.has(id)||blocked.has(id)||(!topicTerm&&ctx?.seen.has(id))){filtered++;continue}
      unique.add(id);
      // Keep the ranked page intact. Duration, date and HD can change without a new request.
      if(hiddenByPreference(item.raw)||isBlocked(item))continue;
-     if(blockedKeys.has(id)){
+     if(blockedKeys.has(id)||(topicTerm&&ctx?.seen.has(id))){
       filtered++;
-      // Normal PH browsing may revisit older pages. Personal recommendations never pad with them.
-      if(!personal&&seenFallback.length<size&&!seenFallback.some(x=>keyOf(x.page)===id))seenFallback.push(item);
+      // Normal PH browsing and topic tabs may revisit older pages when exhausted.
+      if((!personal||topicTerm)&&seenFallback.length<size&&!seenFallback.some(x=>keyOf(x.page)===id))seenFallback.push(item);
      }else group.items.push(item);
     }
    }catch(e){error=e;if(/429|限流|拒绝访问|验证/.test(e.message))limited=true}
@@ -466,13 +470,35 @@ window.pgoRecs=(()=>{
   }
   let items=[];
   const p=period?{period}:{};
-  if(personal){
+  if(topicTerm){
+   const slug=['xv','jable','missav'].includes(site.id)&&site.categorySlug?.(topicTerm);
+   const topicSort=site.id==='eporner'||jav?'newest':'relevance';
+   const maxTries=jav?1:2;
+   let group={items:[],reason:topicTerm};
+   for(let i=0;i<maxTries&&!group.items.length&&!limited;i++){
+    advance=i+1;
+    const pg=1+(start+i)%999;
+    const args=slug?{site:site.id,kind:'categories[]',value:slug,page:pg,sort:topicSort,...p}:
+     {site:site.id,q:topicTerm,page:pg,sort:topicSort,...p};
+    group=await fetchGroup({args,reason:topicTerm,quota:size});
+    if(!received&&error)break;
+   }
+   if(!current())throw new DOMException('已取消','AbortError');
+   if(group.items.length){
+    items=ctx?mix([group],ctx):group.items.slice(0,size).map(item=>({...item,reason:topicTerm}));
+   }else if(seenFallback.length){
+    const fbGroup={...group,items:seenFallback.slice(0,size)};
+    items=ctx?mix([fbGroup],ctx):seenFallback.slice(0,size).map(item=>({...item,reason:topicTerm}));
+    trace.push('已放宽历史去重');
+   }
+   trace.push('主题推荐「'+topicTerm+'」· 出选 '+items.length+' 条');
+  }else if(personal){
    const index=start;
    const jobs=local?planPortalCandidates({site,ctx,index,exploreStep,weights:ctx.weights,following:ctx.follows,customTags:ctx.topics}):plan(ctx,index,q,period);
    const groups=[];
    if(!local&&jobs.at(-1)?.explore)jobs.unshift(jobs.pop());
-   // EP already serializes requests. Leave pending lookups unscheduled on rate limits.
-   const width=site.id==='eporner'?1:3;
+   // EP, Jable and MissAV serialize requests to avoid Cloudflare / rate limits.
+   const width=['eporner','jable','missav'].includes(site.id)?1:3;
    for(let i=0;i<jobs.length&&current()&&!limited;i+=width){
     groups.push(...await Promise.all(jobs.slice(i,i+width).map(fetchGroup)));
    }
@@ -513,7 +539,7 @@ window.pgoRecs=(()=>{
   const freshKeys=items.map(i=>keyOf(i.page));
   state.history.push(freshKeys);if(state.history.length>12)state.history.shift();
   rememberShown(typeof hiddenByAdvancedFilter==='function'?items.filter(i=>!hiddenByAdvancedFilter(i)):items);
-  const result={all:items,batch:true,personal,n,order,hasMore:true,fallback:trace.includes('切换至最新发布')};
+  const result={all:items,batch:true,personal,topic:topicTerm||'',n,order,hasMore:true,fallback:trace.includes('切换至最新发布')};
   if(categoryKeywords.size)result.categoryKeywords=[...categoryKeywords];
   if(action==='refresh'||action==='open')for(const k of state.pages.keys())if(k>n)state.pages.delete(k);
   state.pages.set(n,result);

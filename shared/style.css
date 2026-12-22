@@ -556,3 +556,28 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .private .tile .cardFootRow .cardMore{display:none}
 #watchRail .tile .name{font-size:12.5px;margin:0}
 #watchRail .tile .cardMetaRow,#watchRail .tile .cardFootRow{font-size:11px;min-height:15px}
+.customTabDialog{width:min(460px,92vw);max-height:86vh;overflow:auto;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text)}
+.customTabDialog::backdrop{background:#07090dcc;backdrop-filter:blur(6px)}
+.customTabBox{display:flex;flex-direction:column;gap:12px;padding:18px}
+.customTabHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.customTabHead h3{margin:0;font-size:17px;color:white}
+.customTabSub{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+.customTabForm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.customTabForm input{width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:14px}
+.customTabForm button{padding:10px 16px;border-radius:12px;font-weight:700;white-space:nowrap}
+.customTabTip{display:block;min-height:0;font-size:12px;color:var(--accent)}
+.customTabTip:empty{display:none}
+.customTabLabel{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.customTabSugs{display:flex;flex-wrap:wrap;gap:7px}
+.customTabChip{padding:6px 11px!important;min-height:0!important;border-radius:14px!important;border:1px solid var(--line)!important;background:var(--bg)!important;color:var(--text)!important;font-size:12.5px!important}
+.customTabChip:hover{border-color:var(--accent)!important;color:var(--accent)!important}
+.customTabList{display:flex;flex-direction:column;gap:8px}
+.customTabEmpty{margin:4px 0;font-size:13px;color:var(--muted);line-height:1.5}
+.customTabRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.customTabRow.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+.customTabName{flex:1;min-width:0;text-align:left;padding:4px 6px!important;min-height:0!important;border:0!important;background:transparent!important;color:var(--text)!important;font-size:14px!important;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.customTabRow.on .customTabName{color:var(--accent)!important}
+.customTabActs{display:flex;align-items:center;gap:6px;flex:none}
+.customTabActs button{padding:5px 9px!important;min-height:0!important;border-radius:9px!important;font-size:12px!important;border:1px solid var(--line)!important;background:var(--panel)!important;color:var(--text)!important}
+.customTabActs button:disabled{opacity:.35}
+.customTabActs button.danger{color:#ff8a7a!important;border-color:#ff7b6b44!important;background:#2c1d22!important}

@@ -492,7 +492,7 @@ function offerFirstBatch(){
  restart.onclick=()=>load('',1,sort.value,null,personalized);
  note.append(' ',restart);
 }
-async function load(q,n,order,filter=null,personal=false,action='open'){
+async function load(q,n,order,filter=null,personal=false,action='open',customTab=''){
  if(sites.get().id==='eporner'&&order==='relevance')order='newest';
  if(sites.get().id==='xv'){
   if(q||filter){if(!localOrders[order])order='relevance'}
@@ -504,8 +504,9 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
  if(q.length>200){(stage.hidden||mini?note:msg).textContent='关键词请限制在 200 个字符以内';return}
  if(filter?.profile)return loadProfile(filter,n,false);
  const {id,capabilities}=sites.get(),ep=id==='eporner';
- const wantPersonal=!!(personal&&capabilities.personalized&&!prefs.private&&!q&&!filter);
- const batch=window.pgoRecs&&!q&&!filter&&capabilities.personalized&&(!capabilities.localRanking||wantPersonal);
+ const topicTab=!q&&!filter&&typeof customTab==='string'?customTab.trim():'';
+ const wantPersonal=!!(personal&&capabilities.personalized&&!prefs.private&&!q&&!filter&&!topicTab);
+ const batch=window.pgoRecs&&!q&&!filter&&(!!topicTab||capabilities.personalized&&(!capabilities.localRanking||wantPersonal));
  // Only normal portal feeds rotate raw source pages. Ranked batches own their own cursor.
  const sameHome=ep?homeCache?.epOrder===order:sites.get().id==='xv'&&savedHome?.cache===homeCache&&savedHome?.order===order;
  const previousHome=!batch&&!homeCache?.batch&&['rotate','next'].includes(action)&&!q&&!filter&&sameHome&&homeCache?.all.length
@@ -515,18 +516,20 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
  const prior=!rotate&&action==='next'&&page+1===n&&query===q&&activeFilter===filter?(homeCache||listCache):null;
  const lastHome=batch&&!query&&!activeFilter&&!homeNeedsReload&&!(prefs.private&&savedHome?.personal)&&['discover','forYou'].includes(section)
   ?savedHome:null;
- const previous=lastHome?.cache?.batch&&lastHome.order===order&&lastHome.personal===wantPersonal?lastHome.cache:null;
+ const previous=lastHome?.cache?.batch&&lastHome.order===order&&lastHome.personal===wantPersonal&&(lastHome.customTab||'')===topicTab?lastHome.cache:null;
  window.desktopUI?.home([]);
  resetProfileUI();
  homeNeedsReload=false;homeCache=null;listCache=null;$('#homeMode').hidden=!!q||!!filter;
  window.pgoInfinite?.reset?.();
- const requestQ=!q&&!filter&&!['xv','jable','missav'].includes(sites.get().id)&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:q;
+ const requestQ=!q&&!filter&&!topicTab&&!['xv','jable','missav'].includes(sites.get().id)&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:q;
  const periodArg=advFilter.time&&!filter?.author&&!localDiscovery()?{period:advFilter.time}:{};
  controller?.abort();const current=controller=new AbortController();
  section=filter?.author||filter?.kind==='stars[]'?'people':filter?'browse':'discover';
  personalized=wantPersonal;
- if(personalized)section='forYou';
+ activeCustomTab=topicTab;
+ if(personalized||topicTab)section='forYou';
  $('#authorTabs').hidden=true;activeFilter=filter;
+ window.pgoCustomTabs?.sync?.();
  const isPerson=filter?.author||filter?.kind==='stars[]';
  $('#profile').hidden=!isPerson;
  if(isPerson){
@@ -539,7 +542,7 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
  if(filter?.url){$('#profileLink').href=filter.url;$('#profileLink').hidden=false}
  query=q;page=n;sort.value=order;sort.options[0].hidden=sites.get().id==='eporner'||!q&&!filter;
  clear('discover');scrollTopNow();if(!rotate&&!previous)grid.replaceChildren();
- $('#heading').textContent=personalized?'为你推荐':isPerson?'作品列表':filter?filter.label+' · '+filter.value:q?'搜索 · '+q:'推荐';
+ $('#heading').textContent=topicTab?topicTab:personalized?'为你推荐':isPerson?'作品列表':filter?filter.label+' · '+filter.value:q?'搜索 · '+q:'推荐';
  $('#web').href=sites.get().searchUrl(q);
  $('#prev').disabled=n===1;$('#next').disabled=true;$('#page').textContent='第 '+n+' 页';
  listStarted=Date.now();listElapsed=null;
@@ -554,13 +557,13 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
  const timeout=setTimeout(()=>current.abort(),javSite?95000:batch?30000:20000);
  try{
   if(batch){
-   const result=await window.pgoRecs.batch({order,n,personal:wantPersonal,q:requestQ,period:advFilter.time,action,previous,signal:current.signal,trace});
+   const result=await window.pgoRecs.batch({order,n,personal:wantPersonal,topic:topicTab,q:requestQ,period:advFilter.time,action,previous,signal:current.signal,trace});
    if(!live()||current!==controller)return;
    if(current.signal.aborted)throw new DOMException('请求超时','AbortError');
    // Infinite scroll and vertical playback append locally. Keep the engine's page immutable.
    homeCache={...result,all:[...result.all]};
-   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:wantPersonal,section};
-   portal.rememberRanked(savedHome);
+   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:wantPersonal,customTab:topicTab,section};
+   if(!topicTab)portal.rememberRanked(savedHome);
    refreshHome();scrollTopNow();window.requestAnimationFrame?.(toTop);return;
   }
   const request={q:requestQ,page:n,sort:order,...periodArg,...(filter?.kind?{kind:filter.kind,value:filter.value}:{})};
@@ -674,9 +677,11 @@ function restoreHome(){
   page=savedHome.page||1;
   sort.value=savedHome.order||'weekly';
   personalized=!!savedHome.personal;
-  section=savedHome.section||(personalized?'forYou':'discover');
+  activeCustomTab=savedHome.customTab||'';
+  section=savedHome.section||(personalized||activeCustomTab?'forYou':'discover');
   $('#homeMode').hidden=false;
-  $('#heading').textContent=personalized?'为你推荐':'推荐';
+  $('#heading').textContent=activeCustomTab?activeCustomTab:personalized?'为你推荐':'推荐';
+  window.pgoCustomTabs?.sync?.();
   $('#page').textContent='第 '+page+' 页';
   $('#prev').disabled=page===1;
   $('#loading').hidden=true;
@@ -692,9 +697,9 @@ function restoreHome(){
   return;
 }
 function refreshCurrentList(){
- const rotate=!personalized&&['eporner','xv'].includes(sites.get().id)&&!query&&!activeFilter;
- if((rotate||personalized)&&!$('#loading').hidden)return;
- return load(query,1,sort.value||'weekly',activeFilter,personalized,rotate?'rotate':'refresh');
+ const rotate=!personalized&&!activeCustomTab&&['eporner','xv'].includes(sites.get().id)&&!query&&!activeFilter;
+ if((rotate||personalized||activeCustomTab)&&!$('#loading').hidden)return;
+ return load(query,1,sort.value||'weekly',activeFilter,personalized,rotate?'rotate':'refresh',activeCustomTab);
 }
 $('#discover').onclick=()=>{
  input.value='';
@@ -757,10 +762,10 @@ function discoveryKeywords(categories=[]){
  input.addEventListener?.('input',renderSuggest);
  input.addEventListener?.('blur',()=>setTimeout(()=>{bar.hidden=true},140));
 })();
-$('#prev').onclick=()=>load(query,page-1,sort.value,activeFilter,personalized,'prev');
-$('#next').onclick=()=>load(query,page+1,sort.value,activeFilter,personalized,'next');
+$('#prev').onclick=()=>load(query,page-1,sort.value,activeFilter,personalized,'prev',activeCustomTab);
+$('#next').onclick=()=>load(query,page+1,sort.value,activeFilter,personalized,'next',activeCustomTab);
 sort.onchange=()=>{
- if(!xvResults()||!listCache)return load(query,1,sort.value,activeFilter,personalized);
+ if(!xvResults()||!listCache)return load(query,1,sort.value,activeFilter,personalized,'open',activeCustomTab);
  orderXvResults();renderFilteredList();scrollTopNow();
 };
 $('#filterToggle').onclick=()=>{
@@ -777,7 +782,7 @@ function applyAdvancedFilters(periodChanged){
  }
  if(periodChanged&&!localDiscovery()&&!homeCache)savedHome=null;
  if(activeFilter?.profile)return renderProfileItems();
- if(periodChanged&&!localFilters())return load(query,1,sort.value,activeFilter,personalized,'refresh');
+ if(periodChanged&&!localFilters())return load(query,1,sort.value,activeFilter,personalized,'refresh',activeCustomTab);
  if(homeCache)refreshHome();else if(listCache)renderFilteredList();
 }
 for(const key of ['time','duration','quality']){
@@ -826,17 +831,17 @@ window.pgoInfinite=(()=>{
   }
   busy=true;sentinel.hidden=false;sentinel.textContent='正在加载下一批…';
   moreCtrl?.abort();const ctrl=moreCtrl=new AbortController();
-  const nextPage=page+1,reqOrder=sort.value,reqQuery=query,reqFilter=activeFilter,reqPersonal=personalized;
+  const nextPage=page+1,reqOrder=sort.value,reqQuery=query,reqFilter=activeFilter,reqPersonal=personalized,reqTopic=activeCustomTab;
   let reached=nextPage;
-  const requestQ=!reqQuery&&!reqFilter&&!['xv','jable','missav'].includes(sites.get().id)&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:reqQuery;
+  const requestQ=!reqQuery&&!reqFilter&&!reqTopic&&!['xv','jable','missav'].includes(sites.get().id)&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:reqQuery;
   const seen=new Set([...(homeCache?.all||[]),...(listCache?.all||[])].map(assetKey));
   if(homeCache?.pullSeen)for(const key of homeCache.pullSeen)seen.add(key);
   const timer=setTimeout(()=>ctrl.abort(),sites.get().id==='jable'||sites.get().id==='missav'?95000:24000);
   try{
    let added=[];
    if(homeCache?.batch&&window.pgoRecs){
-    const result=await window.pgoRecs.batch({order:reqOrder,n:nextPage,personal:reqPersonal,q:requestQ,period:advFilter.time,action:'next',previous:homeCache,signal:ctrl.signal,trace:listTrace});
-    if(!live()||moreCtrl!==ctrl||query!==reqQuery||activeFilter!==reqFilter||personalized!==reqPersonal)return;
+    const result=await window.pgoRecs.batch({order:reqOrder,n:nextPage,personal:reqPersonal,topic:reqTopic,q:requestQ,period:advFilter.time,action:'next',previous:homeCache,signal:ctrl.signal,trace:listTrace});
+    if(!live()||moreCtrl!==ctrl||query!==reqQuery||activeFilter!==reqFilter||personalized!==reqPersonal||activeCustomTab!==reqTopic)return;
     if(ctrl.signal.aborted)throw new DOMException('请求超时','AbortError');
     added=result.all.filter(i=>!seen.has(assetKey(i)));
     if(result.hasMore===false){$('#next').disabled=true;homeCache.hasMore=false}
@@ -907,7 +912,126 @@ window.pgoInfinite=(()=>{
  }
  return {sync,more,reset(){moreCtrl?.abort();moreCtrl=null;busy=false;exhausted=false;sync()}};
 })();
-let detailId=0, catalogId=0, activeFilter=null;
+let detailId=0, catalogId=0, activeFilter=null, activeCustomTab='';
+window.pgoCustomTabs=(()=>{
+ const listeners=new Set();
+ let dlg=null;
+ const currentSite=()=>sites.get().id;
+ function list(siteId=currentSite()){
+  const arr=prefs.customTabs?.[siteId];
+  return Array.isArray(arr)?[...arr]:[];
+ }
+ function write(siteId,next){
+  prefs.customTabs={...(prefs.customTabs||{}),[siteId]:next};
+  if(!next.length)delete prefs.customTabs[siteId];
+  savePrefs();
+  sync();
+ }
+ function sync(){
+  for(const fn of listeners)try{fn()}catch{}
+ }
+ function add(raw,siteId=currentSite()){
+  const s=String(raw||'').replace(/\s+/g,' ').trim().slice(0,24);
+  if(!s)return {ok:false,reason:'请输入主题关键词'};
+  const cur=list(siteId);
+  if(cur.some(x=>x.toLowerCase()===s.toLowerCase()))return {ok:false,reason:'该标签已存在'};
+  if(cur.length>=20)return {ok:false,reason:'当前站点最多添加 20 个自定义标签'};
+  write(siteId,[...cur,s]);
+  return {ok:true,value:s};
+ }
+ function remove(name,siteId=currentSite()){
+  const cur=list(siteId),next=cur.filter(x=>x!==name);
+  if(next.length===cur.length)return false;
+  write(siteId,next);
+  if(siteId===currentSite()&&activeCustomTab===name)portal.openDefaultHome();
+  return true;
+ }
+ function move(index,delta,siteId=currentSite()){
+  const cur=list(siteId),target=index+delta;
+  if(index<0||target<0||target>=cur.length)return false;
+  const next=[...cur];
+  [next[index],next[target]]=[next[target],next[index]];
+  write(siteId,next);
+  return true;
+ }
+ function open(name){
+  const s=String(name||'').trim();
+  if(!s)return;
+  input.value='';
+  if(activeCustomTab===s&&!query&&!activeFilter&&['discover','forYou'].includes(section))return refreshCurrentList();
+  return load('',1,'weekly',null,false,'open',s);
+ }
+ function manage(){
+  if(typeof document.createElement!=='function')return;
+  if(!dlg){
+   dlg=node('dialog','sheetDialog customTabDialog','');dlg.id='customTabDialog';
+   dlg.onclick=e=>{if(e.target===dlg)dlg.close()};
+   document.body.append(dlg);
+  }
+  const site=sites.get(),siteId=site.id;
+  function render(){
+   const cur=list(siteId);
+   const box=node('div','sheetMenuBox customTabBox','');
+   const head=node('div','customTabHead','');
+   const titleWrap=node('div','','');
+   titleWrap.append(node('h3','',site.shortName+' · 管理推荐标签'),node('small','customTabSub','切换自定义标签后，仅推荐与该关键词相关的视频'));
+   const closeBtn=node('button','siteClose','关闭');closeBtn.type='button';closeBtn.onclick=()=>dlg.close();
+   head.append(titleWrap,closeBtn);
+   const form=document.createElement('form');form.className='customTabForm';
+   const inp=document.createElement('input');
+   inp.type='text';inp.maxLength=24;inp.placeholder='输入主题，如 cosplay、制服、黑丝…';inp.setAttribute('aria-label',inp.placeholder);
+   const addBtn=node('button','primary','添加');addBtn.type='submit';
+   form.append(inp,addBtn);
+   const tip=node('small','customTabTip','');
+   form.onsubmit=e=>{
+    e.preventDefault();
+    const res=add(inp.value,siteId);
+    if(!res.ok){tip.textContent=res.reason;inp.focus();return}
+    inp.value='';tip.textContent='已添加「'+res.value+'」，点击顶部标签即可专属推荐';
+    render();
+   };
+   box.append(head,form,tip);
+   const pool=[...(localDiscovery()?discoveryKeywords():sites.get().hotTags||[]),...((!prefs.private&&Array.isArray(searches))?searches:[])];
+   const picks=[];
+   for(const t of pool){
+    const s=String(t||'').trim();
+    if(!s||s.length>18||cur.some(x=>x.toLowerCase()===s.toLowerCase())||picks.some(x=>x.toLowerCase()===s.toLowerCase()))continue;
+    picks.push(s);if(picks.length>=8)break;
+   }
+   if(picks.length){
+    const sugLabel=node('small','customTabLabel','快速添加');
+    const sugRow=node('div','customTabSugs','');
+    for(const term of picks){
+     const chipBtn=node('button','customTabChip','＋ '+term);chipBtn.type='button';
+     chipBtn.onclick=()=>{const r=add(term,siteId);if(r.ok)render()};
+     sugRow.append(chipBtn);
+    }
+    box.append(sugLabel,sugRow);
+   }
+   const listLabel=node('small','customTabLabel','已添加标签（'+cur.length+'/20 · 可调整顺序）');
+   const rows=node('div','customTabList','');
+   if(!cur.length){
+    rows.append(node('p','customTabEmpty','还没有自定义标签。添加后将显示在顶部栏，支持按该主题专属推荐。'));
+   }else{
+    cur.forEach((name,i)=>{
+     const row=node('div','customTabRow'+(activeCustomTab===name?' on':''),'');
+     const go=node('button','customTabName','# '+name);go.type='button';
+     go.onclick=()=>{dlg.close();open(name)};
+     const acts=node('span','customTabActs','');
+     const up=node('button','','↑');up.type='button';up.title='上移';up.disabled=i===0;up.onclick=()=>{if(move(i,-1,siteId))render()};
+     const dn=node('button','','↓');dn.type='button';dn.title='下移';dn.disabled=i===cur.length-1;dn.onclick=()=>{if(move(i,1,siteId))render()};
+     const del=node('button','danger','删除');del.type='button';del.onclick=()=>{if(remove(name,siteId))render()};
+     acts.append(up,dn,del);row.append(go,acts);rows.append(row);
+    });
+   }
+   box.append(listLabel,rows);
+   dlg.replaceChildren(box);
+  }
+  render();
+  if(!dlg.open)dlg.showModal();
+ }
+ return {list,active:()=>activeCustomTab,add,remove,move,open,manage,sync,onChange:fn=>listeners.add(fn)};
+})();
 function selectFilter(f){
  if(f.profile)return openProfile(sites.get().profileUrl(f.profile),f.label==='频道'?'channels':'model',f.tab);
  if(f.author&&f.url&&profileRef(f.url))return openProfile(f.url);
@@ -991,7 +1115,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.59.3',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.60.0',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

@@ -156,11 +156,30 @@ function panel(id){
 const tabButtons=['为你推荐','推荐','热门','最新'].map((s,i)=>button(s,()=>{
  input.value='';
  const order=['weekly','featured','weekly','newest'][i];
- if((i===0||sites.get().capabilities.localRanking)&&section===(i===0?'forYou':'discover')&&!query&&!activeFilter&&sort.value===order)return refreshCurrentList();
+ if(!window.pgoCustomTabs?.active()&&(i===0||sites.get().capabilities.localRanking)&&section===(i===0?'forYou':'discover')&&!query&&!activeFilter&&sort.value===order)return refreshCurrentList();
  if(i===0)load('',1,order,null,true);
  else portal.openOrdinaryHome(order);
 }));
-const xvWeb=button('官网',()=>xvBrowse('home'));xvWeb.hidden=true;tabs.append(...tabButtons,xvWeb);
+const xvWeb=button('官网',()=>xvBrowse('home'));xvWeb.hidden=true;
+const tabAddBtn=button('',()=>window.pgoCustomTabs?.manage());
+tabAddBtn.id='mobileTabAdd';tabAddBtn.setAttribute('aria-label','添加或管理自定义标签');
+tabAddBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+const customTabBtns=[];
+function syncMobileCustomTabs(){
+ for(const b of customTabBtns)b.remove();
+ customTabBtns.length=0;
+ const cur=window.pgoCustomTabs?.active()||'';
+ for(const name of window.pgoCustomTabs?.list()||[]){
+  const b=button(name,()=>window.pgoCustomTabs.open(name));
+  b.className='customTabBtn';
+  b.classList.toggle('chosen',cur===name);
+  tabAddBtn.before(b);
+  customTabBtns.push(b);
+ }
+}
+tabs.append(...tabButtons,xvWeb,tabAddBtn);
+window.pgoCustomTabs?.onChange(syncMobileCustomTabs);
+syncMobileCustomTabs();
 const categoryTabs=block('categoryTabs',$('#catalog'));
 let category=0;
 ['分类','标签','作者与频道'].forEach((s,i)=>categoryTabs.append(button(s,()=>{
@@ -447,7 +466,9 @@ function sync(){
  tabButtons[0].disabled=prefs.private;
  categoryTabs.children[2].hidden=siteFollows.supported()?prefs.private:!sites.get().capabilities.profiles;
  followAddBtn.hidden||=prefs.private||(!sites.get().capabilities.profiles&&!siteFollows.supported());
- tabButtons.forEach((b,i)=>b.classList.toggle('chosen',i===(personalized?0:sort.value==='newest'?3:sort.value==='featured'?1:2)));
+ const curTopic=window.pgoCustomTabs?.active()||'';
+ tabButtons.forEach((b,i)=>b.classList.toggle('chosen',!curTopic&&i===(personalized?0:sort.value==='newest'?3:sort.value==='featured'?1:2)));
+ syncMobileCustomTabs();
  if(profileFeed){
   const isUp=activeFilter?.tab==='uploads';
   $('#profileUploads')?.classList.toggle('on',isUp);
@@ -461,6 +482,7 @@ function sync(){
  wasCatalogOpen=catalogOpen;wasCategory=category;wasFollowing=!watch&&section==='following'&&!shelf.hidden;
 }
 window.mobileBack=()=>{
+ if($('#customTabDialog')?.open){$('#customTabDialog').close();return true}
  if($('#preferences')?.open){
   if(window.mobilePrefUI?.back?.())return true;
   $('#preferences').close();return true;

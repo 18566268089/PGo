@@ -48,10 +48,11 @@ function planPortalCandidates({site,ctx={},index=0,exploreStep,weights,following
  function topic(value,reason,kind){
   const query=term(value);
   if(!query)return;
-  const slug=kind==='categories[]'&&id==='xv'&&site.categorySlug?.(query);
+  const slug=kind==='categories[]'&&['xv','jable','missav'].includes(id)&&site.categorySlug?.(query);
   const args=slug?{kind:'categories[]',value:slug}:{q:query};
   return {query,args,reason:reason+' · '+query};
  }
+ const jav=id==='jable'||id==='missav';
  function person(row,follow){
   if(!row)return;
   const f=normalizeSiteFollow(id==='eporner'&&!row.site&&row.id!=null?
@@ -59,11 +60,15 @@ function planPortalCandidates({site,ctx={},index=0,exploreStep,weights,following
   if(!f||f.site!==id)return;
   const cast=f.role==='performer';
   if(cast&&(id==='eporner'?!f.personId:!site.matchesPerformer))return;
+  const reason=(follow?'关注':cast?(jav?'女优':'出演者'):'发布者')+' · '+f.value;
+  if(jav){
+   const accept=item=>item?.site===id&&(cast?site.matchesPerformer(item,f):site.matchesPublisher(item,f));
+   return {query:f.profile,publisher:f,args:{site:id},reason,accept};
+  }
   // A follow's display name can be a private alias, unrelated to the public profile.
   const slug=f.profile.split('/').pop();
   const query=term(cast?slug.replace(/[-_]/g,' '):slug);
   if(!query)return;
-  const reason=(follow?'关注':cast?'出演者':'发布者')+' · '+f.value;
   function accept(item){
    if(item?.site!==id)return false;
    const raw=item.raw||item;
@@ -86,17 +91,20 @@ function planPortalCandidates({site,ctx={},index=0,exploreStep,weights,following
  // Rotate sources first and terms within each source second. A sparse
  // interest gets its first page even when first chosen on a later refresh.
  const jobs=[];
- if(!lanes.length)return [0,1].map(i=>portalExplore(site,(exploreStep??index*2)+i,weights.explore||1));
+ if(!lanes.length){
+  if(jav)return [portalExplore(site,exploreStep??index,weights.explore||1)];
+  return [0,1].map(i=>portalExplore(site,(exploreStep??index*2)+i,weights.explore||1));
+ }
  if(weights.explore)jobs.push(portalExplore(site,exploreStep??index,weights.explore));
- const count=Math.min(2,used.size);
+ const count=jav?(weights.explore?1:Math.min(2,used.size)):Math.min(2,used.size);
  for(let i=0;i<count;i++){
   const cursor=index*count+i;
   const {weight,entries}=lanes[cursor%lanes.length];
   const turn=Math.floor(cursor/lanes.length);
-  const {args,accept,reason}=entries[turn%entries.length];
+  const {args,accept,reason,publisher}=entries[turn%entries.length];
   const page=1+Math.floor(turn/entries.length)%999;
   const quota=lanes.length===1?weight/count:weight;
-  jobs.push({args:{site:id,...args,page,sort:'newest'},quota,reason,accept});
+  jobs.push({args:{site:id,...args,page,sort:'newest'},quota,reason,accept,publisher});
  }
  return jobs;
 }
