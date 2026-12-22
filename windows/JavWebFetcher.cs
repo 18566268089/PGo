@@ -89,14 +89,14 @@ static class JavWebFetcher {
   readonly Label hintLabel=new Label{Dock=DockStyle.Fill,ForeColor=Color.White,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(12,0,8,0),Text="Cloudflare 验证"};
   readonly Button reloadBtn=new Button{Dock=DockStyle.Right,Width=68,Text="刷新",FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(45,49,62)};
   readonly Button cancelBtn=new Button{Dock=DockStyle.Right,Width=68,Text="取消",FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(62,38,44)};
-  readonly System.Windows.Forms.Timer pollTimer=new System.Windows.Forms.Timer{Interval=650};
+  readonly System.Windows.Forms.Timer pollTimer=new System.Windows.Forms.Timer{Interval=380};
   IntPtr controller,view;
   internal volatile bool WebReady;
 
   ManualResetEventSlim fetchDone;
   Result fetchResult;
   bool fetching,shownForCf,pageFinished,waitingHtml,waitingScript;
-  string currentUrl="",currentHost="",currentSite="";
+  string currentUrl="",currentHost="",currentSite="",expectToken="";
   DateTime startedAt,cfSeenAt;
 
   internal FetchForm(IntPtr proc,ManualResetEventSlim ready){
@@ -205,6 +205,7 @@ static class JavWebFetcher {
    BeginInvoke(new Action(()=>{
     fetching=true;shownForCf=false;pageFinished=false;waitingHtml=false;waitingScript=false;
     currentUrl=url;currentSite=siteLabel;
+    expectToken=url.IndexOf("jable",StringComparison.OrdinalIgnoreCase)>=0?"jable":"missav";
     Uri u;currentHost=Uri.TryCreate(url,UriKind.Absolute,out u)?u.Host:"";
     startedAt=DateTime.UtcNow;cfSeenAt=DateTime.MinValue;
     fetchDone=signal;fetchResult=null;
@@ -231,7 +232,12 @@ static class JavWebFetcher {
    fetching=false;
    pollTimer.Stop();
    SetVisibleForCf(false);
-   try{if(view!=IntPtr.Zero)Method<StopView>(view,43)(view);}catch{}
+   try{
+    if(view!=IntPtr.Zero){
+     Method<StopView>(view,43)(view);
+     Method<NavigateUrl>(view,5)(view,"about:blank");
+    }
+   }catch{}
    fetchResult=res;
    var done=fetchDone;fetchDone=null;
    if(done!=null)done.Set();
@@ -250,8 +256,10 @@ static class JavWebFetcher {
     var t=(document.title||'').trim();
     var cf=!!(document.querySelector('#challenge-form,#cf-challenge-running,.cf-browser-verification,iframe[src*=""challenges.cloudflare.com""],#turnstile-wrapper,input[name=""cf-turnstile-response""]')
      ||/^(just a moment|attention required|please wait|请稍候|稍等)/i.test(t));
-    var len=document.documentElement?document.documentElement.outerHTML.length:0;
-    return JSON.stringify({ready:document.readyState||'',title:t,cf:cf,len:len,url:location.href||'',ua:navigator.userAgent||'',cookie:document.cookie||''});
+    var html=document.documentElement?document.documentElement.outerHTML:'';
+    var fast=!cf&&(/\.m3u8|eval\(function\(p,a,c,k,e,[dr]\)/i.test(html)
+     ||document.querySelectorAll('a[href*=""/videos/""],.thumbnail,.video-img-box,a[href*=""/genres/""],a[href*=""/categories/""]').length>=3);
+    return JSON.stringify({ready:document.readyState||'',title:t,cf:cf,fast:fast,len:html.length,url:location.href||'',ua:navigator.userAgent||'',cookie:document.cookie||''});
    })()";
    try{
     Method<ExecScript>(view,29)(view,probe,this);
@@ -278,6 +286,7 @@ static class JavWebFetcher {
     var info=serializer.Deserialize<Dictionary<string,object>>(decoded);
     if(info==null)return 0;
     bool cf=info.ContainsKey("cf")&&true.Equals(info["cf"]);
+    bool fast=info.ContainsKey("fast")&&true.Equals(info["fast"]);
     string ready=info.ContainsKey("ready")?Convert.ToString(info["ready"]):"";
     int len=info.ContainsKey("len")?Convert.ToInt32(info["len"]):0;
     string href=info.ContainsKey("url")?Convert.ToString(info["url"]):"";
@@ -285,14 +294,16 @@ static class JavWebFetcher {
     string cookie=info.ContainsKey("cookie")?Convert.ToString(info["cookie"]):"";
     if(!String.IsNullOrEmpty(ua))JavFeed.UpdateUserAgent(ua);
     Uri u;
-    if(Uri.TryCreate(href,UriKind.Absolute,out u)&&u.Scheme=="https"){
+    bool matched=Uri.TryCreate(href,UriKind.Absolute,out u)&&u.Scheme=="https"&&
+     u.Host.IndexOf(expectToken,StringComparison.OrdinalIgnoreCase)>=0;
+    if(matched){
      currentUrl=href;currentHost=u.Host;
      if(!String.IsNullOrEmpty(cookie))JavFeed.SaveCookie(u.Host,cookie);
     }
-    if(cf){
+    if(matched&&cf){
      if(cfSeenAt==DateTime.MinValue)cfSeenAt=DateTime.UtcNow;
      if(!shownForCf&&(DateTime.UtcNow-cfSeenAt).TotalSeconds>=2.5)SetVisibleForCf(true);
-    }else if((ready=="complete"||ready=="interactive"&&pageFinished)&&len>2000&&href.StartsWith("https://",StringComparison.OrdinalIgnoreCase)){
+    }else if(matched&&!cf&&len>2000&&(ready=="complete"||(fast&&len>4000)||(ready=="interactive"&&pageFinished))){
      waitingHtml=true;
      waitingScript=true;
      Method<ExecScript>(view,29)(view,"document.documentElement.outerHTML",this);

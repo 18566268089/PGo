@@ -37,7 +37,7 @@ function missavIdentity(link){
  let u;
  try{u=new URL(String(link||'').trim())}catch{throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接')}
  if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接');
- if(!/^(?:www\.)?missav(?:123|789)?\.(?:ws|ai|com|live|tv)$/i.test(u.hostname))throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接');
+ if(!/^(?:www\.)?missav[a-z0-9-]*\.[a-z]{2,6}$/i.test(u.hostname))throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接');
  const parts=u.pathname.split('/').filter(Boolean);
  while(parts.length&&/^(?:dm\d+|cn|en|ja|ko|th|vi|id|ms|de|fr|es|pt|ru)$/i.test(parts[0]))parts.shift();
  if(parts.length!==1||missavReserved.test(parts[0])||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{2,79}$/.test(parts[0])||!/\d/.test(parts[0]))
@@ -50,7 +50,7 @@ function missavCoverUrl(value){
  try{
   const u=new URL(value,'https://missav.ws/');
   if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096)return null;
-  if(!/(?:^|\.)(?:fourhoi\.com|fivetiu\.com|missav(?:123|789)?\.(?:ws|ai|com|live|tv)|cloudfront\.net)$/i.test(u.hostname))return null;
+  if(!/(?:^|\.)(?:fourhoi\.com|fivetiu\.com|missav[a-z0-9-]*\.[a-z]{2,6}|cloudfront\.net)$/i.test(u.hostname))return null;
   return u.href;
  }catch{return null}
 }
@@ -128,7 +128,7 @@ function storedIdentity(link){
  if(typeof link!=='string')throw Error();
  if(/^https:\/\/(?:www\.)?xvideos2?\.com\//i.test(link.trim()))return xvIdentity(link);
  if(/^https:\/\/(?:www\.)?jable\.tv\//i.test(link.trim()))return jableIdentity(link);
- if(/^https:\/\/(?:www\.)?missav(?:123|789)?\.(?:ws|ai|com|live|tv)\//i.test(link.trim()))return missavIdentity(link);
+ if(/^https:\/\/(?:www\.)?missav[a-z0-9-]*\.[a-z]{2,6}\//i.test(link.trim()))return missavIdentity(link);
  if(link.startsWith('about:blank#')&&sites.ids){
   for(const key of sites.ids){
    const source=sites.get(key);

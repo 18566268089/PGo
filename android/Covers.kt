@@ -27,7 +27,7 @@ internal object Covers {
         if(uri.scheme!="https"||uri.userInfo!=null||uri.port !in listOf(-1,443)||uri.toString().length>4096)return false
         if(host.endsWith(".xvideos-cdn.com"))return isXvCoverPath(uri)
         if(host.endsWith(".eporner.com"))return uri.path.startsWith("/thumbs/")&&uri.path.split('/').none{it==".."}
-        if(listOf("jable.tv","mushroomtrack.com","saawsedge.com","fourhoi.com","fivetiu.com","missav.ws","missav.ai","missav.com","missav123.com","cloudfront.net").any{host==it||host.endsWith("."+it)})return true
+        if(listOf("jable.tv","mushroomtrack.com","saawsedge.com","fourhoi.com","fivetiu.com","cloudfront.net").any{host==it||host.endsWith("."+it)}||Regex("""(?:^|\.)missav[a-z0-9-]*\.[a-z]{2,6}""").matches(host))return true
         if(listOf("phncdn.com","phprcdn.com").any{host==it||host.endsWith("."+it)})return true
         return host in listOf("www.pornhub.com","pornhub.com")&&uri.path.startsWith("/pics/")&&uri.path.split('/').none{it==".."}
     }
@@ -51,7 +51,7 @@ internal object Covers {
             val xv=url.host.lowercase().endsWith(".xvideos-cdn.com")
             val ep=url.host.lowercase().endsWith(".eporner.com")
             val jb=listOf("jable.tv","mushroomtrack.com","saawsedge.com").any{url.host.lowercase()==it||url.host.lowercase().endsWith("."+it)}
-            val ma=listOf("fourhoi.com","fivetiu.com","missav.ws","missav.ai","missav.com","missav123.com","cloudfront.net").any{url.host.lowercase()==it||url.host.lowercase().endsWith("."+it)}
+            val ma=listOf("fourhoi.com","fivetiu.com","cloudfront.net").any{url.host.lowercase()==it||url.host.lowercase().endsWith("."+it)}||Regex("""(?:^|\.)missav[a-z0-9-]*\.[a-z]{2,6}""").matches(url.host.lowercase())
             if(persist&&allowed(url))disk?.read(address)?.let{bytes->
                 val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
                 BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)

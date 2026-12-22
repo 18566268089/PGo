@@ -70,7 +70,8 @@ function createMissavSite(){
    return {site:id,categories:[...categories.keys()],labels:Object.fromEntries(categories)};
   }
   const seen=new Set(),videos=[];
-  const cards=root.querySelectorAll('.thumbnail,.grid > div,.aspect-w-16');
+  const thumbs=root.querySelectorAll('.thumbnail');
+  const cards=thumbs.length?thumbs:root.querySelectorAll('.grid > div,.aspect-w-16');
   const extractFromCard=card=>{
    const links=[...card.querySelectorAll('a[href]')];
    let ref=null,titleEl=null;
@@ -82,6 +83,7 @@ function createMissavSite(){
     try{
      const parsed=missavIdentity(abs);
      if(!ref)ref=parsed;
+     else if(parsed.siteId!==ref.siteId)continue;
      if(!titleEl&&clean(a.textContent).length>=3)titleEl=a;
     }catch{}
    }

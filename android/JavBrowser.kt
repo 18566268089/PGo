@@ -127,6 +127,8 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
             var done = false
             val startedAt = System.currentTimeMillis()
             var cfSeenAt = 0L
+            val expectToken = if (startUrl.contains("jable", ignoreCase = true)) "jable" else "missav"
+            var pageStarted = false
             var finishedLoad = false
             var lastHttpError = 0
             var lastNetError = ""
@@ -134,13 +136,22 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
             var currentUrl = startUrl
             var pollTask: Runnable? = null
 
+            fun hostMatches(href: String): Boolean {
+                if (!href.startsWith("https://", ignoreCase = true)) return false
+                val h = runCatching { URL(href).host.lowercase() }.getOrDefault("")
+                return h.contains(expectToken)
+            }
+
             fun finishOnUi(result: Result) {
                 if (done) return
                 done = true
                 activeCancel = null
                 pollTask?.let { main.removeCallbacks(it) }
                 setOverlayVisible(false, siteLabel)
-                runCatching { browser?.stopLoading() }
+                runCatching {
+                    browser?.stopLoading()
+                    browser?.loadUrl("about:blank")
+                }
                 out = result
                 latch.countDown()
             }
@@ -163,31 +174,46 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                         return scheme != "https" && scheme != "http" && scheme != "about"
                     }
 
+                    override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                        if (hostMatches(url)) {
+                            pageStarted = true
+                            currentUrl = url
+                            runCatching { URL(url).host }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { currentHost = it }
+                        }
+                    }
+
                     override fun onPageFinished(view: WebView, url: String) {
-                        finishedLoad = true
-                        currentUrl = url
-                        runCatching { URL(url).host }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { currentHost = it }
+                        if (hostMatches(url)) {
+                            pageStarted = true
+                            finishedLoad = true
+                            currentUrl = url
+                            runCatching { URL(url).host }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { currentHost = it }
+                        }
                     }
 
                     override fun onReceivedHttpError(view: WebView, r: WebResourceRequest, res: WebResourceResponse) {
-                        if (r.isForMainFrame) lastHttpError = res.statusCode
+                        if (r.isForMainFrame && hostMatches(r.url.toString())) lastHttpError = res.statusCode
                     }
 
                     override fun onReceivedError(view: WebView, r: WebResourceRequest, error: WebResourceError) {
-                        if (r.isForMainFrame && error.errorCode != ERROR_HOST_LOOKUP && error.errorCode != ERROR_CONNECT) {
+                        if (!r.isForMainFrame || !hostMatches(r.url.toString())) return
+                        if (error.errorCode != ERROR_HOST_LOOKUP && error.errorCode != ERROR_CONNECT) {
                             lastNetError = "网络错误(${error.errorCode})"
-                        } else if (r.isForMainFrame) {
+                        } else {
                             lastNetError = "无法连接服务器(${error.errorCode})"
                         }
                     }
                 }
 
                 val probeJs = """(()=>{
+                    var href=location.href||'';
                     var t=(document.title||'').trim();
                     var cf=!!(document.querySelector('#challenge-form,#cf-challenge-running,.cf-browser-verification,iframe[src*="challenges.cloudflare.com"],#turnstile-wrapper,input[name="cf-turnstile-response"]')
                         ||/^(just a moment|attention required|please wait|请稍候|稍等)/i.test(t));
-                    var len=document.documentElement?document.documentElement.outerHTML.length:0;
-                    return JSON.stringify({ready:document.readyState||'',title:t,cf:cf,len:len,url:location.href||''});
+                    var html=document.documentElement?document.documentElement.outerHTML:'';
+                    var fast=!cf&&(/\.m3u8|eval\(function\(p,a,c,k,e,[dr]\)/i.test(html)
+                        ||document.querySelectorAll('a[href*="/videos/"],.thumbnail,.video-img-box,a[href*="/genres/"],a[href*="/categories/"]').length>=3);
+                    return JSON.stringify({ready:document.readyState||'',title:t,cf:cf,fast:fast,len:html.length,url:href});
                 })()"""
 
                 val checker = object : Runnable {
@@ -209,19 +235,23 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                             val info = runCatching { JSONObject(decodeJsString(raw)) }.getOrNull()
                             if (info != null) {
                                 val cf = info.optBoolean("cf", false)
+                                val fast = info.optBoolean("fast", false)
                                 val ready = info.optString("ready", "")
                                 val len = info.optInt("len", 0)
                                 val href = info.optString("url", "")
-                                if (href.startsWith("https://")) {
+                                val matched = hostMatches(href)
+                                if (matched) {
+                                    pageStarted = true
                                     currentUrl = href
                                     runCatching { URL(href).host }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { currentHost = it }
                                 }
-                                if (cf) {
+                                if (matched && cf) {
                                     if (cfSeenAt == 0L) cfSeenAt = System.currentTimeMillis()
                                     if (!visible && System.currentTimeMillis() - cfSeenAt >= 2500L) {
                                         setOverlayVisible(true, siteLabel)
                                     }
-                                } else if ((ready == "complete" || ready == "interactive" && finishedLoad) && len > 2000 && href.startsWith("https://")) {
+                                } else if (matched && pageStarted && !cf && len > 2000 &&
+                                    (ready == "complete" || (fast && len > 4000) || (ready == "interactive" && finishedLoad))) {
                                     wv.evaluateJavascript("document.documentElement.outerHTML") { htmlRaw ->
                                         if (done || destroyed) return@evaluateJavascript
                                         val html = decodeJsString(htmlRaw)
@@ -238,13 +268,14 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                                     return@evaluateJavascript
                                 }
                             }
-                            main.postDelayed(this, 600)
+                            main.postDelayed(this, 350)
                         }
                     }
                 }
                 pollTask = checker
+                wv.stopLoading()
                 wv.loadUrl(startUrl)
-                main.postDelayed(checker, 800)
+                main.postDelayed(checker, 450)
             }
 
             if (!latch.await(95, TimeUnit.SECONDS)) {

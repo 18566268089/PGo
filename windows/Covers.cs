@@ -22,7 +22,7 @@ static class Covers {
    return "https://www.xvideos.com/";
   if(Regex.IsMatch(u.Host,@"\A(?:[a-z0-9-]+\.)*(?:jable\.tv|mushroomtrack\.com|saawsedge\.com)\z",RegexOptions.IgnoreCase))
    return "https://jable.tv/";
-  if(Regex.IsMatch(u.Host,@"\A(?:[a-z0-9-]+\.)*(?:fourhoi\.com|fivetiu\.com|missav(?:123|789)?\.(?:ws|ai|com|live|tv)|cloudfront\.net)\z",RegexOptions.IgnoreCase))
+  if(Regex.IsMatch(u.Host,@"\A(?:[a-z0-9-]+\.)*(?:fourhoi\.com|fivetiu\.com|missav[a-z0-9-]*\.[a-z]{2,6}|cloudfront\.net)\z",RegexOptions.IgnoreCase))
    return "https://missav.ws/";
   return null;
  }
@@ -35,7 +35,7 @@ static class Covers {
    req.Accept="image/webp,image/jpeg,image/png,image/*;q=0.8";
    req.Referer=referer;
    bool jav=referer=="https://jable.tv/"||referer=="https://missav.ws/";
-   req.UserAgent=jav?JavFeed.UserAgent():"PGo/0.58.3";
+   req.UserAgent=jav?JavFeed.UserAgent():"PGo/0.58.4";
    if(jav){string ck=JavFeed.CookieFor(url);if(!String.IsNullOrEmpty(ck))req.Headers["Cookie"]=ck;}
    using(var res=(HttpWebResponse)req.GetResponse()){
     if((int)res.StatusCode>=300&&(int)res.StatusCode<400){
