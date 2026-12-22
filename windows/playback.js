@@ -404,6 +404,16 @@ window.pgoVideo=(()=>{
     if(!sites.allowed(site.id))return close();
     if(native&&reason==='unavailable'&&!(portal&&mode==='mux')){play(mode,false);return}
     if(portal){
+     if(site.id==='jable'||site.id==='missav'){
+      close();stage.replaceChildren();$('#controls').hidden=true;
+      if(!sites.allowed(site.id)||currentItem?.uid!==r.uid)return;
+      msg.textContent=lastPlayer=site.shortName+' · 播放失败，请检查网络或打开原页';
+      $('#detailState').textContent=lastPlayer;
+      const box=node('div','playbackError',''),retry=node('button','primary','重新播放');
+      retry.onclick=()=>open(r);
+      box.append(node('p','',site.displayName+' 原生流播放失败（可能触发 Cloudflare 或网络受限）。'),retry);
+      stage.replaceChildren(box);return;
+     }
      if(mode==='mp4'&&decoded){play('retry',native);return}
      if(native&&mode!=='mux'){play('mux',true);return}
      close();stage.replaceChildren();$('#controls').hidden=true;
@@ -425,7 +435,7 @@ window.pgoVideo=(()=>{
    else if(!v.src)v.src=base+streamMode+'/'+key;
    else if(v.readyState>=1)v.onloadedmetadata();
   }
-  play('mp4');
+  play(site.id==='jable'||site.id==='missav'?'mux':'mp4');
  }
  window.addEventListener('pagehide',()=>close());
  return {open,close,warm,isNative:()=>!!active?.video,exitFull:()=>active?.native?.full(false),

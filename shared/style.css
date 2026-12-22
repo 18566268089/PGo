@@ -528,3 +528,26 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .ghAdvBody{border-top:1px solid color-mix(in srgb,var(--text) 7%,transparent)}
 .ghDangerRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ghDangerRow button{padding:9px 10px!important;border-radius:12px!important;font-size:12.5px!important;opacity:.88}
+/* Unified 4-layer video card layout across all sites (PH / Eporner / XVideos) */
+.tile{display:flex;flex-direction:column;min-width:0}
+.tile .cardBody{display:flex;flex-direction:column;width:100%;min-width:0}
+.tile .card{width:100%;display:flex;flex-direction:column}
+.tile .name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-overflow:ellipsis;font-size:13.5px;font-weight:600;line-height:1.38;min-height:calc(1.38em * 2);height:calc(1.38em * 2);margin:8px 0 4px;word-break:break-word}
+.tile .cardMetaRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:18px;margin-top:1px;font-size:11.5px;line-height:1.35}
+.tile .cardStats{display:inline-flex;align-items:center;gap:4px;min-width:0;flex:1 1 auto;overflow:hidden;white-space:nowrap;color:var(--muted)}
+.tile .cardStatIcon{display:inline-flex;align-items:center;flex:0 0 auto;opacity:.82}
+.tile .cardStatText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tile .cardAuthor{flex:0 1 auto;max-width:46%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:color-mix(in srgb,var(--text) 80%,var(--muted));font-size:11.5px;line-height:1.35}
+.tile button.cardAuthor.siteByline{display:inline-flex;align-items:center;justify-content:flex-end;width:auto!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;color:color-mix(in srgb,var(--text) 80%,var(--muted));font:inherit}
+.tile button.cardAuthor.siteByline span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.tile button.cardAuthor.siteByline:hover span{color:var(--accent)}
+.tile .cardFootRow{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:22px;margin-top:3px}
+.tile .cardFootRow .reason{flex:1 1 auto;min-width:0;margin:0!important;font-size:11.5px;line-height:1.35;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .cardFootRow .reason.isSiteFallback{color:var(--muted);opacity:.8}
+.tile .cardFootRow .cardMore{position:static!important;flex:0 0 auto;width:26px;height:20px;padding:0!important;border:0;border-radius:10px;background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--muted);font-size:14px;line-height:1;display:inline-grid;place-items:center}
+.tile .cardFootRow .cardMore:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.tile .lessLike{display:none!important}
+.private .tile .cardFootRow .reason{visibility:hidden}
+.private .tile .cardFootRow .cardMore{display:none}
+#watchRail .tile .name{font-size:12.5px;margin:0 0 4px}
+#watchRail .tile .cardMetaRow,#watchRail .tile .cardFootRow{font-size:11px;min-height:16px}

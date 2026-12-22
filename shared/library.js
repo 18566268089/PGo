@@ -17,7 +17,44 @@ function xvCoverUrl(value){
   return u.pathname.startsWith('/videos/thumbs')||xvFramePath.test(u.pathname)?u.href:null;
  }catch{return null}
 }
-function followBuckets(){return {ph:[],eporner:[],xv:[]}}
+function jableIdentity(link){
+ const m=String(link||'').trim().match(/^https:\/\/(?:www\.)?jable\.tv\/videos\/([a-zA-Z0-9_-]{2,80})\/?(?:[?#][^\s]*)?$/i);
+ if(!m)throw Error('请粘贴 jable.tv 的 HTTPS 视频详情页链接');
+ const siteId=m[1].toLowerCase();
+ return {site:'jable',siteId,uid:'jable:'+siteId,page:'https://jable.tv/videos/'+siteId+'/'};
+}
+function jableCoverUrl(value){
+ if(typeof value!=='string'||!value||value.length>4096)return null;
+ try{
+  const u=new URL(value,'https://jable.tv/');
+  if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096)return null;
+  if(!/(?:^|\.)(?:jable\.tv|mushroomtrack\.com|saawsedge\.com)$/i.test(u.hostname))return null;
+  return u.href;
+ }catch{return null}
+}
+const missavReserved=/^(?:new|release|today-hot|weekly-hot|monthly-hot|genres|actresses|makers|tags|search|uncensored-leak|siro|luxu|gana|maan|scute|ara|fc2|dm\d+|cn|en|ja|ko|th|vi|id|ms|de|fr|es|pt|ru|login|register|account|dmca|terms|privacy|contact|sitemap|feed|rss|api)$/i;
+function missavIdentity(link){
+ let u;
+ try{u=new URL(String(link||'').trim())}catch{throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接')}
+ if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接');
+ if(!/^(?:www\.)?missav(?:123|789)?\.(?:ws|ai|com|live|tv)$/i.test(u.hostname))throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接');
+ const parts=u.pathname.split('/').filter(Boolean);
+ while(parts.length&&/^(?:dm\d+|cn|en|ja|ko|th|vi|id|ms|de|fr|es|pt|ru)$/i.test(parts[0]))parts.shift();
+ if(parts.length!==1||missavReserved.test(parts[0])||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{2,79}$/.test(parts[0])||!/\d/.test(parts[0]))
+  throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接');
+ const siteId=parts[0].toLowerCase();
+ return {site:'missav',siteId,uid:'missav:'+siteId,page:'https://missav.ws/cn/'+siteId};
+}
+function missavCoverUrl(value){
+ if(typeof value!=='string'||!value||value.length>4096)return null;
+ try{
+  const u=new URL(value,'https://missav.ws/');
+  if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096)return null;
+  if(!/(?:^|\.)(?:fourhoi\.com|fivetiu\.com|missav(?:123|789)?\.(?:ws|ai|com|live|tv)|cloudfront\.net)$/i.test(u.hostname))return null;
+  return u.href;
+ }catch{return null}
+}
+function followBuckets(){return {ph:[],eporner:[],xv:[],jable:[],missav:[]}}
 function xvFollowLinks(...lists){
  const unique=new Map();
  for(const list of lists)for(const row of Array.isArray(list)?list:[]){
@@ -90,6 +127,8 @@ function upsertSiteFollow(list,f,front=false){
 function storedIdentity(link){
  if(typeof link!=='string')throw Error();
  if(/^https:\/\/(?:www\.)?xvideos2?\.com\//i.test(link.trim()))return xvIdentity(link);
+ if(/^https:\/\/(?:www\.)?jable\.tv\//i.test(link.trim()))return jableIdentity(link);
+ if(/^https:\/\/(?:www\.)?missav(?:123|789)?\.(?:ws|ai|com|live|tv)\//i.test(link.trim()))return missavIdentity(link);
  if(link.startsWith('about:blank#')&&sites.ids){
   for(const key of sites.ids){
    const source=sites.get(key);
@@ -126,7 +165,7 @@ function assetKey(item){
 function preserveVideoPeople(item,previous,merging=false){
  // A link, sparse listing or older backup can omit previously verified
  // metadata for this same video. Keep the adapter's own field shapes.
- if(!['ph','eporner','xv'].includes(item.site))return item;
+ if(!['ph','eporner','xv','jable','missav'].includes(item.site))return item;
  const source=previous.raw||previous,current=item.raw||item;
  const keep={};
  if(item.site==='ph'){
@@ -184,7 +223,7 @@ function mergeHeld(...lists){
   let key=JSON.stringify(entry);
   if(entry?.reason==='disabled'){
    const id=identifyVideo(entry.record);
-   if(!['eporner','xv'].includes(id.site))throw Error('隔离记录无效');
+   if(!['eporner','xv','jable','missav'].includes(id.site))throw Error('隔离记录无效');
    key=JSON.stringify([entry.scope,id.uid]);
    unique.set(key,{...entry,record:mergeVideo(unique.get(key)?.record,entry.record)});
   }else unique.set(key,entry);
@@ -198,7 +237,7 @@ function unpack(rows=[],held=[],scope='video'){
   try{
    const id=identifyVideo(record);
    const row={...record,...id,url:id.page};
-   if(['eporner','xv'].includes(id.site)&&!sites.ids.includes(id.site)){
+   if(['eporner','xv','jable','missav'].includes(id.site)&&!sites.ids.includes(id.site)){
     held.push({scope,reason:'disabled',record:row});
     continue;
    }
@@ -274,13 +313,13 @@ function decodeLibrary(data){
   if(f.cover)try{cover=items.find(i=>i.uid===storedIdentity(f.cover).uid)?.page}catch{}
   return {name:f.name,cover,items};
  });
- if(sites.ids.includes('eporner')||sites.ids.includes('xv')){
+ if(sites.ids.includes('eporner')||sites.ids.includes('xv')||sites.ids.includes('jable')||sites.ids.includes('missav')){
   // Restore disabled videos in their original queue order after a desktop sync.
   for(let i=0;i<held.length;i++){
    const e=held[i];
    if(e?.reason!=='disabled')continue;
    const items=unpack([e.record]);
-   if(!['eporner','xv'].includes(items[0]?.site))continue;
+   if(!['eporner','xv','jable','missav'].includes(items[0]?.site))continue;
    if(e.scope==='recent'||e.scope==='queue')data={...data,[e.scope]:[...(data[e.scope]||[]),e.record]};
    else{
     const folder=folders.find(f=>'folder:'+f.name===e.scope);

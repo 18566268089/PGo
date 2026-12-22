@@ -349,12 +349,13 @@ window.pgoSiteFollows=(()=>{
  // The video and the byline are separate, independently focusable buttons.
  function bindByline(tile,item){
   if(!['eporner','xv'].includes(item.site))return;
-  const info=tile.querySelector('.card .hasByline');
+  const info=tile.querySelector('.hasByline');
   if(!info)return;
-  const action=button('',()=>showPeople(item),'cardInfo siteByline');
-  action.append(node('span','',info.textContent),node('i','','›'));
+  const action=button('',()=>showPeople(item),'cardAuthor siteByline');
+  action.append(node('span','',info.textContent));
   action.setAttribute('aria-label','查看视频署名与关注，'+info.textContent);
-  info.remove();tile.append(action);
+  if(typeof info.replaceWith==='function')info.replaceWith(action);
+  else{info.remove();tile.append(action)}
  }
  function publisherRow(f,item,linked){
   const row=node('div','sitePerson publisher','');

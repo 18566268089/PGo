@@ -12,7 +12,7 @@ function portalExplore(site,step,quota){
 
 function planPortalCandidates({site,ctx={},index=0,exploreStep,weights,following=[],customTags=[]}){
  const id=site.id;
- if(id!=='xv'&&id!=='eporner')return [];
+ if(!['xv','eporner','jable','missav'].includes(id))return [];
  const lanes=[],used=new Set();
  // Only explicit short labels, public profile slugs and user-chosen terms
  // may leave the device. Titles and word fragments are local ranking signals.

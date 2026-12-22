@@ -1,0 +1,316 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 900" width="1280" height="900" font-family="'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0e1015"/>
+      <stop offset="100%" stop-color="#151821"/>
+    </linearGradient>
+    <linearGradient id="thumbA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3b2620"/>
+      <stop offset="55%" stop-color="#5a3428"/>
+      <stop offset="100%" stop-color="#22191c"/>
+    </linearGradient>
+    <linearGradient id="thumbB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1f2c3f"/>
+      <stop offset="55%" stop-color="#2d4461"/>
+      <stop offset="100%" stop-color="#151c27"/>
+    </linearGradient>
+    <linearGradient id="thumbC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2d203d"/>
+      <stop offset="55%" stop-color="#473063"/>
+      <stop offset="100%" stop-color="#1c1626"/>
+    </linearGradient>
+    <linearGradient id="thumbD" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b332e"/>
+      <stop offset="55%" stop-color="#285047"/>
+      <stop offset="100%" stop-color="#14211f"/>
+    </linearGradient>
+    <linearGradient id="thumbFade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#000" stop-opacity="0"/>
+      <stop offset="65%" stop-color="#000" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0.62"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity="0.38"/>
+    </filter>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1280" height="900" fill="url(#bgGrad)"/>
+
+  <!-- Header -->
+  <g transform="translate(40, 30)">
+    <rect x="0" y="2" width="32" height="32" rx="9" fill="#ffad59"/>
+    <path d="M12 11 L23 18 L12 25 Z" fill="#141418"/>
+    <text x="44" y="24" fill="#f5f7fb" font-size="22" font-weight="700">PGo 视频卡片 UI 重构设计稿</text>
+    <rect x="336" y="6" width="124" height="24" rx="12" fill="#ffad5922" stroke="#ffad5955"/>
+    <text x="398" y="22" text-anchor="middle" fill="#ffad59" font-size="12" font-weight="600">全站点统一 4 层卡片</text>
+    <text x="0" y="54" fill="#98a2b3" font-size="13">所有站点（PH / Eporner / XVideos）使用完全一致的 4 层等高结构 · 简介固定 2 行预留高度 · 左/右信息严格对齐</text>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- LEFT PANEL: 4-LAYER CARD ANATOMY (Zoomed Spec)            -->
+  <!-- ========================================================= -->
+  <g transform="translate(40, 108)">
+    <rect x="0" y="0" width="540" height="535" rx="20" fill="#181b24" stroke="#ffffff14"/>
+    <text x="24" y="34" fill="#ffad59" font-size="14" font-weight="700">① 单卡片 4 层结构解剖（规范标准）</text>
+    <text x="24" y="54" fill="#8b95a7" font-size="12">固定高度对齐 · 任意列数、任意站点样式 100% 统一</text>
+
+    <!-- Zoomed Card -->
+    <g transform="translate(24, 78)" filter="url(#cardShadow)">
+      <rect x="0" y="0" width="316" height="312" rx="16" fill="#202430" stroke="#ffffff18"/>
+
+      <!-- Layer 1: Video Cover (16:9 => 316 x 178) -->
+      <clipPath id="anatomyThumbClip"><rect x="0" y="0" width="316" height="178" rx="16"/></clipPath>
+      <g clip-path="url(#anatomyThumbClip)">
+        <rect x="0" y="0" width="316" height="178" fill="url(#thumbA)"/>
+        <circle cx="96" cy="78" r="56" fill="#ffad5914"/>
+        <circle cx="242" cy="126" r="68" fill="#ffffff08"/>
+        <rect x="0" y="0" width="316" height="178" fill="url(#thumbFade)"/>
+        <!-- Subtle play emblem -->
+        <circle cx="158" cy="86" r="22" fill="#00000044" stroke="#ffffff26"/>
+        <path d="M153 77 L168 86 L153 95 Z" fill="#ffffffcc"/>
+        <!-- Duration pill -->
+        <rect x="256" y="148" width="50" height="22" rx="6" fill="#000000aa"/>
+        <text x="281" y="163" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="600">14:26</text>
+        <!-- Optional HD badge -->
+        <rect x="10" y="10" width="30" height="18" rx="5" fill="#00000088"/>
+        <text x="25" y="23" text-anchor="middle" fill="#ffad59" font-size="10" font-weight="700">HD</text>
+      </g>
+
+      <!-- Divider guide (subtle) -->
+      <line x1="0" y1="178" x2="316" y2="178" stroke="#ffffff12"/>
+
+      <!-- Layer 2: Fixed 2-line title (height 46px) -->
+      <g transform="translate(12, 188)">
+        <rect x="-4" y="-2" width="300" height="44" rx="6" fill="#ffad590d" stroke="#ffad5933" stroke-dasharray="3 3"/>
+        <text x="2" y="15" fill="#f3f5f9" font-size="14" font-weight="600">Cosplay Studio Night Session Full</text>
+        <text x="2" y="35" fill="#f3f5f9" font-size="14" font-weight="600">Behind The Scenes Special Edition…</text>
+      </g>
+
+      <!-- Layer 3: Views · Time (Left) | Author (Right) -->
+      <g transform="translate(12, 244)">
+        <rect x="-4" y="-3" width="300" height="24" rx="6" fill="#60a5fa0d" stroke="#60a5fa33" stroke-dasharray="3 3"/>
+        <!-- Play/View Icon -->
+        <g transform="translate(2, 3)" fill="none" stroke="#9aa4b5" stroke-width="1.5">
+          <rect x="0" y="0.5" width="12" height="10" rx="2.5"/>
+          <path d="M4.8 3.2 L8.6 5.5 L4.8 7.8 Z" fill="#9aa4b5" stroke="none"/>
+        </g>
+        <text x="19" y="13" fill="#9aa4b5" font-size="12">66.2万 · 2026-12</text>
+        <!-- Right-aligned Author -->
+        <text x="292" y="13" text-anchor="end" fill="#cfd6e3" font-size="12" font-weight="500">Purple Bitch</text>
+      </g>
+
+      <!-- Layer 4: Recommend Source (Left) | Ellipsis Menu (Right) -->
+      <g transform="translate(12, 275)">
+        <rect x="-4" y="-2" width="300" height="26" rx="6" fill="#3ddc970d" stroke="#3ddc9733" stroke-dasharray="3 3"/>
+        <!-- Source pill -->
+        <rect x="0" y="1" width="124" height="20" rx="10" fill="#ffad591c"/>
+        <text x="10" y="15" fill="#ffad59" font-size="11.5" font-weight="500">关注 · Purple Bitch</text>
+        <!-- Ellipsis Button -->
+        <g transform="translate(268, 0)">
+          <rect x="0" y="0" width="26" height="22" rx="11" fill="#ffffff0f"/>
+          <circle cx="7" cy="11" r="1.6" fill="#aeb7c7"/>
+          <circle cx="13" cy="11" r="1.6" fill="#aeb7c7"/>
+          <circle cx="19" cy="11" r="1.6" fill="#aeb7c7"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- Callout Annotations on the right of anatomy card -->
+    <g transform="translate(352, 78)" font-size="12">
+      <!-- L1 -->
+      <line x1="-12" y1="88" x2="10" y2="88" stroke="#ffad59" stroke-width="1.4"/>
+      <circle cx="-12" cy="88" r="3" fill="#ffad59"/>
+      <text x="16" y="84" fill="#f3f5f9" font-weight="700">第 1 层 · 视频封面</text>
+      <text x="16" y="102" fill="#8b95a7">16:9 比例 · 右下角时长</text>
+      <text x="16" y="118" fill="#8b95a7">悬停/动态预览保持不变</text>
+
+      <!-- L2 -->
+      <line x1="-12" y1="208" x2="10" y2="208" stroke="#ffad59" stroke-width="1.4"/>
+      <circle cx="-12" cy="208" r="3" fill="#ffad59"/>
+      <text x="16" y="202" fill="#ffad59" font-weight="700">第 2 层 · 固定 2 行简介</text>
+      <text x="16" y="220" fill="#8b95a7">1 行也预留 2 行高度</text>
+      <text x="16" y="236" fill="#8b95a7">超 2 行自动省略 (…)</text>
+
+      <!-- L3 -->
+      <line x1="-12" y1="255" x2="10" y2="255" stroke="#60a5fa" stroke-width="1.4"/>
+      <circle cx="-12" cy="255" r="3" fill="#60a5fa"/>
+      <text x="16" y="253" fill="#7dd3fc" font-weight="700">第 3 层 · 数据 + 作者</text>
+      <text x="16" y="271" fill="#8b95a7">左: [▶图标] 播放量 · 时间</text>
+      <text x="16" y="287" fill="#8b95a7">右: 作者名（单行省略）</text>
+
+      <!-- L4 -->
+      <line x1="-12" y1="289" x2="10" y2="289" stroke="#3ddc97" stroke-width="1.4"/>
+      <circle cx="-12" cy="289" r="3" fill="#3ddc97"/>
+      <text x="16" y="309" fill="#5be5a9" font-weight="700">第 4 层 · 来源 + 更多</text>
+      <text x="16" y="327" fill="#8b95a7">左: 推荐来源（单行省略）</text>
+      <text x="16" y="343" fill="#8b95a7">右: ⋯ 更多操作按钮</text>
+    </g>
+
+    <!-- Bottom Specs inside Left Panel -->
+    <g transform="translate(24, 412)">
+      <rect x="0" y="0" width="492" height="102" rx="14" fill="#12151d" stroke="#ffffff10"/>
+      <text x="16" y="24" fill="#e5e9f0" font-size="13" font-weight="600">排版防乱与缺省兜底规则</text>
+      <text x="16" y="46" fill="#98a2b3" font-size="12">• 标题区固定 height = 2 × line-height（如 2 × 19px = 38px），短标题底部留白不塌陷</text>
+      <text x="16" y="66" fill="#98a2b3" font-size="12">• 第 3 层左右采用 flex + justify-content: space-between；右侧作者 max-width: 44% 防挤爆</text>
+      <text x="16" y="86" fill="#98a2b3" font-size="12">• 无播放量或无日期时自动隐藏 "·"；无推荐来源（如搜索/普通列表）显示站点或分类名</text>
+    </g>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- RIGHT PANEL: MOBILE 2-COL GRID (CROSS-SITE PARITY)        -->
+  <!-- ========================================================= -->
+  <g transform="translate(604, 108)">
+    <rect x="0" y="0" width="636" height="535" rx="20" fill="#181b24" stroke="#ffffff14"/>
+    <text x="24" y="34" fill="#ffad59" font-size="14" font-weight="700">② 实际列表效果预览（跨站点 + 长短标题绝对对齐）</text>
+    <text x="24" y="54" fill="#8b95a7" font-size="12">演示：PH（1 行短标题） vs PH（3 行超长标题） · Eporner vs XVideos —— 高度与样式完全一致</text>
+
+    <!-- Card 1: PH - SHORT 1-LINE TITLE -->
+    <g transform="translate(24, 74)">
+      <rect x="0" y="0" width="286" height="212" rx="14" fill="#202430" stroke="#ffffff14"/>
+      <clipPath id="c1"><rect x="0" y="0" width="286" height="118" rx="14"/></clipPath>
+      <g clip-path="url(#c1)">
+        <rect width="286" height="118" fill="url(#thumbA)"/>
+        <rect width="286" height="118" fill="url(#thumbFade)"/>
+        <rect x="234" y="92" width="44" height="19" rx="5" fill="#000000aa"/>
+        <text x="256" y="105" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">09:32</text>
+      </g>
+      <!-- Fixed 2-line title (only 1 line of text, 2nd line reserved!) -->
+      <text x="10" y="137" fill="#f3f5f9" font-size="13" font-weight="600">Short 1-Line Title Example</text>
+      <text x="10" y="154" fill="#ffad5955" font-size="10" font-style="italic">(第二行自动预留，保持底部齐平)</text>
+      <!-- Row 3 -->
+      <g transform="translate(10, 165)" fill="none" stroke="#9aa4b5" stroke-width="1.4">
+        <rect x="0" y="0.5" width="11" height="9" rx="2"/>
+        <path d="M4.2 2.8 L7.8 5 L4.2 7.2 Z" fill="#9aa4b5" stroke="none"/>
+      </g>
+      <text x="25" y="174" fill="#9aa4b5" font-size="11.5">12.4万 · 2天前</text>
+      <text x="276" y="174" text-anchor="end" fill="#cfd6e3" font-size="11.5">Purple Bitch</text>
+      <!-- Row 4 -->
+      <text x="10" y="199" fill="#ffad59" font-size="11.5" font-weight="500">关注 · Purple Bitch</text>
+      <g transform="translate(252, 185)">
+        <rect width="24" height="20" rx="10" fill="#ffffff0e"/>
+        <circle cx="6.5" cy="10" r="1.4" fill="#aeb7c7"/><circle cx="12" cy="10" r="1.4" fill="#aeb7c7"/><circle cx="17.5" cy="10" r="1.4" fill="#aeb7c7"/>
+      </g>
+    </g>
+
+    <!-- Card 2: PH - LONG 3-LINE TRUNCATED TITLE -->
+    <g transform="translate(326, 74)">
+      <rect x="0" y="0" width="286" height="212" rx="14" fill="#202430" stroke="#ffffff14"/>
+      <clipPath id="c2"><rect x="0" y="0" width="286" height="118" rx="14"/></clipPath>
+      <g clip-path="url(#c2)">
+        <rect width="286" height="118" fill="url(#thumbB)"/>
+        <rect width="286" height="118" fill="url(#thumbFade)"/>
+        <rect x="234" y="92" width="44" height="19" rx="5" fill="#000000aa"/>
+        <text x="256" y="105" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">16:09</text>
+      </g>
+      <!-- Fixed 2-line title (truncated) -->
+      <text x="10" y="137" fill="#f3f5f9" font-size="13" font-weight="600">Very Long Title That Exceeds Two</text>
+      <text x="10" y="154" fill="#f3f5f9" font-size="13" font-weight="600">Lines Will Automatically Clamp Here…</text>
+      <!-- Row 3 -->
+      <g transform="translate(10, 165)" fill="none" stroke="#9aa4b5" stroke-width="1.4">
+        <rect x="0" y="0.5" width="11" height="9" rx="2"/>
+        <path d="M4.2 2.8 L7.8 5 L4.2 7.2 Z" fill="#9aa4b5" stroke="none"/>
+      </g>
+      <text x="25" y="174" fill="#9aa4b5" font-size="11.5">711.2万 · 2026-11</text>
+      <text x="276" y="174" text-anchor="end" fill="#cfd6e3" font-size="11.5">Sweetie Fox</text>
+      <!-- Row 4 -->
+      <text x="10" y="199" fill="#ffad59" font-size="11.5" font-weight="500">观看兴趣 · cosplay</text>
+      <g transform="translate(252, 185)">
+        <rect width="24" height="20" rx="10" fill="#ffffff0e"/>
+        <circle cx="6.5" cy="10" r="1.4" fill="#aeb7c7"/><circle cx="12" cy="10" r="1.4" fill="#aeb7c7"/><circle cx="17.5" cy="10" r="1.4" fill="#aeb7c7"/>
+      </g>
+    </g>
+
+    <!-- Card 3: EPORNER -->
+    <g transform="translate(24, 302)">
+      <rect x="0" y="0" width="286" height="212" rx="14" fill="#202430" stroke="#ffffff14"/>
+      <clipPath id="c3"><rect x="0" y="0" width="286" height="118" rx="14"/></clipPath>
+      <g clip-path="url(#c3)">
+        <rect width="286" height="118" fill="url(#thumbC)"/>
+        <rect width="286" height="118" fill="url(#thumbFade)"/>
+        <rect x="234" y="92" width="44" height="19" rx="5" fill="#000000aa"/>
+        <text x="256" y="105" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">24:18</text>
+      </g>
+      <text x="10" y="137" fill="#f3f5f9" font-size="13" font-weight="600">Eporner 4K 60FPS Studio Showcase</text>
+      <text x="10" y="154" fill="#f3f5f9" font-size="13" font-weight="600">Director Cut Full Length</text>
+      <!-- Row 3 -->
+      <g transform="translate(10, 165)" fill="none" stroke="#9aa4b5" stroke-width="1.4">
+        <rect x="0" y="0.5" width="11" height="9" rx="2"/>
+        <path d="M4.2 2.8 L7.8 5 L4.2 7.2 Z" fill="#9aa4b5" stroke="none"/>
+      </g>
+      <text x="25" y="174" fill="#9aa4b5" font-size="11.5">40.1万 · 2026-10</text>
+      <text x="276" y="174" text-anchor="end" fill="#cfd6e3" font-size="11.5">Yui Peachpie</text>
+      <!-- Row 4 -->
+      <text x="10" y="199" fill="#ffad59" font-size="11.5" font-weight="500">收藏相似 · 4K</text>
+      <g transform="translate(252, 185)">
+        <rect width="24" height="20" rx="10" fill="#ffffff0e"/>
+        <circle cx="6.5" cy="10" r="1.4" fill="#aeb7c7"/><circle cx="12" cy="10" r="1.4" fill="#aeb7c7"/><circle cx="17.5" cy="10" r="1.4" fill="#aeb7c7"/>
+      </g>
+    </g>
+
+    <!-- Card 4: XVIDEOS -->
+    <g transform="translate(326, 302)">
+      <rect x="0" y="0" width="286" height="212" rx="14" fill="#202430" stroke="#ffffff14"/>
+      <clipPath id="c4"><rect x="0" y="0" width="286" height="118" rx="14"/></clipPath>
+      <g clip-path="url(#c4)">
+        <rect width="286" height="118" fill="url(#thumbD)"/>
+        <rect width="286" height="118" fill="url(#thumbFade)"/>
+        <rect x="234" y="92" width="44" height="19" rx="5" fill="#000000aa"/>
+        <text x="256" y="105" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">12:05</text>
+      </g>
+      <text x="10" y="137" fill="#f3f5f9" font-size="13" font-weight="600">XVideos Weekly Trending Selection</text>
+      <text x="10" y="154" fill="#f3f5f9" font-size="13" font-weight="600">High Bitrate Remastered Clip</text>
+      <!-- Row 3 -->
+      <g transform="translate(10, 165)" fill="none" stroke="#9aa4b5" stroke-width="1.4">
+        <rect x="0" y="0.5" width="11" height="9" rx="2"/>
+        <path d="M4.2 2.8 L7.8 5 L4.2 7.2 Z" fill="#9aa4b5" stroke="none"/>
+      </g>
+      <text x="25" y="174" fill="#9aa4b5" font-size="11.5">98.5万 · 2026-12</text>
+      <text x="276" y="174" text-anchor="end" fill="#cfd6e3" font-size="11.5">Eva Elfie</text>
+      <!-- Row 4 -->
+      <text x="10" y="199" fill="#ffad59" font-size="11.5" font-weight="500">探索发现</text>
+      <g transform="translate(252, 185)">
+        <rect width="24" height="20" rx="10" fill="#ffffff0e"/>
+        <circle cx="6.5" cy="10" r="1.4" fill="#aeb7c7"/><circle cx="12" cy="10" r="1.4" fill="#aeb7c7"/><circle cx="17.5" cy="10" r="1.4" fill="#aeb7c7"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- BOTTOM PANEL: UNIFIED FIELD MAPPING & RESPONSIVE RULES    -->
+  <!-- ========================================================= -->
+  <g transform="translate(40, 665)">
+    <rect x="0" y="0" width="1200" height="205" rx="20" fill="#181b24" stroke="#ffffff14"/>
+    <text x="24" y="34" fill="#ffad59" font-size="14" font-weight="700">③ 全站点统一映射与双端适配规范（PH / Eporner / XVideos · Android &amp; Windows）</text>
+
+    <!-- Column 1 -->
+    <g transform="translate(24, 52)">
+      <rect width="368" height="132" rx="14" fill="#12151d" stroke="#ffffff10"/>
+      <text x="16" y="26" fill="#f3f5f9" font-size="13" font-weight="600">第 2 层：简介（固定两行）</text>
+      <text x="16" y="50" fill="#98a2b3" font-size="12">• CSS: -webkit-line-clamp: 2</text>
+      <text x="16" y="70" fill="#98a2b3" font-size="12">• min-height: calc(1.38em * 2)</text>
+      <text x="16" y="90" fill="#98a2b3" font-size="12">• 仅 1 行文字时底部仍留出第 2 行空间</text>
+      <text x="16" y="110" fill="#98a2b3" font-size="12">• 彻底消除 2 列/3 列/4 列卡片高低不齐</text>
+    </g>
+
+    <!-- Column 2 -->
+    <g transform="translate(416, 52)">
+      <rect width="368" height="132" rx="14" fill="#12151d" stroke="#ffffff10"/>
+      <text x="16" y="26" fill="#7dd3fc" font-size="13" font-weight="600">第 3 层：播放量·时间（左）| 作者（右）</text>
+      <text x="16" y="50" fill="#98a2b3" font-size="12">• 播放量前统一使用极简 SVG 播放图标</text>
+      <text x="16" y="70" fill="#98a2b3" font-size="12">• 紧凑格式：66.2万 · 2026-12（去"次播放"）</text>
+      <text x="16" y="90" fill="#98a2b3" font-size="12">• 右侧作者名单行截断，点击可直达作者页</text>
+      <text x="16" y="110" fill="#98a2b3" font-size="12">• 手机 3 列窄卡时自动略缩小字号保完整</text>
+    </g>
+
+    <!-- Column 3 -->
+    <g transform="translate(808, 52)">
+      <rect width="368" height="132" rx="14" fill="#12151d" stroke="#ffffff10"/>
+      <text x="16" y="26" fill="#5be5a9" font-size="13" font-weight="600">第 4 层：推荐来源（左）| 省略号（右）</text>
+      <text x="16" y="50" fill="#98a2b3" font-size="12">• 推荐流：显示推荐原因（如 关注·作者 / 探索）</text>
+      <text x="16" y="70" fill="#98a2b3" font-size="12">• 非推荐流：显示站点来源（PH / EP / XV）</text>
+      <text x="16" y="90" fill="#98a2b3" font-size="12">• 右侧统一 ⋯ 图标，点击弹出操作菜单</text>
+      <text x="16" y="110" fill="#98a2b3" font-size="12">• 所有站点共享同一 DOM 与 CSS 类名</text>
+    </g>
+  </g>
+</svg>

@@ -7,6 +7,8 @@ function Get-PGoPage([string]$Platform,[switch]$SiteTest){
  $modules=Get-Content "$PSScriptRoot\shared\modules.json" -Raw -Encoding UTF8 | ConvertFrom-Json
  $files=$modules.platform+$modules.sites+$modules.core+$modules.extensions
  $code=($files | ForEach-Object {Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\shared\$_.js"}) -join "`n"
+ $code=(Get-Content "$PSScriptRoot\shared\sites\missav.js" -Raw -Encoding UTF8)+"`n"+$code
+ $code=(Get-Content "$PSScriptRoot\shared\sites\jable.js" -Raw -Encoding UTF8)+"`n"+$code
  $code=(Get-Content "$PSScriptRoot\shared\sites\xv.js" -Raw -Encoding UTF8)+"`n"+$code
  $code=(Get-Content "$PSScriptRoot\shared\sites\eporner.js" -Raw -Encoding UTF8)+"`n"+$code
  if($SiteTest){

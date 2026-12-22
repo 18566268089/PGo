@@ -35,12 +35,18 @@ header form input{width:100%;color:inherit;font-size:15px}
 .tile .poster{border-radius:10px}
 .tile .name{font-size:14px;font-weight:600;margin-top:7px}
 .tile .cardInfo{font-size:12px;white-space:nowrap;text-overflow:ellipsis;display:block;overflow:hidden}
-.homeFeed:not(.compact) #grid>.tile:first-child{grid-column:1/-1;position:relative}
-.homeFeed:not(.compact) #grid>.tile:first-child .poster{border-radius:16px}
-.homeFeed:not(.compact) #grid>.tile:first-child .poster:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 35%,#080810ed)}
-.homeFeed:not(.compact) #grid>.tile:first-child :is(.name,.cardInfo){position:absolute;left:14px;right:74px;bottom:33px;color:white;font-size:18px}
-.homeFeed:not(.compact) #grid>.tile:first-child .cardInfo{bottom:13px;font-size:12px;color:#ddd}
-.homeFeed:not(.compact) #grid>.tile:first-child .poster span{right:12px;bottom:13px}
+.homeFeed:not(.compact) #grid>.tile:first-child{grid-column:auto!important;grid-row:auto!important;position:relative}
+.homeFeed:not(.compact) #grid>.tile:first-child .poster{border-radius:10px}
+.homeFeed:not(.compact) #grid>.tile:first-child .poster:after{display:none!important}
+.homeFeed:not(.compact) #grid>.tile:first-child :is(.name,.cardInfo){position:static!important;color:inherit!important;font-size:inherit!important}
+.homeFeed:not(.compact) #grid>.tile:first-child .poster span{right:6px;bottom:6px}
+.mobile .tile .name{font-size:13px;line-height:1.36;min-height:calc(1.36em * 2);height:calc(1.36em * 2);margin:6px 0 3px}
+.mobile .tile .cardMetaRow,.mobile .tile .cardAuthor{font-size:11px}
+.mobile .tile .cardFootRow .reason{font-size:11px}
+.mobile body[data-cols="3"] .tile .name{font-size:12px;line-height:1.34;min-height:calc(1.34em * 2);height:calc(1.34em * 2);margin:5px 0 3px}
+.mobile body[data-cols="3"] .tile .cardMetaRow,.mobile body[data-cols="3"] .tile .cardAuthor,.mobile body[data-cols="3"] .tile .cardFootRow .reason{font-size:10px}
+.mobile body[data-cols="3"] .tile .cardStatIcon svg{width:10px;height:9px}
+.mobile body[data-cols="3"] .tile .cardFootRow .cardMore{width:22px;height:18px;font-size:12px}
 #library,#details,#controls,#watchRail{padding:0;background:none;border:0}
 #library{margin-top:10px}
 #chips,#facets{display:flex;gap:8px;flex-wrap:wrap;overflow:auto;max-height:32vh;margin:10px 0}

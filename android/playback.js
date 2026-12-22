@@ -52,7 +52,7 @@
  function open(r,requestedAt=Date.now()){
   close(true);suspended=false;serial++;session=r;lastPlayer='原生解析中';
   firstAt=requestedAt;frameLabel='';running=heldWarm=false;
-  if(r.site==='eporner'||r.site==='xv'){
+  if(['eporner','xv','jable','missav'].includes(r.site)){
    $('#detailState').textContent=sites.get(r.site).shortName+' · 正在准备原生播放';
   }
   stage.replaceChildren(node('small','','正在解析视频…'));msg.textContent=lastPlayer;
@@ -74,7 +74,7 @@
   send('open',{site:r.site||'ph',id:r.site?sites.get(r.site).videoKey(r.page):videoKey(r.page),position,vertical,private:isPriv,cover,title,author,tapSeekSec,dblSeekSec,bgPlay,bgMask,bgNoisyPause,bgAudioFocus,autoPip}).then(result=>{
    if(result.error)failed(token,'open');
   }).catch(()=>failed(token,'bridge'));
-  if(r.site==='eporner'||r.site==='xv')window.pgoVertical?.useNative?.(r.uid);
+  if(['eporner','xv','jable','missav'].includes(r.site))window.pgoVertical?.useNative?.(r.uid);
   layout();
  }
  function failed(token,reason){
@@ -106,7 +106,7 @@
   const label=sites.get(session.site||'ph').shortName;
   frameLabel=label+' Media3 · 首帧 '+Math.max(0,Date.now()-firstAt)+'ms · 原生耗时 '+Math.max(0,Math.round(totalMs))+'ms · '+path;
   lastPlayer=frameLabel;
-  if(session.site==='eporner'||session.site==='xv')$('#detailState').textContent=label+' · 原生播放';
+  if(['eporner','xv','jable','missav'].includes(session.site))$('#detailState').textContent=label+' · 原生播放';
  }
  function state(token,on){
   if(!session||token!==serial)return;

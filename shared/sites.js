@@ -7,6 +7,8 @@ const sites=(()=>{
  const registered=new Map([[ph.id,ph]]);
  if(typeof createEpSite==='function')registered.set('eporner',createEpSite());
  if(typeof createXvSite==='function')registered.set('xv',createXvSite());
+ if(typeof createJableSite==='function')registered.set('jable',createJableSite());
+ if(typeof createMissavSite==='function')registered.set('missav',createMissavSite());
  /* SITE_TEST_REGISTRATION */
  let active=ph.id,epoch=0;
  const requests=new Set();

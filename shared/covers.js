@@ -66,7 +66,7 @@
     if(await attempt(url))return;
     if(['HTTP429','dns','tls','超时','timeout'].includes(stat.relay))break;
    }
-   if(item.site==='eporner')return;
+   if(item.site==='eporner'||item.site==='jable'||item.site==='missav')return;
    if(item.site!=='xv'&&urls.length&&stat.relay!=='HTTP429'&&await attempt(urls[0],false))return;
    if(item.site!=='xv'&&!signal.aborted&&Date.now()>=pauseDetails&&stat.relay!=='HTTP429'){
     const timeout=setTimeout(()=>ctrl.abort(),8500);
@@ -98,7 +98,7 @@
  }
  const previewCache=new Map();
  window.pgoPreview=(poster,item)=>{
-  if(item.site==='xv'&&!(item.covers?.previews?.length>=2))return;
+  if((item.site==='xv'||item.site==='jable'||item.site==='missav')&&!(item.covers?.previews?.length>=2))return;
   if(!item?.page)return;
   let holdTimer=0,stepTimer=0,ctrl=null,frameImg=null,previewVid=null,bar=null,fill=null,badge=null,blobUrl='',idx=0,running=false,scrubbing=false,suppressClick=false,touchStart=null,sessionId=0;
   function getFrames(){
@@ -107,7 +107,7 @@
    return Array.isArray(list)?list:[];
   }
   function getVideo(){
-   if(item.site==='eporner'||item.site==='xv')return '';
+   if(item.site==='eporner'||item.site==='xv'||item.site==='jable'||item.site==='missav')return '';
    const cached=previewCache.get(item.page);
    return cached?.video||item.previewVideo||'';
   }
