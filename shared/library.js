@@ -98,8 +98,9 @@ function normalizeSiteFollow(f){
      const parts=u.pathname.split('/').filter(Boolean);
      while(parts.length&&/^(?:dm\d+|cn|en|ja|ko|th|vi|id|ms|de|fr|es|pt|ru)$/i.test(parts[0]))parts.shift();
      if(parts.length!==2||!['actresses','makers'].includes(parts[0].toLowerCase()))return null;
-     const slug=decodeURIComponent(parts[1]);
-     if(!slug||slug.length>120||/[\\/]/.test(slug))return null;
+     let slug;
+     try{slug=decodeURIComponent(parts[1])}catch{slug=parts[1]}
+     if(!slug||slug.length>120||/[\\/]/.test(slug)||/^(?:ranking|all|new|hot|top)$/i.test(slug))return null;
      profile=parts[0].toLowerCase()+'/'+slug;
     }
    }catch{return null}

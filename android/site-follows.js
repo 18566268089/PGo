@@ -352,12 +352,16 @@ window.pgoSiteFollows=(()=>{
  const canShowPeople=item=>!!item&&allowed(item.site);
  function byline(item){
   if(!['eporner','xv','jable','missav'].includes(item.site))return '';
+  if(item.site==='jable'||item.site==='missav'){
+   const models=sites.get(item.site).performers?.(item.raw);
+   return models?.length?'女优 · '+models[0].value+(models.length>1?' 等 '+models.length+' 人':''):'';
+  }
   const author=sites.get(item.site).owner(item.raw);
-  if(author)return (author.role==='channel'?(item.site==='missav'?'片商':'频道'):'发布')+' · '+author.value;
+  if(author)return (author.role==='channel'?'频道':'发布')+' · '+author.value;
   const cast=item.site==='eporner'&&item.raw?.pornstars;
   if(cast?.length)return '出演 · '+cast[0].name+(cast.length>1?' 等 '+cast.length+' 人':'');
-  const models=['xv','jable','missav'].includes(item.site)&&sites.get(item.site).performers?.(item.raw);
-  if(models?.length)return (item.site==='xv'?'出演 · ':'女优 · ')+models[0].value+(models.length>1?' 等 '+models.length+' 人':'');
+  const models=item.site==='xv'&&sites.get('xv').performers?.(item.raw);
+  if(models?.length)return '出演 · '+models[0].value+(models.length>1?' 等 '+models.length+' 人':'');
   return '';
  }
  // The video and the byline are separate, independently focusable buttons.
@@ -395,6 +399,11 @@ window.pgoSiteFollows=(()=>{
  }
  function peopleRows(item){
   const stack=node('div','siteCreators','');
+  if(item.site==='jable'||item.site==='missav'){
+   for(const f of sites.get(item.site).performers?.(item.raw)||[])stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
+   if(!stack.children.length)stack.append(node('small','',item.raw?._metaLoaded?'本视频未标注女优信息':'正在从播放页提取女优信息…'));
+   return stack;
+  }
   const author=sites.get(item.site).owner(item.raw),linked=xvLinked(item);
   if(linked)stack.append(publisherRow(linked,item,true));
   if(author&&!matchesSiteFollow(author,linked))stack.append(publisherRow(author,item,false));
@@ -404,9 +413,6 @@ window.pgoSiteFollows=(()=>{
     if(f)stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
    }
    if(!stack.children.length)stack.append(node('small','','EP 未提供发布者或出演者'),button('添加主页',()=>{if(allowed(item.site))add()},'siteSubAction'));
-  }else if(item.site==='jable'||item.site==='missav'){
-   for(const f of sites.get(item.site).performers?.(item.raw)||[])stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
-   if(!stack.children.length)stack.append(node('small','',item.raw?._metaLoaded?(item.site==='jable'?'本视频未标注女优信息':'本视频未标注女优或片商信息'):(item.site==='jable'?'正在从播放页提取女优信息…':'正在从播放页提取女优与片商信息…')));
   }else{
    for(const f of sites.get('xv').performers?.(item.raw)||[])stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
    if(!linked&&!author)stack.append(button('＋ 关联发布者或频道',()=>add(item),'siteSubAction'));

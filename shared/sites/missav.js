@@ -254,6 +254,7 @@ function createMissavSite(){
   const seg=role==='channel'?'/makers/':'/actresses/';
   const people=new Map();
   for(const a of root.querySelectorAll('a[href*="'+seg+'"]')){
+   if(a.closest('header,nav,footer,aside,[role="navigation"],[role="banner"],[role="contentinfo"]'))continue;
    const href=a.getAttribute('href')||'';
    let abs;
    try{abs=new URL(href,origin).href}catch{continue}
@@ -276,27 +277,41 @@ function createMissavSite(){
   const root=parseTemplate(html);
   const cast=new Map(),tags=new Set();
   let maker=null;
-  const infoScope=root.querySelector('.space-y-2,main')||root;
-  for(const a of infoScope.querySelectorAll('a[href*="/actresses/"]')){
+  const skipNav=el=>!!el.closest('header,nav,footer,aside,[role="navigation"],[role="banner"],[role="contentinfo"],.thumbnail,[class*="thumbnail"]');
+  const mainScope=root.querySelector('main')||root;
+  const pickLinkName=a=>{
+   const img=a.querySelector('img');
+   const list=[a.getAttribute('data-original-title'),a.getAttribute('title'),img?.getAttribute('title'),img?.getAttribute('alt'),a.textContent]
+    .map(v=>clean(v).replace(/\d[\d,]*\s*(?:部影片|部|videos?).*$/i,'').trim()).filter(Boolean);
+   return list.sort((x,y)=>y.length-x.length)[0]||'';
+  };
+  for(const a of mainScope.querySelectorAll('a[href*="/actresses/"]')){
+   if(skipNav(a))continue;
    let abs;
    try{abs=new URL(a.getAttribute('href'),origin).href}catch{continue}
-   const name=clean(a.textContent);
-   const f=normalizeSiteFollow({site:id,role:'performer',url:abs,value:name||undefined});
-   if(f&&!cast.has(f.profile))cast.set(f.profile,f);
+   const img=a.querySelector('img');
+   const avatar=pickImgUrl(img,origin);
+   const name=pickLinkName(a);
+   const f=normalizeSiteFollow({site:id,role:'performer',url:abs,value:name||undefined,avatar:avatar||undefined});
+   if(!f)continue;
+   const prev=cast.get(f.profile);
+   if(!prev||(!prev.avatar&&f.avatar)||(f.value.length>prev.value.length))cast.set(f.profile,f);
   }
-  for(const a of infoScope.querySelectorAll('a[href*="/makers/"]')){
+  for(const a of mainScope.querySelectorAll('a[href*="/makers/"]')){
+   if(skipNav(a))continue;
    let abs;
    try{abs=new URL(a.getAttribute('href'),origin).href}catch{continue}
-   const name=clean(a.textContent);
+   const name=pickLinkName(a);
    const f=normalizeSiteFollow({site:id,role:'channel',url:abs,value:name||undefined});
    if(f){maker=f;break}
   }
-  for(const a of infoScope.querySelectorAll('a[href*="/genres/"],a[href*="/tags/"]')){
+  for(const a of mainScope.querySelectorAll('a[href*="/genres/"],a[href*="/tags/"]')){
+   if(skipNav(a))continue;
    const t=clean(a.textContent);
    if(t&&t.length<=40)tags.add(t);
   }
-  const text=clean(infoScope.textContent);
-  const dm=text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+  const detailBlock=[...mainScope.querySelectorAll('[x-show*="video_details"],.space-y-2')].find(el=>!skipNav(el)&&/\b20\d{2}-\d{2}-\d{2}\b/.test(el.textContent||''))||mainScope;
+  const dm=clean(detailBlock.textContent).match(/\b(20\d{2}-\d{2}-\d{2})\b/);
   return {author:maker,performers:[...cast.values()],tags:[...tags].slice(0,16),publish_date:dm?dm[1]:''};
  }
  async function feedCall(kind,page,value,signal,trace=[]){

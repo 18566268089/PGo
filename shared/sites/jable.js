@@ -114,8 +114,9 @@ function createJableSite(){
    const thumb=jableCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||img?.getAttribute('data-original')||'');
    const title=clean(card.querySelector('.title a,.title,h6 a,h6')?.textContent||linkEl.getAttribute('title')||img?.getAttribute('alt')||'')||('Jable · '+ref.siteId);
    const duration=clean(card.querySelector('.label,.duration,.video-duration')?.textContent||'');
-   const sub=clean(card.querySelector('.sub-title')?.textContent||'');
-   const views=parseViews(sub);
+   const subEl=card.querySelector('.sub-title');
+   const firstNumText=subEl?([...subEl.childNodes].find(n=>n.nodeType===3&&/\d/.test(n.textContent))?.textContent||clean(subEl.textContent)):'';
+   const views=parseViews(firstNumText);
    videos.push({...ref,title,url:ref.page,thumb:thumb||'',duration,views});
   }
   if(!videos.length){
@@ -139,10 +140,35 @@ function createJableSite(){
    [...root.querySelectorAll('.pagination a')].some(a=>Number(clean(a.textContent))>page||/下一|next|›|»/i.test(a.textContent)));
   return {site:id,videos,hasMore,categoryKeywords:[...categories.values()]};
  }
+ function pickModelName(a,card){
+  const list=[];
+  const push=v=>{
+   const s=clean(v).replace(/\d+\s*部影片.*$/,'').trim();
+   if(s&&!/^[0-9a-f]{16,}$/i.test(s))list.push(s);
+  };
+  for(const el of [a,...a.querySelectorAll('[data-original-title],[data-bs-title],[data-title],[title],img')]){
+   push(el.getAttribute('data-original-title'));
+   push(el.getAttribute('data-bs-title'));
+   push(el.getAttribute('data-title'));
+   push(el.getAttribute('title'));
+   push(el.getAttribute('aria-label'));
+   push(el.getAttribute('alt'));
+  }
+  if(card){
+   for(const el of card.querySelectorAll('h6,h5,h4,.title'))push(el.textContent);
+  }
+  if(!list.length)push(a.textContent);
+  else{
+   const txt=clean(a.textContent).replace(/\d+\s*部影片.*$/,'').trim();
+   if(txt.length>1)push(txt);
+  }
+  return list.sort((x,y)=>y.length-x.length)[0]||'';
+ }
  function parseModels(html,page){
   const root=parseTemplate(html);
   const people=new Map();
   for(const a of root.querySelectorAll('a[href*="/models/"]')){
+   if(a.closest('header,nav,footer'))continue;
    const href=a.getAttribute('href')||'';
    let abs;
    try{abs=new URL(href,base).href}catch{continue}
@@ -151,7 +177,7 @@ function createJableSite(){
    const card=a.closest('.horizontal-img-box,.col-6,.col-sm-4,.col-md-3,.model-item')||a.parentElement||a;
    const img=a.querySelector('img')||card.querySelector('img');
    const avatar=jableCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||img?.getAttribute('data-original')||'');
-   const name=clean(card.querySelector('h6,h5,h4,.title')?.textContent||a.getAttribute('title')||img?.getAttribute('alt')||a.textContent).replace(/\d+\s*部影片.*$/,'').trim();
+   const name=pickModelName(a,card);
    const f=normalizeSiteFollow({site:id,role:'performer',url:abs,value:name||baseCheck.value,avatar:avatar||undefined});
    if(!f)continue;
    const prev=people.get(f.profile);
@@ -163,15 +189,18 @@ function createJableSite(){
  function parseVideoMeta(html){
   const root=parseTemplate(html);
   const cast=new Map(),tags=new Set();
-  const infoScope=root.querySelector('.video-info,.info-header,section.video-info,main')||root;
+  const infoScope=root.querySelector('section.video-info,.video-info,main')||root;
   for(const a of infoScope.querySelectorAll('a[href*="/models/"]')){
+   if(a.closest('header,nav,footer,.video-img-box'))continue;
    let abs;
    try{abs=new URL(a.getAttribute('href'),base).href}catch{continue}
    const img=a.querySelector('img');
    const avatar=jableCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||'');
-   const name=clean(a.querySelector('span,h6')?.textContent||a.getAttribute('title')||img?.getAttribute('title')||img?.getAttribute('alt')||a.textContent);
+   const name=pickModelName(a,null);
    const f=normalizeSiteFollow({site:id,role:'performer',url:abs,value:name||undefined,avatar:avatar||undefined});
-   if(f&&!cast.has(f.profile))cast.set(f.profile,f);
+   if(!f)continue;
+   const prev=cast.get(f.profile);
+   if(!prev||(!prev.avatar&&f.avatar)||(f.value.length>prev.value.length))cast.set(f.profile,f);
   }
   for(const a of infoScope.querySelectorAll('a[href*="/tags/"],a[href*="/categories/"]')){
    const t=clean(a.textContent);
