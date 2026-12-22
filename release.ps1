@@ -97,8 +97,11 @@ if($DryRun){
 $gh=Get-Command gh -ErrorAction SilentlyContinue
 if($gh){
  Write-Host "Publishing $tag via GitHub CLI (gh)..."
+ $prevErr=$ErrorActionPreference; $ErrorActionPreference='Continue'
  & gh release view $tag --repo $Repo *> $null
- if($LASTEXITCODE -eq 0){
+ $exists=$LASTEXITCODE -eq 0
+ $ErrorActionPreference=$prevErr
+ if($exists){
   & gh release upload $tag @assets --repo $Repo --clobber
   if($LASTEXITCODE){throw 'gh release upload failed'}
   $editArgs=@('release','edit',$tag,'--repo',$Repo,'--title',"PGo $tag",'--notes',$Notes)

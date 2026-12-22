@@ -1,6 +1,87 @@
 ;(()=>{
- const pending=[],known=new Map(),running=new Set(),previews=new Set();
- let active=0,pauseDetails=0;
+ const pending=[],known=new Map(),running=new Set(),previews=new Set(),cropCache=new Map();
+ let active=0,pauseDetails=0,cropCanvas=null,cropCtx=null;
+ function detectLetterbox(img,url){
+  if(cropCache.has(url))return cropCache.get(url);
+  let box=null;
+  try{
+   const w=img.naturalWidth,h=img.naturalHeight;
+   if(w>=32&&h>=24&&typeof document!=='undefined'&&document.createElement){
+    const sw=64,sh=Math.max(24,Math.min(64,Math.round(64*h/w)));
+    if(!cropCanvas){cropCanvas=document.createElement('canvas');cropCtx=cropCanvas.getContext?.('2d',{willReadFrequently:true})}
+    if(cropCtx){
+     cropCanvas.width=sw;cropCanvas.height=sh;
+     cropCtx.drawImage(img,0,0,sw,sh);
+     const data=cropCtx.getImageData(0,0,sw,sh).data;
+     const isDark=(x,y)=>{const i=(y*sw+x)*4;return data[i]<=16&&data[i+1]<=16&&data[i+2]<=16};
+     const rowDark=y=>{
+      const x0=Math.floor(sw*0.1),x1=Math.ceil(sw*0.9);let dark=0,total=0;
+      for(let x=x0;x<x1;x++){total++;if(isDark(x,y))dark++}
+      return total>0&&dark/total>=0.94;
+     };
+     const colDark=x=>{
+      const y0=Math.floor(sh*0.1),y1=Math.ceil(sh*0.9);let dark=0,total=0;
+      for(let y=y0;y<y1;y++){total++;if(isDark(x,y))dark++}
+      return total>0&&dark/total>=0.94;
+     };
+     const maxY=Math.floor(sh*0.30),maxX=Math.floor(sw*0.26);
+     let top=0,bottom=sh-1,left=0,right=sw-1;
+     while(top<maxY&&rowDark(top))top++;
+     while(bottom>sh-1-maxY&&rowDark(bottom))bottom--;
+     while(left<maxX&&colDark(left))left++;
+     while(right>sw-1-maxX&&colDark(right))right--;
+     const hasV=top>0||bottom<sh-1,hasH=left>0||right<sw-1;
+     if(hasV||hasH){
+      const y0=top>0?(top+1)/sh:0;
+      const y1=bottom<sh-1?bottom/sh:1;
+      const x0=left>0?(left+1)/sw:0;
+      const x1=right<sw-1?right/sw:1;
+      const cw=x1-x0,ch=y1-y0;
+      if(cw>=0.48&&ch>=0.45&&(1-cw>=0.04||1-ch>=0.04)){
+       let lit=0,samples=0;
+       for(let y=Math.max(0,top+1);y<=Math.min(sh-1,bottom-1);y+=3){
+        for(let x=Math.max(0,left+1);x<=Math.min(sw-1,right-1);x+=4){
+         samples++;if(!isDark(x,y))lit++;
+        }
+       }
+       if(samples>0&&lit/samples>=0.12)box={x0,y0,x1,y1};
+      }
+     }
+    }
+   }
+  }catch{box=null}
+  cropCache.set(url,box);
+  if(cropCache.size>512)cropCache.delete(cropCache.keys().next().value);
+  return box;
+ }
+ function fitCoverImage(img,poster,url){
+  const box=detectLetterbox(img,url);
+  if(!box)return;
+  const rImg=img.naturalWidth/img.naturalHeight;
+  const rBox=poster.clientWidth>0&&poster.clientHeight>0?poster.clientWidth/poster.clientHeight:16/9;
+  const cw=box.x1-box.x0,ch=box.y1-box.y0;
+  const rContent=rImg*(cw/ch);
+  let wPct,hPct,leftPct,topPct;
+  if(rContent>=rBox){
+   hPct=100/ch;
+   wPct=hPct*(rImg/rBox);
+   topPct=-box.y0*hPct;
+   leftPct=50-((box.x0+box.x1)/2)*wPct;
+  }else{
+   wPct=100/cw;
+   hPct=wPct*(rBox/rImg);
+   leftPct=-box.x0*wPct;
+   topPct=50-((box.y0+box.y1)/2)*hPct;
+  }
+  img.style.objectFit='fill';
+  img.style.maxWidth='none';
+  img.style.width=wPct.toFixed(3)+'%';
+  img.style.height=hPct.toFixed(3)+'%';
+  img.style.left=leftPct.toFixed(3)+'%';
+  img.style.top=topPct.toFixed(3)+'%';
+  img.style.right='auto';
+  img.style.bottom='auto';
+ }
  function pump(){
   while(active<4&&pending.length){
    const job=pending.shift();
@@ -50,6 +131,7 @@
      img.removeAttribute('src');if(native)stat.relay='解码失败';return false;
     }
     poster.append(img);poster.title='';item.thumb=url;
+    fitCoverImage(img,poster,url);
     if(native)stat.relay='成功';
     stat.state='成功';
     known.set(item.page,url);
