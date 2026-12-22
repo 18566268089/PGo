@@ -2,7 +2,7 @@ function enabledDownloadSites(){
  return sites.ids.filter(id=>sites.allowed(id)&&sites.get(id).capabilities.download).join(',');
 }
 async function syncDownloadSites(){
- if(!platform.mobile||!platform.downloads)return;
+ if(!platform.downloads||(!platform.mobile&&sites.ids.length===1))return;
  try{
   const data=await platform.downloads.request(new URLSearchParams({op:'sites',enabledSites:enabledDownloadSites()}));
   if(data?.error)throw Error();
@@ -10,7 +10,7 @@ async function syncDownloadSites(){
 }
 // Keep the original PH fields for v2 backup and sync compatibility.
 const portal=(()=>{
- const homes=new Map(),catalogs=new Map(),checks=new Map(),pending=new Map();
+ const homes=new Map(),rankedHomes=new Map(),catalogs=new Map(),checks=new Map(),pending=new Map();
  let buckets={};
  function saveBucket(){
   buckets[sites.get().id]={searches,muted:window.pgoRecs?.snapshot(),recV2:window.pgoRecs?.snapshotV2?.()};
@@ -49,7 +49,7 @@ const portal=(()=>{
  }
  function clearHomes(){
   window.pgoSiteFollows?.activity?.clear();
-  homes.clear();catalogs.clear();profileReader.clear();
+  homes.clear();rankedHomes.clear();catalogs.clear();profileReader.clear();
   if(sites.ids.includes('eporner'))sites.get('eporner').clearCache?.();
   window.pgoSiteFollows?.reset();
   if(typeof savedHome!=='undefined')savedHome=null;
@@ -58,6 +58,26 @@ const portal=(()=>{
   if(savedHome&&homeCache===savedHome.cache&&!query&&!activeFilter&&
    ['discover','forYou'].includes(section)&&!$('#feed').hidden&&!prefs.private)
    savedHome.y=window.scrollY||0;
+ }
+ function rememberRanked(home){
+  const site=sites.get();
+  if(home.personal&&site.capabilities.localRanking&&!prefs.private)rankedHomes.set(site.id,home);
+ }
+ function openDefaultHome(){
+  return load('',1,'weekly',null,!prefs.private&&!!sites.get().capabilities.personalized);
+ }
+ function openOrdinaryHome(order){
+  // Returning to EP/XV opens For You. The previously active ordinary tab
+  // can still resume its own page, deduplication cursor and scroll position.
+  const site=sites.get(),state=homes.get(site.id),ordinary=state?.savedHome;
+  if(site.capabilities.localRanking&&personalized&&!prefs.private&&ordinary?.cache&&!ordinary.personal){
+   state.savedHome=null;
+   if(!order||ordinary.order===order){
+    rememberPosition();savedHome=ordinary;
+    return restoreHome();
+   }
+  }
+  return load('',1,order||'weekly');
  }
  async function catalog(tags,letter,offset){
   const live=sites.capture(),id=sites.get().id,key=JSON.stringify([id,tags,letter,offset]);
@@ -81,7 +101,7 @@ const portal=(()=>{
  }
  function switchSite(next){
   if(!prefs.enabledSites.includes(next)||next===sites.get().id)return false;
-  if((document.body.classList.contains?.('verticalMode')||window.pgoVertical?.inAuthorReturn?.())){notify('请先退出沉浸浏览');return false}
+  if(inImmersiveView()){notify('请先退出沉浸浏览');return false}
   sites.get(next);rememberPosition();
   if(!prefs.private)homes.set(sites.get().id,{savedHome:homeNeedsReload?null:savedHome,filters:{...advFilter},letter:$('#letter').value});
   saveBucket();cancelBrowse();sites.select(next);
@@ -92,7 +112,7 @@ const portal=(()=>{
  }
  function showHome(next){
   const state=homes.get(next);
-  savedHome=state?.savedHome||null;
+  savedHome=(sites.get().capabilities.localRanking?rankedHomes.get(next):state?.savedHome)||null;
   Object.assign(advFilter,{time:'',duration:'',quality:''},state?.filters);
   $('#filterTime').value=advFilter.time;$('#filterDuration').value=advFilter.duration;$('#filterQuality').value=advFilter.quality;updateFilterBadge();
   $('#letter').value=state?.letter||'';
@@ -108,7 +128,7 @@ const portal=(()=>{
   $('#web').href=sites.get().base;$('#officialSite').href=sites.get().base;
   syncButtons();window.siteUI?.sync(true);
   if(savedHome?.cache&&!prefs.private)restoreHome();
-  else load('',1,sort.value,null,!prefs.private&&!!sites.get().capabilities.personalized&&!sites.get().capabilities.localRanking);
+  else openDefaultHome();
  }
  function afterReplace(){
   window.pgoSiteFollows?.activity?.clear();
@@ -117,9 +137,12 @@ const portal=(()=>{
   pending.clear();checks.clear();
   showHome(sites.get().id);
  }
+ function inImmersiveView(){
+  return document.body.classList.contains?.('verticalMode')||document.body.classList.contains?.('deskFeedMode')||window.pgoVertical?.inAuthorReturn?.();
+ }
  function setEnabled(id,on){
   sites.get(id);
-  if(!on&&id===sites.get().id&&(document.body.classList.contains?.('verticalMode')||window.pgoVertical?.inAuthorReturn?.())){notify('请先退出沉浸浏览');return false}
+  if(!on&&id===sites.get().id&&inImmersiveView()){notify('请先退出沉浸浏览');return false}
   const enabled=new Set(prefs.enabledSites);
   if(on&&id==='eporner')queueMicrotask(()=>epMaintenance.run(true));
   if(on)enabled.add(id);else enabled.delete(id);
@@ -161,13 +184,14 @@ const portal=(()=>{
  }
  return {invalidateHomePreferences(){
   // Other sites may have cached batches built with the previous content preferences.
+  rankedHomes.clear();
   for(const state of homes.values())state.savedHome=null;
  },invalidateEp(){
-  homes.delete('eporner');
+  homes.delete('eporner');rankedHomes.delete('eporner');
   if(sites.get().id==='eporner'){
    const removed=sites.get().removed;
    for(const cache of [homeCache,listCache,savedHome?.cache])if(cache?.all)cache.all=cache.all.filter(i=>!removed.has(i.siteId));
   }
- },snapshot,restore,afterReplace,merge,clearHomes,rememberPosition,catalog,switchSite,setEnabled,check,
+ },snapshot,restore,afterReplace,merge,clearHomes,rememberPosition,rememberRanked,openDefaultHome,openOrdinaryHome,catalog,switchSite,setEnabled,check,
   status:id=>pending.has(id)?'检测中…':checks.get(id)||'未检测'};
 })();

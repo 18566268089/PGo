@@ -16,9 +16,9 @@ function mockPlatform(){
  feed:async p=>{
   const a=Object.fromEntries(p);requests.push(a);
   if(a.site==='eporner'){
-   const ids=a.gay==='2'?['marked']:a.gay==='1'?['neutral','marked']:['neutral'];
+   const ids=a.gay==='2'?['marked']:a.gay==='1'?['neutral','marked','fresh']:['neutral'];
    return {page:+a.page,total_pages:1,videos:ids.map(id=>({
-    id,url:'https://www.eporner.com/video-'+id+'/sample/',title:id==='marked'?'Gay':'Neutral',length_min:'02:55'
+    id,url:'https://www.eporner.com/video-'+id+'/sample/',title:id==='neutral'?'Neutral':'Gay',length_min:'02:55'
    }))};
   }
   return {videos:sampleVideos};
@@ -103,6 +103,12 @@ async function test(){
  $('.recModePill[data-mode="custom"]').click();$('#hideMM').click();$('#closePrefs').click();
  portal.switchSite('eporner');await tick();
  ok(epLists().at(-1)?.gay==='0'&&ids()==='neutral','EP cache invalidation '+ids());
+ $('#hideMM').click();await tick();
+ // The first two samples were already shown on For You. Ordinary home still includes both.
+ ok(epLists().at(-1)?.gay==='1'&&personalized&&ids()==='fresh','EP ranked request after relaxing filter '+ids());
+ $('#mobileTabs button:nth-child(3)').click();await tick();
+ $('#hideMM').click();await tick();
+ ok(!personalized&&epLists().at(-1)?.gay==='0'&&ids()==='neutral','EP ordinary filter '+ids());
  $('#hideMM').click();await tick();
  ok(epLists().at(-1)?.gay==='1'&&ids().includes('marked'),'EP request after relaxing filter '+ids());
  if(failures.length)throw Error(failures.join(' | '));

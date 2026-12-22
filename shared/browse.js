@@ -194,16 +194,19 @@ const localDiscovery=()=>['eporner','xv'].includes(sites.get().id);
 const localFilters=()=>localDiscovery()||!!activeFilter?.profile||!!activeFilter?.author||section==='followingFeed';
 const xvResults=()=>sites.get().id==='xv'&&!!(query||activeFilter?.kind);
 const localOrders={views:'播放量↓',shortest:'时长↑',longest:'时长↓'};
+function sortedXvItems(source,key){
+ const direction=key==='shortest'?1:-1;
+ return source.map(item=>({item,n:key==='views'?item.views:parseDurationSec(item.duration)}))
+  .sort((a,b)=>Number.isFinite(a.n)&&Number.isFinite(b.n)?direction*(a.n-b.n):Number.isFinite(b.n)-Number.isFinite(a.n))
+  .map(entry=>entry.item);
+}
 function orderXvResults(){
  if(!xvResults()||!listCache)return;
  const key=sort.value,source=listCache.source||listCache.all;
  if(!localOrders[key]){listCache.all=source;delete listCache.source;return}
+ // An explicit change sorts all loaded pages. Keep their original order for reset.
  listCache.source=source;
- const direction=key==='shortest'?1:-1;
- // Sort a copy so "站点顺序" can always restore the original order, including appended pages.
- listCache.all=source.map(item=>({item,n:key==='views'?item.views:parseDurationSec(item.duration)}))
-  .sort((a,b)=>Number.isFinite(a.n)&&Number.isFinite(b.n)?direction*(a.n-b.n):Number.isFinite(b.n)-Number.isFinite(a.n))
-  .map(entry=>entry.item);
+ listCache.all=sortedXvItems(source,key);
 }
 function parseDurationSec(text){
  if(typeof text!=='string'&&typeof text!=='number')return null;
@@ -313,7 +316,7 @@ function renderFilteredList(){
   removed?'本页 '+removed+' 条视频均不符合当前高级筛选条件，可翻页或调整筛选。':
   page>1?'本页没有结果，请返回上一页。':'没有找到视频，请尝试其他关键词或排序。';
  if(listCache.simple)note.textContent+=' · 已使用精简请求';
- if(listCache.source)note.textContent+=' · 按当前列表排序，未标注的排在最后';
+ if(listCache.source)note.textContent+=' · 新加载的每页单独排序';
  window.pgoInfinite?.sync?.();
 }
 function hiddenByPreference(v){
@@ -513,7 +516,9 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
    if(current.signal.aborted)throw new DOMException('请求超时','AbortError');
    // Infinite scroll and vertical playback append locally. Keep the engine's page immutable.
    homeCache={...result,all:[...result.all]};
-   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:wantPersonal,section};refreshHome();scrollTopNow();window.requestAnimationFrame?.(toTop);return;
+   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:wantPersonal,section};
+   portal.rememberRanked(savedHome);
+   refreshHome();scrollTopNow();window.requestAnimationFrame?.(toTop);return;
   }
   const request={q:requestQ,page:n,sort:order,...periodArg,...(filter?.kind?{kind:filter.kind,value:filter.value}:{})};
   const turn=rotate?await nextHomeBatch(rotate.cache,rotate.page,request,current.signal,trace):null;
@@ -824,21 +829,21 @@ window.pgoInfinite=(()=>{
       const shown=added.filter(i=>!hiddenByPreference(i.raw)&&!hiddenByAdvancedFilter(i));
       grid.append(...shown.map(item=>homeTile(item)));
      }else{
-      if(listCache)(listCache.source||listCache.all).push(...added);
+      // New results must not overtake cards the user has already scrolled past.
+      if(listCache?.source){
+       listCache.source.push(...added);
+       added=sortedXvItems(added,sort.value);
+      }
+      if(listCache)listCache.all.push(...added);
       const shown=added.filter(i=>!hiddenByAdvancedFilter(i));
       grid.append(...shown.map(item=>attachCardMenu(card(item,false),item)));
-      if(listCache?.source){
-       orderXvResults();
-       const tiles=new Map([...grid.children].map(tile=>[tile._pgoItem,tile]));
-       grid.append(...listCache.all.map(i=>tiles.get(i)).filter(Boolean));
-      }
      }
     }
    }
    if(added.length){
     page=reached;if(homeCache&&savedHome?.cache===homeCache)savedHome.page=page;$('#page').textContent='第 '+page+' 页';$('#prev').disabled=page<=1;
     syncButtons();
-    note.textContent='已加载至第 '+page+' 页 · 共 '+grid.children.length+' 个视频'+(listCache?.source?' · 按当前列表排序':'');
+    note.textContent='已加载至第 '+page+' 页 · 共 '+grid.children.length+' 个视频'+(listCache?.source?' · 新加载的每页单独排序':'');
    }else{
     exhausted=true;sentinel.textContent='没有更多新视频了';
    }
@@ -943,7 +948,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.50.1',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.54.4',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

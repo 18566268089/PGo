@@ -282,6 +282,10 @@ $('#deleteFolder').onclick=()=>{
 $('#record').onclick=()=>{recording=!recording;window.pgoRecs?.privacy();changed()};
 $('#wipe').onclick=()=>{if(window.confirm('清空 PGo 观看历史？')){recent=[];held=held.filter(x=>x.scope!=='recent');window.pgoVideo?.forget();window.pgoRecs?.reset();changed()}};
 $('main').inert=$('nav').inert=true;
-initStore().finally(()=>{$('main').inert=$('nav').inert=false;document.body.classList.remove('starting');load('',1,'weekly',null,(!!platform.mobile||!!window.desktopUI)&&!prefs.private&&!!sites.get().capabilities.personalized&&!sites.get().capabilities.localRanking)});
+initStore().finally(()=>{
+ $('main').inert=$('nav').inert=false;document.body.classList.remove('starting');
+ if(platform.mobile||window.desktopUI)portal.openDefaultHome();
+ else load('',1,'weekly');
+});
 
 

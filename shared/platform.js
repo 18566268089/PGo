@@ -83,6 +83,7 @@ const platform=(()=>{
 
  return Object.freeze({
   playback:mobile?args=>rpc('playback',args):null,
+  mpv:desktop&&!mobile?args=>rpc('mpv',args):null,
   copyDiagnostic:mobile?report=>rpc('copyDiagnostic',{report}):null,
   xvBrowse:mobile?args=>rpc('xvBrowse',args):null,
   battery:mobile?args=>rpc('battery',args):null,
@@ -96,6 +97,8 @@ const platform=(()=>{
   clearCovers:()=>rpc?rpc('clearCovers',{}):json('clearCovers',{method:'POST',headers:{'X-PGo-Cover':'1'}}),
   read:()=>rpc?rpc('read',{}):json('state'),
   save:(revision,body)=>rpc?rpc('save',{revision,body}):json('state',{method:'POST',headers:{'X-PGo-Version':revision,'Content-Type':'application/json'},body}),
+  readWorkCache:()=>rpc?rpc('readWorkCache',{}):json('work-cache',{headers:{'X-PGo-Work-Cache':'1'}}),
+  saveWorkCache:(revision,body)=>rpc?rpc('saveWorkCache',{revision,body}):json('work-cache',{method:'POST',headers:{'X-PGo-Work-Cache':'1','X-PGo-Version':revision,'Content-Type':'application/json'},body}),
   relay:()=>mobile||desktop||typeof location!=='undefined'&&location.hostname==='127.0.0.1',
   cover:async(url,signal,disk=false)=>{
    if(desktop){

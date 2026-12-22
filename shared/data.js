@@ -112,6 +112,12 @@ if(coverObserver)new MutationObserver(records=>{
   }
  }
 }).observe(document.body,{childList:true,subtree:true});
+function lastPlaybackSummary(){
+ if(lastPlayer==='未打开'||lastPlayer.startsWith('EP 核对视频状态')||lastPlayer.startsWith('EP 视频状态核对'))return '最近播放 '+lastPlayer;
+ if(lastPlayer.includes('Media3')||lastPlayer.startsWith('原生')||lastPlayer.startsWith('libmpv'))return '最近原生播放 '+lastPlayer;
+ if(lastPlayer.startsWith('内置播放器')||lastPlayer.startsWith('HTML5'))return '最近内置播放 '+lastPlayer;
+ return '最近嵌入页 '+lastPlayer;
+}
 function mediaReport(){
  const stats=Array.from(document.querySelectorAll('#grid .poster'),p=>p.coverStat).filter(Boolean);
  const counts={},hosts=new Set();
@@ -126,5 +132,5 @@ function mediaReport(){
   '列表封面 '+(Object.entries(counts).map(([k,v])=>k+v).join('/')||'无'),
   '本地重试 '+(Object.entries(relay).map(([k,v])=>k+'×'+v).join('/')||'无'),
   '使用备用 '+stats.filter(s=>s.tries>1).length,'成功平均 '+avg,'图片域 '+([...hosts].join(',')||'无'),
-  (lastPlayer.includes('Media3')||lastPlayer.startsWith('原生')?'最近原生播放 ':'最近嵌入页 ')+lastPlayer].join(' · ');
+  lastPlaybackSummary()].join(' · ');
 }

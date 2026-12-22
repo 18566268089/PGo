@@ -25,10 +25,11 @@ function openInput(link,summary){
   drawProbe(v,currentItem.title);return;
  }
  original.href=r.page;original.hidden=false;
+ if(site.capabilities.localRanking)window.desktopUI?.creator(summary);
  if(site.capabilities.directEmbed){
   $('#details').hidden=false;$('#title').textContent=currentItem.title;
   $('#meta').textContent=[summary.duration,Number.isFinite(summary.views)?formatViews(summary.views)+' 次播放':'',summary.publish_date,summary.quality].filter(Boolean).join(' · ');
-  $('#creatorRow')?.replaceChildren();$('#facets').replaceChildren();
+  $(platform.mobile?'#creatorRow':'#deskSiteCreatorRow')?.replaceChildren();$('#facets').replaceChildren();
   for(const kind of ['categories[]','tags[]'])for(const value of site.names(summary,kind).slice(0,10)){
    chip($('#facets'),{site:site.id,kind,label:labels[kind],value});
   }
@@ -51,13 +52,14 @@ async function openOfficial(site,r,requestedAt){
  $('#details').hidden=false;$('#title').textContent=currentItem.title;
  $('#meta').textContent='';$('#facets').replaceChildren();$('#related').replaceChildren();
  $('#detailState').textContent='';$('#relatedState').textContent='';
- $('#creatorRow')?.replaceChildren();
+ $(platform.mobile?'#creatorRow':'#deskSiteCreatorRow')?.replaceChildren();
  try{
   const detail=await site.lookup(r.siteId);
   if(!live())return;
   // Optional credits can be missing from the detail reply for the same video.
   const item=detail.uid===currentItem.uid?preserveVideoPeople(detail,currentItem,true):detail;
   currentItem=item;back.href=original.href=item.page;
+  window.desktopUI?.creator(item.raw);
   window.pgoVertical?.onMetaUpdated?.(item);
   $('#title').textContent=$('#miniName').textContent=item.title;
   $('#meta').textContent=[item.duration,Number.isFinite(item.views)?item.views+' 次播放':'',item.raw.rating?'评分 '+item.raw.rating+' / 5':'',item.raw.publish_date,item.raw.quality].filter(Boolean).join(' · ');
@@ -234,9 +236,12 @@ function controls(v,local){
  const update=()=>{
   if(!v.isConnected)return;
   const valid=Number.isFinite(v.duration)&&v.duration>0;
-  seek.disabled=!valid;
-  if(valid)seek.value=Math.round(v.currentTime/v.duration*1000);
-  clock.textContent=Math.floor(v.currentTime)+'s'+(valid?' / '+Math.floor(v.duration)+'s':'');
+  if(v.pgoProgress)v.pgoProgress();
+  else{
+   seek.disabled=!valid;
+   if(valid)seek.value=Math.round(v.currentTime/v.duration*1000);
+   clock.textContent=Math.floor(v.currentTime)+'s'+(valid?' / '+Math.floor(v.duration)+'s':'');
+  }
   $('#toggle').textContent=v.paused?'播放':'暂停';
   state.textContent='可读取进度 · '+v.playbackRate+' 倍速 · '+(valid?'支持跳转':'直播流或时长未知');
  };

@@ -219,9 +219,15 @@
 
  // --- 2. Cross-Device LAN Sync (Windows <-> Phone <-> Tablet + Auto Sync) ---
  const syncHostRow=$('#syncHostRow'),syncClientRow=$('#syncClientRow'),syncStatus=$('#syncStatus');
+ const hostStatus=$('#syncHostStatus'),startBtn=$('#syncStartHost'),stopBtn=$('#syncStopHost'),copyBtn=$('#syncCopyHost');
+ const connectBtn=$('#syncConnect'),discoverBtn=$('#syncDiscoverBtn');
  if(syncHostRow)syncHostRow.hidden=false;
  if(syncClientRow)syncClientRow.hidden=false;
  let syncPoll=0,hostCode='',hostAddr='',lastAutoSyncAt=0,autoSyncBusy=false,hostStartedOnce=false;
+ let hostBusy=false,polling=false;
+ function requireSyncCrypto(){
+  if(typeof crypto==='undefined'||!crypto?.subtle)throw Error('当前环境不支持加密同步，请更新应用和系统 WebView');
+ }
  let syncPairCard=null;
  function renderSyncPairCard(addr,code,persistent){
   if(!addr||!code){syncPairCard?.remove();syncPairCard=null;return}
@@ -237,74 +243,117 @@
   syncPairCard.replaceChildren(b1,b2);
  }
  async function packSync(text,code){
+  requireSyncCrypto();
   if(!code)throw Error('缺少配对码');
-  const encrypted=await encryptBackup(text,'pgo-lan:'+code);
+  let encrypted;
+  try{encrypted=await encryptBackup(text,'pgo-lan:'+code)}
+  catch{throw Error('本机无法加密同步数据，请重试或更新系统 WebView')}
   if(encrypted.length>4194304)throw Error('加密同步数据超过 4 MB，请减少条目');
   return encrypted;
  }
  async function unpackSync(text,code){
   const obj=JSON.parse(text);
   if(obj?.format!=='pgo-backup-enc-v1')throw Error('同步版本不兼容，请升级两端 PGo');
-  const data=await decryptBackup(obj,'pgo-lan:'+code);
+  let data;
+  try{data=await decryptBackup(obj,'pgo-lan:'+code)}
+  catch{throw Error('无法解密对方的数据，请核对配对码后重试')}
   if(data?.schemaVersion!==2)throw Error('同步版本不兼容，请升级两端 PGo');
   return data;
  }
+ function clearHost(){
+  clearInterval(syncPoll);syncPoll=0;hostCode='';hostAddr='';
+  renderSyncPairCard('','');
+  startBtn.hidden=false;stopBtn.hidden=true;copyBtn.hidden=true;
+ }
+ function hostPending(busy){
+  hostBusy=busy;
+  for(const el of [startBtn,stopBtn,copyBtn,$('#syncPinPref'),$('#autoHostSyncPref')])if(el)el.disabled=busy;
+ }
+ async function publishSync(code,session){
+  const data=await packSync(snapshot(true),code);
+  if(session!==syncPoll)return;
+  const res=await platform.sync({op:'update',snapshot:data});
+  if(res?.error||res?.active!==true)throw Error(res?.error||'同步主机未能保存加密数据，请重试');
+ }
  async function pollHostSync(){
+  if(polling||!syncPoll)return;
+  const session=syncPoll;
+  polling=true;
   try{
    const res=await platform.sync({op:'status'});
+   if(session!==syncPoll)return;
+   if(res?.error)throw Error(res.error);
    if(!res?.active){
-    clearInterval(syncPoll);syncPoll=0;hostCode='';hostAddr='';
-    renderSyncPairCard('','');
-    $('#syncStartHost').hidden=false;$('#syncStopHost').hidden=true;
-    if($('#syncCopyHost'))$('#syncCopyHost').hidden=true;
-    if(syncStatus&&!syncStatus.textContent.includes('完成'))syncStatus.textContent='同步服务已关闭';
+    clearHost();
+    hostStatus.textContent='同步服务已关闭，如需继续配对请重新开启';
     return;
    }
-   if(res.legacyPeer&&syncStatus)syncStatus.textContent='已拒绝旧版同步请求，请升级对方的 PGo';
+   if(res.legacyPeer)hostStatus.textContent='已拒绝旧版同步请求，请升级对方的 PGo';
    if(res.incoming){
-    const remote=await unpackSync(res.incoming,hostCode||res.code);
+    const remote=await unpackSync(res.incoming,hostCode);
+    if(session!==syncPoll)return;
     const merged=mergeData(remote,'merge');
-    await platform.sync({op:'update',snapshot:await packSync(snapshot(true),hostCode||res.code)});
-    if(syncStatus)syncStatus.textContent='加密同步完成！已合并 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
+    await publishSync(hostCode,session);
+    if(session!==syncPoll)return;
+    hostStatus.textContent='加密同步完成！已合并 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
     notify('局域网同步完成');
    }
-  }catch(e){if(syncStatus)syncStatus.textContent='同步失败：'+e.message}
+  }catch(e){if(session===syncPoll)hostStatus.textContent='同步失败：'+e.message}
+  finally{polling=false}
  }
- async function startHost(silent=false){
+ async function startHost(){
+  if(hostBusy)return false;
+  hostPending(true);
+  clearHost();
+  startBtn.textContent='正在开启…';
+  hostStatus.textContent='正在准备加密同步数据…';
+  let started=false;
   try{
+   requireSyncCrypto();
    const pin=(typeof prefs!=='undefined'&&/^\d{6}$/.test(prefs.syncPin||''))?prefs.syncPin:'';
    const persistent=!!(typeof prefs!=='undefined'&&prefs.autoHostSync);
    const res=await platform.sync({op:'start',snapshot:'{}',code:pin,persistent});
-   if(res?.error){if(!silent&&syncStatus)syncStatus.textContent='启动失败：'+res.error;return false}
-   hostCode=res.code||'';hostAddr=res.addr||'';
-   if(hostCode){
-    await platform.sync({op:'update',snapshot:await packSync(snapshot(true),hostCode)});
-   }
-   $('#syncStartHost').hidden=true;$('#syncStopHost').hidden=false;
-   if($('#syncCopyHost'))$('#syncCopyHost').hidden=false;
+   if(res?.error)throw Error(res.error);
+   started=true;
+   if(res?.active!==true||!res.addr||!/^\d{6}$/.test(res.code))throw Error('未收到有效的主机地址和配对码');
+   await publishSync(res.code,syncPoll);
+   hostCode=res.code;hostAddr=res.addr;
+   startBtn.hidden=true;stopBtn.hidden=false;copyBtn.hidden=false;
    renderSyncPairCard(res.addr,res.code,res.persistent);
-   if(syncStatus)syncStatus.textContent='同步主机已开启（UDP 自动发现已就绪 · '+(res.persistent?'常驻在线':'5 分钟有效')+'）';
-   clearInterval(syncPoll);syncPoll=setInterval(pollHostSync,2500);
+   hostStatus.textContent='同步主机已开启 · '+(res.persistent?'常驻在线':'5 分钟有效');
+   syncPoll=setInterval(pollHostSync,2500);
    return true;
-  }catch{if(hostCode)await platform.sync({op:'stop'});if(!silent&&syncStatus)syncStatus.textContent='无法启动局域网加密同步服务';return false}
+  }catch(e){
+   hostStatus.textContent='启动失败：'+e.message;
+   if(started)try{await platform.sync({op:'stop'})}catch{}
+   clearHost();
+   return false;
+  }finally{startBtn.textContent='开启本机同步主机';hostPending(false)}
  }
- $('#syncStartHost')?.addEventListener('click',()=>startHost(false));
- $('#syncCopyHost')?.addEventListener('click',async()=>{
+ startBtn?.addEventListener('click',startHost);
+ copyBtn?.addEventListener('click',async()=>{
   if(!hostAddr||!hostCode)return;
   const text=hostAddr+' '+hostCode;
   try{await navigator.clipboard.writeText(text);notify('已复制地址与配对码')}
   catch{notify(text)}
  });
- $('#syncStopHost')?.addEventListener('click',async()=>{
-  clearInterval(syncPoll);syncPoll=0;hostCode='';hostAddr='';
-  renderSyncPairCard('','');
-  try{await platform.sync({op:'stop'})}catch{}
-  $('#syncStartHost').hidden=false;$('#syncStopHost').hidden=true;
-  if($('#syncCopyHost'))$('#syncCopyHost').hidden=true;
-  syncStatus.textContent='同步服务已关闭';
+ stopBtn?.addEventListener('click',async()=>{
+  if(hostBusy)return;
+  hostPending(true);
+  clearInterval(syncPoll);syncPoll=0;
+  hostStatus.textContent='正在关闭同步主机…';
+  try{
+   const res=await platform.sync({op:'stop'});
+   if(res?.active!==false)throw Error(res?.error||'请重试');
+   clearHost();
+   hostStatus.textContent='同步服务已关闭';
+  }catch(e){
+   hostStatus.textContent='关闭失败：'+e.message;
+   syncPoll=setInterval(pollHostSync,2500);
+  }finally{hostPending(false)}
  });
  function parseSyncPaste(raw){
-  const addrM=raw.match(/((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01])|127\.0\.0)\.\d{1,3}\.\d{1,3}:\d{4,5})/);
+  const addrM=raw.match(/\b((?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|127\.0)\.\d{1,3}\.\d{1,3}:\d{4,5})\b/);
   const codeM=raw.match(/(?:^|\D)(\d{6})(?:\D|$)/);
   if(addrM&&codeM){
    if($('#syncAddr'))$('#syncAddr').value=addrM[1];
@@ -314,9 +363,9 @@
   return false;
  }
  $('#syncAddr')?.addEventListener('input',e=>{parseSyncPaste(e.target.value)});
- $('#syncDiscoverBtn')?.addEventListener('click',async()=>{
-  const btn=$('#syncDiscoverBtn');
-  btn.disabled=true;
+ discoverBtn?.addEventListener('click',async()=>{
+  discoverBtn.disabled=connectBtn.disabled=true;
+  discoverBtn.textContent='正在扫描…';
   syncStatus.textContent='正在扫描局域网内已开启同步的电脑/手机/平板…';
   try{
    const res=await platform.sync({op:'discover'});
@@ -326,47 +375,43 @@
     if(typeof prefs!=='undefined'){prefs.lastSyncAddr=res.addr;savePrefs()}
     syncStatus.textContent='已发现设备「'+(res.host||'局域网设备')+'」('+res.addr+')，请输入 6 位配对码';
     $('#syncCode')?.focus();
-   }
+   }else syncStatus.textContent='未发现其他设备，请确认对方已开启同步主机';
   }catch{syncStatus.textContent='局域网扫描失败，请手动输入对方地址'}
-  finally{btn.disabled=false}
+  finally{discoverBtn.disabled=connectBtn.disabled=false;discoverBtn.textContent='扫描发现设备'}
  });
  async function pushToHost(addr,code,silent=false){
   const body=await packSync(snapshot(true),code);
   const res=await platform.sync({op:'push',addr,code,snapshot:body});
-  if(res?.error){
-   if(syncStatus&&res.error.includes('升级'))syncStatus.textContent=res.error;
-   return {ok:false,error:res.error};
-  }
+  if(res?.error)return {ok:false,error:res.error};
   if(res?.remote){
-   let remote;
-   try{remote=await unpackSync(res.remote,code)}
-   catch(e){if(syncStatus)syncStatus.textContent=e.message;throw e}
+   const remote=await unpackSync(res.remote,code);
    const merged=mergeData(remote,'merge');
    if(typeof prefs!=='undefined'&&(prefs.lastSyncAddr!==addr||prefs.lastSyncCode!==code)){
     prefs.lastSyncAddr=addr;prefs.lastSyncCode=code;savePrefs();
    }
    lastAutoSyncAt=Date.now();
-   if(syncStatus)syncStatus.textContent='双向加密同步成功！当前共 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
+   if(!silent||!connectBtn.disabled)syncStatus.textContent='双向加密同步成功！当前共 '+merged.folders+' 个收藏夹 / '+merged.following+' 关注 / '+merged.recent+' 历史';
    if(!silent)notify('局域网同步成功');
    else notify('已自动同步局域网数据');
    return {ok:true,merged};
   }
   return {ok:false,error:'对方未返回数据'};
  }
- $('#syncConnect')?.addEventListener('click',async()=>{
-  parseSyncPaste(($('#syncAddr').value||'')+' '+($('#syncCode').value||''));
-  const addr=$('#syncAddr').value.trim(),code=$('#syncCode').value.trim();
-  if(!addr||!code){syncStatus.textContent='请输入对方地址和 6 位配对码';return}
+ connectBtn?.addEventListener('click',async()=>{
+  parseSyncPaste($('#syncAddr').value||'');
+  const addr=$('#syncAddr').value.trim(),code=$('#syncCode').value.replace(/\s/g,'');
+  if(!addr||!/^\d{6}$/.test(code)){syncStatus.textContent='请输入对方地址和 6 位数字配对码';return}
   syncStatus.textContent='正在与目标设备加密同步…';
-  $('#syncConnect').disabled=true;
+  connectBtn.disabled=discoverBtn.disabled=true;
+  connectBtn.textContent='正在同步…';
   try{
    const r=await pushToHost(addr,code,false);
    if(!r.ok)syncStatus.textContent='同步失败：'+r.error;
-  }catch(e){syncStatus.textContent=/升级|4 MB/.test(e.message)?e.message:'连接失败或配对码不匹配，请确认同一 Wi-Fi 且对方已开启同步主机'}
-  finally{$('#syncConnect').disabled=false}
+  }catch(e){syncStatus.textContent=/升级|4 MB|加密同步|无法解密|响应超时/.test(e.message)?e.message:'同步失败，请检查同一 Wi-Fi 下的对方设备是否已开启同步主机'}
+  finally{connectBtn.disabled=discoverBtn.disabled=false;connectBtn.textContent='开始同步'}
  });
  async function autoSyncNow(silent=true){
-  if(autoSyncBusy||typeof prefs==='undefined'||!prefs.autoSync)return;
+  if(autoSyncBusy||connectBtn?.disabled||typeof prefs==='undefined'||!prefs.autoSync)return;
   const code=prefs.syncPin||prefs.lastSyncCode||'';
   if(!/^\d{6}$/.test(code))return;
   if(silent&&Date.now()-lastAutoSyncAt<5*60*1000)return;
@@ -391,7 +436,7 @@
   onPrefsRestored(){
    if(hostStartedOnce)return;
    hostStartedOnce=true;
-   if(prefs.autoHostSync)setTimeout(()=>startHost(true),1200);
+   if(prefs.autoHostSync)setTimeout(()=>{if(prefs.autoHostSync&&!hostCode&&!hostBusy)startHost()},1200);
    if(prefs.autoSync)setTimeout(()=>autoSyncNow(true),2200);
   }
  };

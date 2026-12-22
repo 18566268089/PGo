@@ -35,11 +35,11 @@ function downloadSource(site){
 function qualityLabel(q){return q==='best'?'最佳':q+'p'}
 function jobLabel(job,i){
  const title=prefs.private||job.private?'视频 '+i:jobTitles.get((job.site??'ph')+':'+job.id)||job.title||job.id;
- return (platform.mobile?downloadSource(job.site):'')+title+' · '+qualityLabel(job.limit);
+ return downloadSource(job.site)+title+' · '+qualityLabel(job.limit);
 }
 function renderJobs(data){
  const waiting=data.pending||[],failed=data.failed||[],actives=data.actives||[];
- activeToken=data.active?.token||'';lastBusy=data.busy;
+ activeToken=data.active?.token||'';lastBusy=data.busy||data.toolsChecking;
  if(actives.length>1){
   $('#dlActive').textContent='正在同时下载 '+actives.length+' 个任务 · '+jobLabel(actives[0],1);
  }else{
@@ -89,7 +89,6 @@ $('#resetFolder').onclick=()=>folderRequest('resetFolder');
 $('#clearWaiting').onclick=()=>{if(window.confirm('清空等待任务？当前下载将继续。'))return dlRequest('clear')};
 function renderDownloads(data){
  renderJobs(data);
- window.desktopUI?.downloads(data);
  $('#dlEngine').textContent='yt-dlp '+(data.engine?'已找到':'未安装')+'　·　FFmpeg '+(data.ffmpeg?'已找到':'未找到，仅尝试音视频一体格式');
  if(platform.mobile){
   $('#dlEngine').textContent='PH · 原生下载　EP / XV · yt-dlp '+(data.ytDlp===false?'不可用':'已就绪');
@@ -100,7 +99,7 @@ function renderDownloads(data){
  $('#dlResume').disabled=!!data.busy||!data.engine;
  $('#dlInstall').hidden=$('#dlTools').hidden=data.canInstall===false;
  $('#dlMessage').textContent=data.paused&&!data.busy&&data.phase!=='error'?(platform.mobile?'队列已暂停，点击“继续队列”恢复。':'队列已恢复，点击“继续队列”开始下载。'):data.message;
- if(!data.engine&&!data.busy&&data.phase==='idle')$('#dlMessage').textContent='首次使用请先安装引擎。';
+ if(!data.engine&&!data.busy&&data.phase==='idle'&&!data.toolsChecking)$('#dlMessage').textContent='请先安装或修复 yt-dlp 引擎。';
  $('#dlPath').textContent=data.folder;
  const progress=$('#dlBar');
  progress.hidden=!data.busy;
@@ -110,6 +109,7 @@ function renderDownloads(data){
  $('#dlStart').disabled=data.phase==='install'&&data.busy;
  $('#dlCancel').disabled=!data.busy||data.phase==='install';
  if(platform.mobile)$('#dlCancel').disabled=!data.active;
+ window.desktopUI?.downloads(data);
  let ref;
  try{ref=downloadRef()}catch{}
  const heights=ref&&data.key===ref.id&&(data.keySite??'ph')===ref.site&&Array.isArray(data.heights)?data.heights:[];
@@ -184,30 +184,33 @@ function renderCompletedFiles(data){
   if(!visible.length)$('#dlFiles').textContent=searchQ?'没有匹配的已下载文件':'暂无已完成的下载';
  }
  window.mobileDlUI?.sync?.({...data,files:visible});
+ window.desktopUI?.completedCount?.(visible.length);
 }
 async function dlRequest(op='status',job=null){
  clearTimeout(dlTimer);const seq=++dlGeneration;
  const args=new URLSearchParams({op});
+ const multi=platform.mobile||sites.ids.length>1;
  $('#dlError').textContent='';
  try{
-  if(platform.mobile&&op==='resume'){
+  if(op==='install'&&job?.tool)args.set('tool',job.tool);
+  if(multi&&op==='resume'){
    const state=await platform.downloads.request(new URLSearchParams({op:'status'}));
    if(state.error)throw Error(state.error);
    if(state.pending?.length&&state.pending.every(row=>!sites.allowed(row.site??'ph')))throw Error('请先启用暂停任务所属的来源');
   }
-  if(platform.mobile&&['start','probe','resume'].includes(op))args.set('enabledSites',enabledDownloadSites());
+  if(multi&&['start','probe','resume'].includes(op))args.set('enabledSites',enabledDownloadSites());
   if(op==='cancel'||op==='pause')args.set('token',job?.token||activeToken);
   if(['remove','play','delete'].includes(op))args.set('token',job.token);
   if(op==='deleteMany')args.set('tokens',job?.tokens||'');
   if(op==='start'||op==='probe'){
    const {site,id,uid}=downloadRef(job);
-   if(platform.mobile)args.set('site',site);
+   if(multi)args.set('site',site);
    const hidden=prefs.private||job?.private;
    if(hidden){
     jobTitles.delete(uid);
-    if(platform.mobile)args.set('private','1');
+    if(multi)args.set('private','1');
    }else if(currentItem&&assetKey(currentItem)===uid){
-    jobTitles.set(uid,currentItem.title);window.desktopUI?.rememberJob(id,currentItem);
+    jobTitles.set(uid,currentItem.title);window.desktopUI?.rememberJob(uid,currentItem);
    }
    args.set('id',id);
    args.set('quality',job?.limit||$('#dlQuality').value||prefs.quality);
@@ -219,7 +222,7 @@ async function dlRequest(op='status',job=null){
   renderDownloads(data);
   if(op==='start'){window.desktopUI?.added();window.mobileDlUI?.added?.()}
   if(op==='start'&&!data.paused)$('#dlMessage').textContent='已加入下载队列 · '+data.message;
-  if(data.busy&&downloadDialog.open)dlTimer=setTimeout(()=>dlRequest(),1000);
+  if((data.busy||data.toolsChecking)&&downloadDialog.open)dlTimer=setTimeout(()=>dlRequest(),data.toolsChecking?500:1000);
   return data;
  }catch(e){
   if(seq===dlGeneration&&lastBusy&&downloadDialog.open)dlTimer=setTimeout(()=>dlRequest(),2500);
@@ -255,7 +258,8 @@ function showDownloads(item=null){
   if(!prefs.private)jobTitles.set(assetKey(video),video.title);
  }else if(platform.mobile)$('#dlUrl').value='';
  window.mobileDlUI?.openTask(!!item);
- if(window.desktopUI)window.desktopUI.openDownloads();else downloadDialog.showModal();return dlRequest();
+ if(window.desktopUI){window.desktopUI.openDownloads();return dlRequest('inspect')}
+ downloadDialog.showModal();return dlRequest();
 }
 $('#downloadCenter').onclick=()=>showDownloads();
 $('#downloadVideo').onclick=()=>quickDownload(currentItem);
@@ -271,6 +275,7 @@ function renderQualityDefaults(){
 $('#dlInstall').onclick=()=>{
  if(window.confirm('从 yt-dlp 官方 GitHub 下载并校验 Windows 引擎？'))return dlRequest('install');
 };
-for(const [id,op] of Object.entries({dlResume:'resume',dlTools:'tools',dlRefresh:'status',dlProbe:'probe',dlStart:'start',dlCancel:'cancel',dlFolder:'folder'})){
+$('#dlRefresh').onclick=()=>dlRequest(window.desktopUI?'inspect':'status');
+for(const [id,op] of Object.entries({dlResume:'resume',dlTools:'tools',dlProbe:'probe',dlStart:'start',dlCancel:'cancel',dlFolder:'folder'})){
  $('#'+id).onclick=()=>dlRequest(op);
 }

@@ -8,22 +8,33 @@ using System.Text.RegularExpressions;
 static class Covers {
  const int MaxBytes=4*1024*1024;
  static readonly Semaphore slots=new Semaphore(6,6);
- static bool Allowed(Uri u){
-  if(u==null||!u.IsAbsoluteUri||u.Scheme!="https"||!u.IsDefaultPort||u.UserInfo!=""||u.AbsoluteUri.Length>4096)return false;
-  return Regex.IsMatch(u.Host,@"\A(?:[a-z0-9-]+\.)*(?:phncdn|phprcdn)\.com\z")||
-   ((u.Host=="www.pornhub.com"||u.Host=="pornhub.com")&&u.AbsolutePath.StartsWith("/pics/",StringComparison.Ordinal));
+ // Match the shared adapters' image-only routes. Keep the referer and redirect scope site-local.
+ static string Referer(Uri u){
+  if(u==null||!u.IsAbsoluteUri||u.Scheme!="https"||!u.IsDefaultPort||u.UserInfo!=""||u.AbsoluteUri.Length>4096)return null;
+  if(Regex.IsMatch(u.Host,@"\A(?:[a-z0-9-]+\.)*(?:phncdn|phprcdn)\.com\z")||
+   ((u.Host=="www.pornhub.com"||u.Host=="pornhub.com")&&u.AbsolutePath.StartsWith("/pics/",StringComparison.Ordinal)))return "https://www.pornhub.com/";
+  string path=u.AbsolutePath;
+  if(Regex.IsMatch(path,@"%(?:2f|5c|2e|25)",RegexOptions.IgnoreCase))return null;
+  if(u.Host.EndsWith(".eporner.com",StringComparison.Ordinal)&&path.StartsWith("/thumbs/",StringComparison.Ordinal))return "https://www.eporner.com/";
+  if(u.Host.EndsWith(".xvideos-cdn.com",StringComparison.Ordinal)&&
+     (path.StartsWith("/videos/thumbs",StringComparison.Ordinal)||
+      Regex.IsMatch(path,@"\A/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/[0-9]{1,3}/xv_[0-9]{1,3}_t\.jpg\z")))
+   return "https://www.xvideos.com/";
+  return null;
  }
+ static bool Allowed(Uri u){return Referer(u)!=null;}
  static byte[] Read(Uri url,out string type){
-  for(int i=0;i<3&&Allowed(url);i++){
+  string referer=Referer(url);
+  for(int i=0;i<3&&referer!=null;i++){
    var req=(HttpWebRequest)WebRequest.Create(url);
    req.Timeout=5500;req.ReadWriteTimeout=5000;req.AllowAutoRedirect=false;
    req.Accept="image/webp,image/jpeg,image/png,image/*;q=0.8";
-   req.Referer="https://www.pornhub.com/";
-   req.UserAgent="PGo/0.50.1";
+   req.Referer=referer;
+   req.UserAgent="PGo/0.54.4";
    using(var res=(HttpWebResponse)req.GetResponse()){
     if((int)res.StatusCode>=300&&(int)res.StatusCode<400){
      Uri next;
-     if(!Uri.TryCreate(url,res.Headers["Location"],out next)||!Allowed(next))throw new InvalidDataException();
+     if(!Uri.TryCreate(url,res.Headers["Location"],out next)||Referer(next)!=referer)throw new InvalidDataException();
      url=next;continue;
     }
     type=res.ContentType.Split(';')[0].Trim().ToLowerInvariant();
@@ -95,7 +106,13 @@ static class Covers {
   if(data!=null)output.Write(data,0,data.Length);
  }
  public static bool Test(){
-  return Allowed(new Uri("https://ei.phncdn.com/a.jpg?s=123"))&&!Allowed(new Uri("https://phncdn.com.example.com/a"))&&
+  return Referer(new Uri("https://thumbs.example.eporner.com/thumbs/a.jpg"))=="https://www.eporner.com/"&&
+   Referer(new Uri("https://thumb-cdn77.xvideos-cdn.com/videos/thumbs169/a.jpg"))=="https://www.xvideos.com/"&&
+   Allowed(new Uri("https://thumb.xvideos-cdn.com/aaaaaaaa-1234-5678-abcd-1234567890ab/3/xv_13_t.jpg"))&&
+   !Allowed(new Uri("https://example.eporner.com/video-abc/a/"))&&!Allowed(new Uri("https://www.eporner.com/thumbs/../api/v2/"))&&
+   !Allowed(new Uri("https://thumb.xvideos-cdn.com/videos/demo.mp4"))&&!Allowed(new Uri("https://untrustedxvideos-cdn.com/videos/thumbs/a.jpg"))&&
+   !Allowed(new Uri("https://thumb.xvideos-cdn.com:80/videos/thumbs/1.jpg"))&&
+   Allowed(new Uri("https://ei.phncdn.com/a.jpg?s=123"))&&!Allowed(new Uri("https://phncdn.com.example.com/a"))&&
    !Allowed(new Uri("https://www.pornhub.com/view_video.php"))&&!Allowed(new Uri("https://x@phncdn.com/"))&&
    !Allowed(new Uri("http://ei.phncdn.com/a"))&&!Allowed(new Uri("https://127.0.0.1/"));
  }

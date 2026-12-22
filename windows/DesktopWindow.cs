@@ -67,6 +67,10 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
   finally{if(infoPtr!=IntPtr.Zero)Marshal.FreeHGlobal(infoPtr);}
  }
  static IntPtr Loader(){
+  try{
+   var bundled=MpvRuntime.WebViewLoader();
+   if(bundled!=IntPtr.Zero)return bundled;
+  }catch{ /* Retain the verified system loader fallback. */ }
   var pins=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase){
    "CA0C39FD59FDEB1A77897245262FEF4BCC355AA7969B4272DCE8B8B7A72E8DF5",
    "585F89C90887782E28730F4E8A282A8726ED4722438ED62BF53EF12E4189E968"
@@ -88,6 +92,10 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
   return IntPtr.Zero;
  }
  IntPtr controller,view;
+ internal MpvSession Player;
+ internal bool FullVideo;
+ internal int VideoMargin{get{return FullVideo||WindowState==FormWindowState.Maximized?0:5;}}
+ bool releasing;
  readonly string address;
  readonly Timer timer=new Timer{Interval=16000};
  readonly Label status=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,Text="PGo   ·   正在启动…",ForeColor=Color.White};
@@ -126,10 +134,25 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
    }
    tray.Visible=true;Hide();e.Cancel=true;
   }
+  if(!e.Cancel&&Player!=null){
+   // mpv owns a video thread which can send window messages during shutdown.
+   // Keep pumping those messages until its child HWND has been destroyed.
+   e.Cancel=true;
+   if(!releasing){
+    releasing=true;
+    var player=Player;
+    System.Threading.ThreadPool.QueueUserWorkItem(_=>{
+     try{player.Dispose();}
+     finally{
+      try{BeginInvoke(new Action(()=>{Player=null;exit=true;Close();}));}catch(InvalidOperationException){}
+     }
+    });
+   }
+  }
   base.OnFormClosing(e);
  }
  protected override void WndProc(ref Message m){
-  if(m.Msg==0x84&&WindowState==FormWindowState.Normal){
+  if(m.Msg==0x84&&!FullVideo&&WindowState==FormWindowState.Normal){
    Point p=PointToClient(Cursor.Position);
    bool left=p.X<6,right=p.X>=ClientSize.Width-6,top=p.Y<6,bottom=p.Y>=ClientSize.Height-6;
    int hit=top?(left?13:right?14:12):bottom?(left?16:right?17:15):left?10:right?11:0;
@@ -139,7 +162,8 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
  }
  public DesktopWindow(string url,bool test,bool inlineTest){
   address=url;smoke=test;inline=inlineTest;
-  Text="PGo 0.50.1 · Windows";BackColor=Color.FromArgb(15,16,20);
+  if(smoke)timer.Interval=60000;
+  Text="PGo 0.54.4 · Windows";BackColor=Color.FromArgb(15,16,20);
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   FormBorderStyle=FormBorderStyle.None;
   var area=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -190,7 +214,9 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
    if(inline)Marshal.ThrowExceptionForHR(Method<Navigate>(view,6)(view,"<script>location.replace('"+address+"')</script>"));
    else {
     Listen(34,typeof(Received));
-    Marshal.ThrowExceptionForHR(Method<Navigate>(view,6)(view,PGo.Page(address)));
+    Player=new MpvSession(address,new MpvSurface(this),smoke);
+    // Navigate to this instance's loopback document. NavigateToString leaves Web Crypto unavailable.
+    Marshal.ThrowExceptionForHR(Method<Navigate>(view,5)(view,address));
    }
   }catch(Exception ex){Trace(ex.ToString());Fail();}return 0;
  }
@@ -201,13 +227,14 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
  static void External(string url){
   Uri u;
   if(Uri.TryCreate(url,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.IsDefaultPort&&u.UserInfo==""&&
-    (u.Host=="pornhub.com"||u.Host.EndsWith(".pornhub.com",StringComparison.OrdinalIgnoreCase)))
+    (u.Host=="pornhub.com"||u.Host.EndsWith(".pornhub.com",StringComparison.OrdinalIgnoreCase)||
+     u.Host=="www.eporner.com"||u.Host=="www.xvideos.com"))
    Process.Start(new ProcessStartInfo(u.AbsoluteUri){UseShellExecute=true});
  }
  int Navigation.Invoke(IntPtr sender,IntPtr args){
   try{
    string url=UriOf(args);
-   if(!navigated&&(url.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase)||url=="about:blank")){
+   if(!navigated&&(inline?(url.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase)||url=="about:blank"):url==address)){
     navigated=true;return 0;
    }
    if(inline&&url==address){
@@ -221,7 +248,7 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
   try{
    if(!navigated||sender==IntPtr.Zero)return 0;
    string origin=UriOf(args);
-   if(origin!="about:blank"&&!origin.StartsWith("data:text/html",StringComparison.OrdinalIgnoreCase))return 0;
+   if(origin!=address)return 0;
    IntPtr p;
    Marshal.ThrowExceptionForHR(Method<ReadPtr>(args,5)(args,out p));
    string input;
@@ -249,10 +276,10 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
  int Popup.Invoke(IntPtr sender,IntPtr args){
   try{Method<SetInt>(args,6)(args,1);External(UriOf(args));}catch{}return 0;
  }
- void ResizeView(){
+ internal void ResizeView(){
   if(controller!=IntPtr.Zero&&WindowState!=FormWindowState.Minimized)
   {
-   int edge=WindowState==FormWindowState.Maximized?0:5;
+   int edge=VideoMargin;
    Method<SetBoundsNative>(controller,6)(controller,new Rect{left=edge,top=edge,right=ClientSize.Width-edge,bottom=ClientSize.Height-edge});
   }
  }

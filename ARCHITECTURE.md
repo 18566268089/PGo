@@ -1,4 +1,48 @@
-# PGo Windows 0.50.1 / Android 0.50.1
+# PGo Windows 0.54.4 / Android 0.54.4
+
+## 双端无限滚动（0.54.4）
+
+`shared/style.css` 允许浏览器用可见卡片保持滚动位置，排除列表末尾的加载提示、分页栏和页脚。追加期间用户仍可滚动，响应返回后不会强制回到请求开始时的位置。
+
+`shared/browse.js` 在 XV 搜索和分类启用本地排序时，只对自动追加的新一页排序并放在列表末尾。用户主动切换排序时仍对全部已加载内容排序，选择「站点顺序」可恢复各页原顺序。
+
+## Windows 全片进度条和 PH 分段流定位（0.54.3）
+
+Windows 三站播放器使用同一条全片进度条。有列表时长时，首帧出现前就能选定位置。缺少时长时，等待同站同视频的详情、媒体元数据或点播清单。清单时长只累计主视频轨。顺序流读到末尾前，已缓冲片段的长度不能用作总片长。手动定位优先于历史断点，切换播放源时保留最新目标和暂停状态。
+
+PH 的 MP4 直放不可用时，先查页面已声明的公开 HLS 点播清单，再查 yt-dlp 返回的清单。两组分别最多尝试 4 项，主清单不可用时也可使用明确包含音视频的媒体清单。普通模式只在本机内存中短暂保留地址，隐私模式不复用。
+
+若清单不可用，`windows/PortalMedia.cs` 从同次解析结果中检查可独立请求的合流分片。`windows/NativeStream.cs` 用每段已知时长和站内地址在内存重建点播清单，支持 TS 和含初始化段的 fMP4。播放器只能请求当前会话的本机资源。缺段、未知时长、分轨、加密或跨站资源不参与重建。没有可用索引时继续尝试备用 MP4，最后才使用 FFmpeg 顺序转封装。
+
+如果 PH 的 MP4 已经开始播放，但不支持按字节定位，首次拖出缓存区时后台查找可定位的清单、分片或可按字节读取的备用文件。查找期间保留原播放器，若目标已缓冲则直接使用。切换成功后自动定位到用户最后选择的位置。诊断中的「HLS · 本地重建索引」表示该次播放由程序按分片时长生成了时间索引。
+
+三站的 HLS 支持独立片段和单文件字节区间。对于 `EXT-X-BYTERANGE` 和带区间的 `EXT-X-MAP`，宿主把每段映射为独立的回环资源，核对上游 206 响应、起止字节和文件长度后，只发送请求区间内的数据。
+
+若上游只能从头顺序发送，且没有其他可定位的来源，`windows/MpvSession.cs` 使用 libmpv 的内存缓存区间。区间内直接定位，向前超出缓存则等新片段到达，向后超出缓存时重新打开当前流。定位期间保留用户的暂停状态。拖动时预览目标时间，松开只提交一次跳转，轮询结果不能把滑块拉回旧位置。
+
+## Windows 三站原生播放器和环境检测（0.54.0）
+
+Windows 桌面窗口在 WebView2 旁边放置原生视频子窗口。三站的在线视频优先由 libmpv 解码。页面只负责交互、进度和布局，按站点与视频编号向宿主发命令。宿主生成指向本进程的回环地址，不接受页面指定的文件路径、媒体 URL 或任意播放器命令。
+
+- `windows/MpvSurface.cs` 用视口比例换算视频位置，滚动时裁剪并避开顶栏，弹窗出现时隐藏画面。双击切换全屏，单击暂停或播放。小窗在应用内显示。
+- `windows/MpvSession.cs` 和 `windows/MpvApi.cs` 使用 libmpv 的客户端 API。会话编号、命令序号与播放条目 ID 分别防止旧请求、乱序响应和上一条结束事件干扰当前播放。播放器尝试硬件解码，可回退软件解码。
+- `windows/playback.js` 复用进度、倍速、队列、沉浸和下一条预热。诊断分别标记 libmpv、HTML5 和官方嵌入页，首帧报告包括解码方式、媒体类型和耗时。Edge 兼容窗口没有原生窗口桥接，保留 HTML5 播放。
+- 三站先尝试 MP4，随后尝试公开且未加密的 HLS 点播。由 `windows/NativeStream.cs` 核对列表和分片来源，重写为短期回环路径。关闭、禁用来源或超时后清理。直播和带密钥的清单不支持。下载范围没有随 HLS 播放扩展。
+- 「下载管理 → 环境检测」按需检测 yt-dlp、FFmpeg、ffprobe 和 libmpv。工具缺失时可安装或修复。外部安装包核对发布方 SHA-256 后，在临时目录测试版本再替换。FFmpeg 与 ffprobe 必须在同一目录。工具路径优先使用本机 PGo 的 Tools 目录。
+
+首次构建由 `prepare-win-runtime.ps1` 获取 [mpv 0.42.0 的 Windows x64 LGPL 开发包](https://github.com/mpv-player/mpv/releases/tag/v0.42.0) 和 [Microsoft.Web.WebView2 1.0.3124.44](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3124.44)，以后复用经 SHA-256 核对的构建缓存。EXE 嵌入原始 libmpv ZIP 和微软 x64 加载器。运行时从包中释放相应 DLL 和许可文件至 `%LOCALAPPDATA%\PGo\Runtime\mpv-0.42.0-x64`。工具修复无需重新下载 libmpv。内核升级需同步更新安装包与 DLL 的固定摘要。
+
+## EP 和 XV 的默认首页与署名缓存（0.53.0）
+
+默认在冷启动和切站时打开「为你推荐」。本次运行已浏览过该站推荐页时恢复其内容和滚动位置。普通首页仍可手动选择，隐私模式打开普通首页。PH 继续沿用原有逻辑。
+
+`shared/work-cache.js` 将作者和频道的已核实作品信息保存在本机独立加密文件，Windows 使用 DPAPI，Android 使用 Keystore 和 AtomicFile。缓存按站点、角色和账号 ID 或主页路径区分，最多 128 位、合计 4 MB。达到上限时先淘汰旧记录。缓存不含视频文件，不参与备份或同步，不占个人资料额度。隐私模式暂停核对。取消关注时移除对应作者缓存，设置中可单独清空署名作品缓存。
+
+用户在作者或频道页点击「站内搜索…并核对全部署名」后，两端共用 `android/site-follows.js` 逐页检查当前站点的搜索结果。搜索词来自按钮显示的公开主页路径，不使用本机备注。普通主页分页、出演者查询和关注动态仍各自独立。
+
+每次只查一页，间隔 700 毫秒。核对时按站点、角色及账号 ID 或主页路径匹配，按视频标识去重。单页没有匹配作品时仍会继续。已加载的卡片留在原位，新结果追加在列表末尾。到达末页、收到重复页或达到接口的 999 页上限时停止，页面分别提示原因。搜索结果受平台公开署名和分页范围限制。
+
+首次站内核对由用户主动发起。以后进入同一作者主页时先展示已缓存的作品，再读取主页最新列表。搜索范围相同时自动从站内搜索第一页检查增量。比对前一次搜索首页的视频编号，遇到重叠区或末页就停。中途失败时保留上一次完成的检查位置，未完成的首次核对可在下次进入时续查。离开页面时取消请求，后台或锁屏时暂停。站点重排、迟补署名等情况可能使较早的作品落在检查范围外，可手动重新核对全部署名。
 
 从 0.48.1 起，Android 正式包与站点测试包只支持 ARM64（`arm64-v8a`）。构建脚本只提取 ARM64 运行库，Gradle 过滤其他架构，签名前校验 APK 内的原生库。保留原有包名、签名和 `dist/` 文件名格式。
 
@@ -8,7 +52,7 @@ Windows 专用界面由 windows/desktop.js 和 desktop.css 组合共享控件。
 
 Android 通过 Logo 打开站点选择器。shared/portal.js 保存各站首页位置、筛选和搜索推荐记录，切换时中止浏览请求并校验切换序号。PH 沿用备份顶层字段，其余来源使用 siteData。本机偏好 activeSite 和 enabledSites 不参与同步。详见 [隔离决策](design/adr/003-isolation.md)。
 
-shared/modules.json 定义共享脚本顺序，bundle.ps1 与 tests.cjs 共用。Android 注册 ph、eporner 和 xv，-SiteTest 另注册离线样例。Windows 只注册 ph。shared/sites/ph.js 处理站内链接、视频、首页与搜索、分类、详情、封面和能力声明。ph-profiles.js 负责周榜与作者主页，ph-credits.js 区分上传者和出演者。界面通过注册表获取能力，网络请求沿用 platform.feed，显式附带 site=ph。Android Feed.address 与 Windows Api 兼容不带站点的旧请求，拒绝显式未知来源。收藏、历史、队列和关注使用 v2 格式。
+shared/modules.json 定义共享脚本顺序，bundle.ps1 与 tests.cjs 共用。0.51.0 起 Windows 和 Android 都注册 ph、eporner 和 xv，Android -SiteTest 另注册离线样例。shared/sites/ph.js 处理 PH 站内链接、视频、首页与搜索、分类、详情、封面和能力声明。ph-profiles.js 负责周榜与作者主页，ph-credits.js 区分上传者和出演者。界面通过注册表获取能力，platform.feed 携带站点标识，两个宿主兼容省略站点的旧 PH 请求，拒绝未知来源。收藏、历史、队列和关注使用 v2 格式。
 
 ## Android 作者主页与关注动态（S11）
 
@@ -128,9 +172,17 @@ shared/credits.js 负责识别上传者，shared/covers.js 统一调度封面请
 
 使用 PowerShell 7 运行 ./build.ps1。依赖 .NET Framework 4.x 的 csc、Node.js。构建前运行前端测试，编译后运行 dist/PGo.exe --test。--integration-test 通过真实 WebView2 加载界面和模拟状态，检查首页、播放、作者、下载及设置交互，不访问远端。--edge 可单独使用兼容模式。
 
-windows/DesktopWindow.cs 使用 WebView2 原生 COM。优先查找 EXE 同目录的 Microsoft WebView2Loader.dll，其次检测本机 OneDrive 安装目录。仅加载已核对 SHA-256 的 x64 1.0.3124.44 文件。未随包分发加载器。加载失败时使用 Edge 应用窗口。正式分发前需要接入官方 SDK 并打包经许可的加载器。
+windows/DesktopWindow.cs 使用 WebView2 原生 COM。首选随包校验的 WebView2Loader.dll，失败后尝试 EXE 目录及本机 OneDrive 目录中的可信加载器。系统还需要 WebView2 运行时，初始化失败时使用 Edge 兼容窗口。
 
-内嵌窗口直接载入 HTML，主文档通过 windows/Bridge.cs 调用原生服务。本地文件和在线播放均通过随机路径的回环服务传输。windows/OnlineVideo.cs 优先解析公开 MP4 并转发范围请求，windows/playback.js 使用内置视频控件播放。分段流会尝试用 yt-dlp 和 FFmpeg 通过管道转封装，需要本机安装这两个工具且来源有可合并播放的音视频格式。该模式可能无法跳转和续播。只有手动选择网页播放时才打开嵌入页。兼容模式保留原 HTTP 接口。DPAPI 数据文件沿用原路径与格式。WebView2 的网站会话独立于 Edge。下载仍使用 Windows 外部工具，关闭窗口后会继续执行当前队列。
+内嵌窗口通过 127.0.0.1 上的临时端口和随机路径加载打包的 HTML，让 WebView2 能使用 Web Crypto 加密同步数据和备份。初始导航与原生消息来源必须匹配本次启动的完整地址。内嵌模式的 HTTP 服务仅提供该文档和媒体，主文档通过 windows/Bridge.cs 调用原生服务。Edge 兼容模式保留回环 HTTP 接口。两条路径共用 windows/PortalFeed.cs 校验 EP 和 XV 各类请求并构造站内地址。下载任务使用 DPAPI 保存，WebView2 的网站会话独立于 Edge。
+
+### S12 桌面三站接入
+
+- 左上角 Logo 切站。站点启用和连接检测在「设置 → 站点管理」。windows/desktop.js 复用 shared/portal.js，切站恢复独立的首页、筛选与滚动位置，保留小窗，沉浸浏览需先退出。关闭站点保留个人列表。共享推荐与备份按站点区分记录，局域网同步不传设备偏好和本地下载任务。
+- windows/site-follows.js 提供桌面关注面板和目录入口。两端由 bundle.ps1 装载 android/site-follows.js 和 android/follow-updates.js 的署名、作品、分页与动态检查逻辑。EP、XV 只认明确署名，分开记录同名作者。关注更新检查按站点选择，隐私模式下停止。
+- EP 先核对视频详情。EP 和 XV 的 windows/PortalMedia.cs 使用本机 yt-dlp 查找公开、无保护且站内 HTTPS 的媒体。缺引擎或内置播放失败时回退官方嵌入页，可能需要再次点击播放。
+- 下载中心可安装或更新 yt-dlp、FFmpeg 和 ffprobe。Windows 包不内嵌这些外部工具。EP 和 XV 下载不处理仅分段流的资源，已有文件须通过范围响应、长度和强 ETag 核对才能续传。请遵守各站许可，参阅 [引擎使用边界](design/adr/004-android-downloads.md)。
+- 执行 `./build.ps1 -IntegrationTest` 可在替换正式包之前运行 WebView2 集成测试。使用合成数据、隔离的测试目录和本地视频。另可执行 `node research/multisite/windows-follows.test.cjs --release` 核对 EXE 内嵌页面。验收范围见 [S12 清单](design/PGo-v0510-S12-Windows-Checklist.md)。
 
 ## Android
 

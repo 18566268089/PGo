@@ -465,6 +465,7 @@ function createXvSite(){
  async function list(a,signal,trace=[],scope=null){
   const kind=scope?.person?'publisher':a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'fresh':a.sort==='featured'?'best':'home';
   const page=a.page||1;
+  if(kind==='search'&&a.checkCredits)scope={live:personRequest(page,signal)};
   if(!sites.allowed(id)||signal?.aborted)throw Error('XV 已停用或请求已取消');
   const params=new URLSearchParams({site:id,kind,page,value:a.value||a.q||''});
   if(scope){
@@ -506,7 +507,7 @@ function createXvSite(){
   if(signal?.aborted||prefs.private||!sites.allowed(id)||sites.get&&sites.get().id!==id)throw new DOMException('已取消','AbortError');
   return sites.capture?.()||(()=>true);
  }
- async function publisherPage(person,page=1,signal,trace=[],{listingOnly=false}={}){
+ async function publisherPage(person,page=1,signal,trace=[],{listingOnly=false,onSearch}={}){
   const live=personRequest(page,signal);
   const f=person?.site===id&&normalizeSiteFollow({...person,links:undefined});
   if(!f)throw Error('XV 主页身份无效');
@@ -538,6 +539,7 @@ function createXvSite(){
    if(signal?.aborted||!live()||prefs.private)throw new DOMException('已取消','AbortError');
    const slug=f.profile.split('/').pop();
    const data=await list({page,q:slug},signal,trace,{live});
+   onSearch?.(slug,data);
    items=normalize(data).filter(match);
    hasMore=data.hasMore&&page<999;
   }

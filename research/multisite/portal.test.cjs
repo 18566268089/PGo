@@ -7,7 +7,10 @@ const release=process.argv.includes('--release');
 const source=release&&!process.argv.includes('--source')?fs.readFileSync('build/generated/pgo/index.html','utf8'):execFileSync('pwsh',['-NoProfile','-Command','[Console]::OutputEncoding=[Text.Encoding]::UTF8; . ./bundle.ps1; Get-PGoPage Android'+(release?'':' -SiteTest')],{encoding:'utf8',maxBuffer:3000000});
 function mockPlatform(){
  window.media=[];window.jobs=[];window.calls=[];window.lag=null;window.results=[];
- window.xvCalls=[];return {copyDiagnostic:async report=>{window.copiedReport=report;return {copied:true}},xvBrowse:async args=>{xvCalls.push(args);return {opened:true}},heartbeat(){},mobile:true,name:'Android test',read:async()=>({revision:'0',data:{prefs:{epChecked:0,enabledSites:['ph','sample'],activeSite:'missing',infinite:false,mode:'all'},saveSearch:true}}),
+ const start=location.search.slice(1);
+ if(start)window.rankedRows=Array.from({length:20},(_,i)=>'cold'+(100+i));
+ const prefs={epChecked:start?Date.now():0,enabledSites:start?['ph','eporner','xv']:['ph','sample'],activeSite:start||'missing',infinite:false,mode:'all'};
+ window.xvCalls=[];return {copyDiagnostic:async report=>{window.copiedReport=report;return {copied:true}},xvBrowse:async args=>{xvCalls.push(args);return {opened:true}},heartbeat(){},mobile:true,name:'Android test',read:async()=>({revision:'0',data:{prefs,saveSearch:true}}),
  save:async(r,data)=>{window.last=JSON.parse(data);return {revision:'1'}},playback:async a=>{
   media.push(a);
   if(window.forcePortalFallback&&a.action==='open'&&['xv','eporner'].includes(a.site))return {error:'offline'};
@@ -76,7 +79,7 @@ function mockPlatform(){
     if(a.kind==='performers')return {page:Number(a.page),total_pages:1,pornstars:actors};
     if(a.kind==='detail')return {...v,pornstars:actors};
     if(a.kind==='list'){
-     const id=a.page==='2'?'more123':'same123';
+     const id=a.page==='2'&&window.followFixtures!=='rank'?'more123':'same123';
      return {page:Number(a.page),total_pages:2,videos:[{...v,id,url:'https://www.eporner.com/video-'+id+'/demo/',embed:'https://www.eporner.com/embed/'+id+'/',pornstars:actors},{...v,id:'unrelated',url:'https://www.eporner.com/video-unrelated/demo/',embed:'https://www.eporner.com/embed/unrelated/',pornstars:[{...actors[0],id:77}]}]};
     }
    }
@@ -96,8 +99,33 @@ async function test(release){
  const ok=(b,name)=>{if(!b)throw Error(name);results.push(name)};
  const click=s=>{const el=document.querySelector(s);if(!el)throw Error('missing '+s);el.click()};
  const choose=id=>{click('#siteBrand');click('#sourceSheet [data-site="'+id+'"]')};
+ const ranked=id=>sites.get().id===id&&section==='forYou'&&personalized&&homeCache?.batch&&
+  $('#mobileTabs .chosen')===$('#mobileTabs button:first-child')&&!$('#mobileTabs .chosen').disabled;
  await wait();
  if(window.testResult?.startsWith('FAIL'))return;
+ if(location.search){
+  const site=location.search.slice(1),other=site==='eporner'?'xv':'eporner';
+  ok(ranked(site)&&grid.children.length&&!!$('#grid .reason'),'cold start ranked '+site);
+  ok(calls.length<=3&&calls.every(c=>c.site===site),'no extra ordinary startup fetch');
+  const cached=homeCache;
+  window.scrollTo(0,260);await wait();
+  const y=scrollY;
+  ok(y>0,'scrolled ranked feed');
+  click('#mobileTabs button:nth-child(3)');await wait();
+  ok(!personalized&&section==='discover'&&grid.children.length&&!homeCache.batch,'manual ordinary home');
+  choose(other);await wait();ok(ranked(other),'switch selects ranked '+other);
+  const before=calls.length;
+  choose(site);await wait();
+  ok(ranked(site)&&grid.children.length&&homeCache===cached&&calls.length===before,'switch from ordinary restores recommendations');
+  ok(Math.abs(scrollY-y)<3,'ranked scroll independent of ordinary tab '+scrollY+'/'+y);
+  click('#privacy');await wait();
+  const prior=calls.length;
+  choose(other);await wait();
+  ok(sites.get().id===other&&prefs.private&&!personalized&&!homeCache.batch&&$('#mobileTabs button').disabled&&
+   calls.length===prior+1&&calls.at(-1).site===other,'private switch skips ranking');
+  if(!window.testResult)window.testResult='PASS width='+innerWidth+' | '+results.join(' | ');
+  return;
+ }
  ok(sites.get().id==='ph'&&grid.children.length>0,'startup fallback '+sites.get().id+' '+calls.length+' '+$('#disk')?.textContent+' '+note?.textContent);
  results.push('width='+innerWidth);ok($('#mobileTop').scrollWidth<=$('#mobileTop').clientWidth+1,'home width');
  const siteBox=$('#siteBrand').getBoundingClientRect();
@@ -105,11 +133,13 @@ async function test(release){
  const icon=$('#copyHomeDiagnostic'),searchBtn=$('#catSearchBtn');
  ok(icon.offsetWidth>=32&&icon.nextElementSibling===searchBtn&&icon.getBoundingClientRect().right<=searchBtn.getBoundingClientRect().left+1,'copy icon left of search');
  click('#copyHomeDiagnostic');await wait();
- ok(window.copiedReport.includes('PH')&&window.copiedReport.includes('列表耗时')&&window.copiedReport.includes('最近嵌入页'),'PH full diagnostic');
+ ok(window.copiedReport.includes('PH')&&window.copiedReport.includes('列表耗时')&&window.copiedReport.includes('最近播放 未打开'),'PH full diagnostic');
  if(release){
   ok(!sites.ids.includes('sample')&&sites.allowed('xv'),'release sources');
   ok(jobs.find(j=>j.op==='sites')?.enabledSites==='ph,xv','download site initialization from saved prefs');
   choose('xv');await wait();
+  ok(ranked('xv')&&!!$('#grid .reason'),'XV switch opens ranked tab');
+  click('#mobileTabs button:nth-child(3)');await wait();
   ok(!xvCalls.length&&calls.at(-1).kind==='home','XV auto feed');
   const warmed=media.findLast(m=>m.action==='prime');
   ok(warmed?.site==='xv'&&warmed.enabledSites.includes('xv')&&!warmed.private&&!media.some(m=>m.action==='open'||m.action==='preload'),'XV prime without grid prefetch');
@@ -265,7 +295,15 @@ async function test(release){
   ok(grid.children.length===3&&note.textContent.includes('保留'),'XV failed refresh retains pages');
   window.authorFail=false;click('.siteWorksMore');await wait();
   ok(workIds()==='remote01,s002','XV retry replaces old pages');
-  window.signedSearch={site:'xv',html:xvCard('match123',xvAuthor('/profiles/demo-one'))+xvCard('wrong123',xvAuthor('/profiles/other'))+xvCard('unsigned123','Sample uploader')};
+  // Resolve a request after the user has paused, even if its signal was aborted.
+  let releaseSigned;
+  window.signedSearch=new Promise(resolve=>{releaseSigned=resolve});
+  click('.siteFindPublished');await wait();
+  ok(calls.at(-1).value==='demo one'&&$('.siteFindPublished').textContent.includes('暂停'),'XV in-flight signed search can pause');
+  click('.siteFindPublished');await wait();
+  releaseSigned({site:'xv',html:xvCard('late123',xvAuthor('/profiles/demo-one'))});await wait();
+  ok(workIds()==='remote01,s002'&&$('.siteFindPublished').textContent.includes('继续'),'XV paused lookup rejects late results');
+  window.signedSearch={site:'xv',html:xvCard('match123',xvAuthor('/profiles/demo-one'))+xvCard('wrong123',xvAuthor('/profiles/other'))+xvCard('unsigned123','Sample uploader')+'<div class="pagination"><a>1</a></div>'};
   click('.siteFindPublished');await wait();
   ok(calls.at(-1).value==='demo one'&&workIds()==='match123,remote01,s002','XV user search requires matching publisher, not name');
   window.signedSearch={error:'XV HTTP 503'};click('.siteFindPublished');await wait();
@@ -427,7 +465,10 @@ async function test(release){
   window.mobileBack();await wait();window.signedSearch=null;
   click('#dock button:first-child');await wait();
   window.followFixtures=true;portal.setEnabled('eporner',true);await wait();
+  window.rankedRows=['epstart'];
   choose('eporner');await wait();
+  window.rankedRows=null;
+  ok(ranked('eporner')&&!!$('#grid .reason'),'EP switch opens ranked tab');
   const epIds=()=>[...grid.children].map(t=>t._pgoItem.siteId).join(',');
   const epPages=since=>calls.slice(since).filter(a=>a.site==='eporner'&&a.kind==='list').map(a=>a.page).join(',');
   window.epBatches=[['v001','v002'],['v002','v003'],['v003','v001'],['v001','v004'],['v002','v005'],['v001','v004','v006'],null,['v008']];
@@ -438,6 +479,10 @@ async function test(release){
   await pullBatch();
   ok(page===4&&epIds()==='v004'&&epPages(epStart)==='2,3,4'&&listTrace.some(t=>t.includes('EP 换一批')),'EP skips fully repeated page');
   choose('ph');await wait();choose('eporner');await wait();
+  ok(ranked('eporner'),'EP ordinary home does not override ranked default on switch');
+  const beforeRestore=calls.length;
+  click('#mobileTabs button:nth-child(3)');await wait();
+  ok(!personalized&&page===4&&epIds()==='v004'&&calls.length===beforeRestore,'EP manual ordinary tab restores previous page without requery');
   click('#next');await wait();
   ok(page===5&&epIds()==='v005','EP next after switch preserves seen');
   prefs.infinite=true;await pgoInfinite.more();prefs.infinite=false;
@@ -515,10 +560,25 @@ async function test(release){
   click('.siteWorksMore');await wait();
   ok(workIds()==='remotep1,remotep2,same123'&&calls.at(-1).path==='2/','EP author page 2');
   window.epProfiles=null;
-  window.signedSearch={page:1,total_pages:1,videos:['my-site','someone-else'].map((name,i)=>({url:'https://www.eporner.com/video-proof'+i+'/demo/',id:'proof'+i,title:'Demo',uploader:{url:'/profile/'+name+'/',name:'EP Studio'}}))};
+  const proof=(name,i)=>({url:'https://www.eporner.com/video-proof'+i+'/demo/',id:'proof'+i,title:'Demo',uploader:{url:'/profile/'+name+'/',name:'EP Studio'}});
+  const searchStart=calls.length;
+  const signedPages=()=>calls.slice(searchStart).filter(a=>a.site==='eporner'&&a.kind==='list'&&a.value==='my site').map(a=>a.page).join(',');
+  window.signedSearch={page:1,total_pages:2,videos:['my-site','someone-else'].map(proof)};
   click('.siteFindPublished');await wait();
   ok(calls.at(-1).value==='my site'&&workIds()==='proof0,remotep1,remotep2,same123','EP user search excludes namesake and cast-only candidates');
-  window.signedSearch=null;window.mobileBack();await wait();click('.siteClose');
+  window.signedSearch={error:'EP HTTP 502'};
+  for(let n=0;n<35&&!$('.siteFindPublished').textContent.includes('重试');n++)await wait();
+  ok(signedPages()==='1,2'&&$('.siteFindPublished').textContent.includes('重试')&&workIds()==='proof0,remotep1,remotep2,same123','EP automatic second page failure retains verified works');
+  window.signedSearch={page:2,total_pages:2,videos:[proof('my-site',2)]};
+  click('.siteFindPublished');await wait();
+  ok(signedPages()==='1,2,2'&&$('.siteFindPublished').textContent.includes('重新')&&workIds()==='proof0,proof2,remotep1,remotep2,same123','EP retries failed page only and completes');
+  window.signedSearch=new Promise(resolve=>{releaseSigned=resolve});
+  click('.siteFindPublished');await wait();
+  ok(signedPages()==='1,2,2,1','EP restart begins on page one');
+  window.mobileBack();await wait();
+  releaseSigned({page:1,total_pages:2,videos:[proof('my-site',3)]});await wait();
+  ok($('#siteFollowSheet .siteDirectory')&&!listCache.all.some(item=>item.siteId==='proof3')&&!workIds().includes('proof3'),'EP directory ignores late signed results after leaving profile');
+  window.signedSearch=null;click('.siteClose');
   window.epPublisherFixture=false;
   await load('',1,'weekly');await wait();await hub();
   ok(following.length===0&&followingBySite.xv.length===1,'EP XV shelf isolation');
@@ -566,18 +626,22 @@ async function test(release){
   ok(xvCalls.at(-1).allowFollow===false,'private XV browser hides follow');
   click('#privacy');await wait();click('#dock button:first-child');await wait();choose('ph');await wait();
   ok(sites.get().id==='ph','PH return');
+  // Keep the upcoming affinity fixtures unseen until the explicit ranking request.
+  window.rankedRows=['xvstart'];choose('xv');await wait();window.rankedRows=null;
   window.xvFixture=[
    xvCard('a100',xvAuthor('/profiles/other','Lake')).replace('>Title<','>Lake<'),
    xvCard('a101',xvAuthor('/profiles/shared','Tree')).replace('>Title<','>Birch<'),
    xvCard('a102',xvAuthor('/profiles/shared','Tree')).replace('>Title<','>Pine<')
   ].join('');
-  choose('xv');await wait();await load('',1,'weekly');await wait();
+  await load('',1,'weekly');await wait();
   ok(!$('#mobileTabs button').hidden&&!$('#verticalEntry').hidden,'XV recommendation and vertical entries');
   click('#grid .tile:nth-child(3) .card');await wait();
   ok(!$('#likeNow').hidden&&!$('#showRelated').hidden&&$('#related .tile')?._pgoItem?.siteId==='a101'&&$('#related').children.length===1,'XV publisher related excludes self');
   click('#likeNow');await wait();ok(pgoRecs.isLiked(currentItem.page),'XV likes on playback');
   stopPlayback();await wait();const beforeRank=calls.length;
+  window.signedSearch={site:'xv',html:window.xvFixture};
   click('#mobileTabs button:first-child');await wait();
+  window.signedSearch=null;
   const xvRankCalls=calls.slice(beforeRank),similar=[...grid.children].find(t=>t._pgoItem.siteId==='a101');
   ok(personalized&&homeCache?.batch&&similar?.querySelector('.reason')?.textContent&&!epIds().includes('a102')
    &&xvRankCalls.some(c=>c.kind==='search')&&xvRankCalls.every(c=>c.site==='xv'&&['home','best','fresh','search'].includes(c.kind)),
@@ -585,7 +649,11 @@ async function test(release){
   similar.querySelector('.cardMore').click();click('#cardMenu .nope');await wait();
   await load('',1,'weekly');
   ok(grid.children.length===2&&![...grid.children].some(t=>t._pgoItem.siteId==='a101'),'XV dislike persists across reload');
-  window.xvFixture=null;choose('eporner');await wait();await load('',1,'weekly');await wait();
+  window.xvFixture=null;window.rankedRows=['epstart2'];choose('eporner');await wait();window.rankedRows=null;
+  // All recommendation lanes return the same pair of actor identities here,
+  // independent of the exploration page advanced by the initial ranked batch.
+  window.followFixtures='rank';
+  await load('',1,'weekly');await wait();
   ok(!pgoRecs.likedCount()&&!pgoRecs.snapshot().length,'EP feedback independent from XV');
   const beforeEpRank=calls.length;
   click('#mobileTabs button:first-child');await wait();
@@ -606,6 +674,8 @@ async function test(release){
   ok(pgoRecs.likedCount()===1&&pgoRecs.snapshot().length===1,'XV restores feedback');
   ok(!pgoRecs.getBlocks().profiles.length,'EP block excludes XV');
   choose('eporner');await wait();ok(pgoRecs.getBlocks().profiles[0]===blockedProfile,'EP block restore');
+  click('#mobileTabs button:nth-child(3)');await wait();
+  ok(!personalized&&grid.children.length===1&&grid.firstElementChild._pgoItem.siteId==='unrelated','block applies on ordinary EP tab');
   pgoRecs.removeBlock('profiles',blockedProfile);refreshHome();
   ok(grid.children.length===2,'EP unblocking restores matches');
   // All routes in a turn deliberately overlap, including the two sites' video IDs.
@@ -819,8 +889,11 @@ async function test(release){
  queue.push(ep);folders[0].items.push(ep);
  const legacy=JSON.parse(snapshot());
  legacy.queue=[];legacy.held=[{scope:'queue',reason:'disabled',record:pack(ep)}];
+ window.rankedRows=[ep.siteId,'fresh777'];
  window.pgoBackup.mergeData(legacy,'replace');await wait();
+ window.rankedRows=null;
  ok(queue[0]?.uid===ep.uid&&!held.length&&folders[0].items[0]?.uid===ep.uid,'EP restore');
+ ok(ranked('eporner')&&gridIds()==='eporner:fresh777','EP restore excludes saved items from ranked feed');
  choose('ph');await wait();
  const delayedPh=load('delay',1,'relevance');await wait();
  choose('eporner');await wait();choose('ph');await wait();
@@ -896,7 +969,9 @@ async function test(release){
  ok(!ph.normalize({videos:[{url:'https://www.eporner.com.invalid/video-abcde/x/',id:'abcde'}]}).length,'forged domain');
  ok(!ph.normalize({videos:[{url:'https://www.eporner.com/video-abcde/x/',id:'abcde',embed:'https://example.invalid/embed/abcde/'}]}).length,'foreign embed');
  portal.setEnabled('xv',true);await wait();
- const beforeXV=calls.length;choose('xv');await wait();
+ choose('xv');await wait();
+ ok(ranked('xv')&&grid.children.length===1,'XV ranked default with sample sites');
+ const beforeXV=calls.length;click('#mobileTabs button:nth-child(3)');await wait();
  ok(grid.children.length===1&&calls.length===beforeXV+1&&!xvCalls.length,'XV local home');
  const xv=sites.get('xv');
  for(const bad of ['https://www.xvideos.com.invalid/video.demo/abc','https://www.xvideos.com/embedframe/demo?token=1','https://www.xvideos.com/video.foo/bar/baz']){
@@ -932,8 +1007,8 @@ try{
  .replace('const platform=(()=>{',()=> 'const platform=('+mockPlatform+')();const unusedPlatform=(()=>{return platform;')
  .replace('<script>',()=>'<script>setInterval(()=>{const msg=window.testResult;if(/^(PASS|FAIL)/.test(msg))parent.postMessage(msg,"*")},40);window.onerror=(msg,url,line)=>{window.testResult="FAIL "+msg+" "+line};window.onunhandledrejection=e=>window.testResult="FAIL "+e.reason.stack</script><script>')
  .replace('</script></html>',()=>'</script><script>const testVerticalEmbed='+require('./vertical-embed.cjs')+';('+test+')('+release+').catch(e=>window.testResult="FAIL "+e.message+" "+e.stack.slice(0,150)+" "+results.join(" "))</script></html>');
- for(const width of [320,390]){
-  fs.writeFileSync(file,`<body><iframe width="${width}" height="800" src="child.html"></iframe><script>onmessage=e=>document.body.textContent=e.data</script></body>`);
+ for(const [width,boot=''] of [[320],[390],...(release?[[320,'?eporner'],[390,'?xv']]:[])]){
+  fs.writeFileSync(file,`<body><iframe width="${width}" height="800" src="child.html${boot}"></iframe><script>onmessage=e=>document.body.textContent=e.data</script></body>`);
   fs.writeFileSync(path.join(dir,'child.html'),width===320?html.replace('</style>','body{font-size:20px!important}</style>'):html);
   const out=execFileSync(browser,['--headless','--no-first-run','--disable-gpu','--disable-background-networking','--user-data-dir='+path.join(dir,'chrome'),'--window-size='+width+',840','--virtual-time-budget=24000','--dump-dom',pathToFileURL(file).href],{timeout:30000,encoding:'utf8',maxBuffer:4000000,windowsHide:true,stdio:['ignore','pipe','ignore']});
   const status=out.match(/<body[^>]*>(PASS|FAIL)[^<]*/)?.[0];

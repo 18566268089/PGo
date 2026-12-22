@@ -16,7 +16,8 @@ static class QueueStore {
   if(!File.Exists(path))return new Snapshot();
   byte[] raw=ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
   var state=new JavaScriptSerializer().Deserialize<Snapshot>(Encoding.UTF8.GetString(raw));
-  if(state.version!=1||state.pending.Count>101||state.failed.Count>50||
+  // At shutdown up to 3 active transfers also re-enter the waiting queue.
+  if(state.version!=1||state.pending.Count>103||state.failed.Count>50||
      !state.pending.Concat(state.failed).All(Downloads.ValidJob))throw new InvalidDataException();
   return state;
  }
@@ -26,7 +27,17 @@ static class QueueStore {
   string temp=path+".tmp";
   try{
    File.WriteAllBytes(temp,encrypted);
-   if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+   if(!File.Exists(path)){File.Move(temp,path);return;}
+   // Windows indexers can hold the old snapshot across a rapid pause/save.
+   // Retry only transient locks and only while both snapshots still exist.
+   for(int attempt=0;;attempt++){
+    try{File.Replace(temp,path,null);break;}
+    catch(IOException e){
+     int code=e.HResult&0xffff;
+     if((code!=32&&code!=33&&code!=1175)||attempt>=6||!File.Exists(path)||!File.Exists(temp))throw;
+     System.Threading.Thread.Sleep(40*(attempt+1));
+    }
+   }
   }finally{if(File.Exists(temp))File.Delete(temp);}
  }
  public static bool Test(string path){

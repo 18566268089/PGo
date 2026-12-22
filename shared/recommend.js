@@ -415,7 +415,7 @@ window.pgoRecs=(()=>{
   if(!wasPrivate)for(const id of mutedIds)blocked.add(id);
   const ctx=personal?interests():null;
   let error,limited=false,received=false,advance=1,requests=0,filtered=0;
-  const seenFallback=[];
+  const seenFallback=[],categoryKeywords=new Set();
   const deadline=Date.now()+24000;
   async function fetchGroup(job){
    if(!personal)return readGroup(job,signal);
@@ -441,6 +441,8 @@ window.pgoRecs=(()=>{
      const data=await readList(job.args,signal,trace);
      if(!current()||signal.aborted)return group;
      items=normalize(data);
+     // Keep listing-level categories with this batch, separate from per-video tags.
+     if(local&&Array.isArray(data.categoryKeywords))for(const label of data.categoryKeywords)categoryKeywords.add(label);
     }
     if(!current()||signal.aborted)return group;
     received=true;
@@ -512,6 +514,7 @@ window.pgoRecs=(()=>{
   state.history.push(freshKeys);if(state.history.length>12)state.history.shift();
   rememberShown(typeof hiddenByAdvancedFilter==='function'?items.filter(i=>!hiddenByAdvancedFilter(i)):items);
   const result={all:items,batch:true,personal,n,order,hasMore:true,fallback:trace.includes('切换至最新发布')};
+  if(categoryKeywords.size)result.categoryKeywords=[...categoryKeywords];
   if(action==='refresh'||action==='open')for(const k of state.pages.keys())if(k>n)state.pages.delete(k);
   state.pages.set(n,result);
   if(state.pages.size>8)state.pages.delete(state.pages.keys().next().value);

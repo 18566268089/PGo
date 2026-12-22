@@ -20,7 +20,8 @@ function mockPlatform(){
     sample('mixed3','300','', '<span class="quality">1080p60</span>')};
    const first=sample('demo1','7 min','7K views','<span class="tags"><a href="/tags/winter">Winter</a></span><span class="video-hd-mark">HD</span><time datetime="'+new Date().toISOString()+'"></time>')+
     sample('demo2','1:59','10K views','<time datetime="2000-01-01"></time>')+sample('demo3','','');
-   return {site:'xv',html:'<nav><a href="/c/Mountains">Mountains</a></nav>'+(a.page==='2'?sample('demo4','PT8M','5M views'):first)};
+   const second=sample('demo4','PT8M','5M views')+sample('demo5','PT1M','1M views');
+   return {site:'xv',html:'<nav><a href="/c/Mountains">Mountains</a></nav>'+(a.page==='2'?second:first)};
   }
   if(a.site==='eporner'){
    if(a.kind==='categories')return {categories:[{name:'Travel'}]};
@@ -45,6 +46,11 @@ async function test(){
  const ids=()=>[...grid.children].map(t=>t._pgoItem.siteId).join(',');
  const change=(sel,v)=>{const el=$(sel);el.value=v;el.dispatchEvent(new Event('change'))};
  const keyword=word=>[...$('#chips').children].find(b=>b.textContent===word);
+ function checkSuggestions(mode){
+  input.dispatchEvent(new Event('focus'));
+  const text=$('#searchSuggest').textContent;
+  ok(!$('#searchSuggest').hidden&&text.includes('Winter')&&text.includes('Mountains'),'XV '+mode+' suggestions '+text);
+ }
  async function checkTabs(site){
   for(const [index,order,kind] of [[1,'featured','best'],[3,'newest','fresh'],[2,'weekly','home']]){
    $('#mobileTabs').children[index].click();await tick();
@@ -60,8 +66,11 @@ async function test(){
  $('#filterReset').click();change('#filterTime','daily');ok(ids()==='demo1','XV date missing or expired');
  $('#filterReset').click();change('#filterDuration','medium');ok(ids()==='demo1','XV minutes');
  $('#filterReset').click();await tick();
- input.dispatchEvent(new Event('focus'));
- ok($('#searchSuggest').textContent.includes('Winter')&&$('#searchSuggest').textContent.includes('Mountains'),'XV suggestions');
+ ok(personalized&&homeCache.batch&&$('#mobileTabs .chosen')===$('#mobileTabs button:first-child'),'XV ranked start');
+ checkSuggestions('ranked');
+ $('#mobileTabs').children[2].click();await tick();
+ ok(!personalized&&!homeCache.batch,'XV ordinary home');
+ checkSuggestions('ordinary');
  $('#browse').click();await tick();
  ok(keyword('Mountains'),'XV categories');$('#categoryTabs').children[1].click();await tick();
  ok(keyword('Winter')&&keyword('Mountains'),'XV keyword discovery');
@@ -74,9 +83,11 @@ async function test(){
  change('#sort','views');ok(ids()==='demo2,demo1,demo3','XV views');
  change('#sort','longest');ok(ids()==='demo1,demo2,demo3','XV duration');
  change('#sort','shortest');ok(ids()==='demo2,demo1,demo3'&&requests.length===count,'XV local sorting');
+ const priorTiles=[...grid.children];
  prefs.infinite=true;await window.pgoInfinite.more();prefs.infinite=false;await tick();
- ok(ids()==='demo2,demo1,demo4,demo3','XV appended and sorted '+ids());
- change('#sort','relevance');ok(ids()==='demo1,demo2,demo3,demo4','XV original order');
+ ok(priorTiles.every((tile,i)=>grid.children[i]===tile)&&ids()==='demo2,demo1,demo3,demo5,demo4','XV sorts only new tiles on scroll '+ids());
+ change('#sort','longest');ok(ids()==='demo4,demo1,demo2,demo5,demo3','XV explicit sort across all loaded pages');
+ change('#sort','relevance');ok(ids()==='demo1,demo2,demo3,demo4,demo5','XV original order');
  $('#browse').click();await tick();keyword('Mountains').click();await tick();
  ok(requests.at(-1).kind==='category','XV category route');
  change('#sort','views');ok(ids()==='demo2,demo1,demo3','XV category local sorting');
@@ -90,6 +101,9 @@ async function test(){
  $('#filterReset').click();await checkTabs('xv');
  portal.switchSite('eporner');await tick();
  ok(ids()==='one,two'&&!sort.options[1].hidden&&sort.options[3].textContent==='评分最高','EP order '+ids());
+ input.dispatchEvent(new Event('focus'));
+ const suggestions=$('#searchSuggest').textContent;
+ ok(personalized&&suggestions.includes('Spring')&&!suggestions.includes('Winter')&&!suggestions.includes('Mountains'),'EP ranked suggestions isolated '+suggestions);
  change('#filterTime','daily');ok(ids()==='one','EP date');
  $('#filterReset').click();change('#filterQuality','hd');ok(ids()==='one','EP quality');
  $('#filterReset').click();$('#browse').click();await tick();$('#categoryTabs').children[1].click();await tick();

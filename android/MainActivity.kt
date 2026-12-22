@@ -24,6 +24,7 @@ class MainActivity: Activity() {
     private lateinit var xv:XvBrowser
     private lateinit var playback:Playback
     private val store by lazy { StateStore(filesDir) }
+    private val workCache by lazy { StateStore.workCache(filesDir) }
     private val feeds=Executors.newFixedThreadPool(4)
     private val disk=Executors.newSingleThreadExecutor()
     private var port:WebMessagePort?=null
@@ -180,6 +181,8 @@ class MainActivity: Activity() {
                             "clearCovers"->JSONObject().put("ok",Covers.clear())
                             "read"->store.access(null)
                             "save"->store.access(args)
+                            "readWorkCache"->workCache.access(null)
+                            "saveWorkCache"->workCache.access(args)
                             "feed"->Feed.load(args,xvAgent)
                             "sync"->LanSync.handle(args)
                             "download"->Downloads.request(this@MainActivity,args)

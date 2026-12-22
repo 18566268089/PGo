@@ -1,4 +1,4 @@
-// Android only. All API addresses are constructed by EpFeed, never by imported data.
+// Both hosts construct API addresses from typed parameters, never from imported URLs.
 function createEpSite(){
  const id='eporner',base='https://www.eporner.com/',removed=new Set();
  function route(text){
@@ -286,7 +286,7 @@ function createEpSite(){
   }
   return checked.size||next||page>1?{items:[...checked.values()],next}:null;
  }
- async function publisherPage(f,page=1,signal,trace=[],{listingOnly=false}={}){
+ async function publisherPage(f,page=1,signal,trace=[],{listingOnly=false,onSearch}={}){
   const person=normalizeSiteFollow(f);
   if(person?.site!==id||!person.author||!Number.isInteger(page)||page<1||page>999)throw Error('EP 发布者或页码无效');
   const check=followRequest(signal);
@@ -318,7 +318,9 @@ function createEpSite(){
    if(page>1)throw Error('EP 未识别到同一发布者的作品页');
    trace.push('EP 未识别公开作品区 · 改为核对列表署名');
   }
-  const data=await list({q:publicName(person),sort:'newest',page},signal,trace,check);
+  const term=publicName(person);
+  const data=await list({q:term,sort:'newest',page},signal,trace,check);
+  onSearch?.(term,data);
   const rows=new Map();
   for(const item of normalize(data)){
    if(item.raw.author?.profile===person.profile&&matchesSiteFollow(item.raw.author,person))rows.set(item.uid,item);
@@ -349,7 +351,10 @@ const epMaintenance=(()=>{
   }
   if(gone(currentItem))stopPlayback();
   for(const tile of document.querySelectorAll('.tile'))if(gone(tile._pgoItem))tile.remove();
-  if(site.removed.size)portal.invalidateEp();
+  if(site.removed.size){
+   portal.invalidateEp();
+   globalThis.window?.pgoSiteFollows?.workCache?.purgeEp(site.removed);
+  }
   if(changed){
    for(const f of folders)if(f.cover&&!f.items.some(i=>i.page===f.cover))delete f.cover;
    persist();syncButtons();
@@ -374,6 +379,11 @@ const epMaintenance=(()=>{
      if(prefs.private||!sites.allowed(site.id))return;
      if(!Array.isArray(data.removed)||typeof data.has_more!=='boolean')throw Error();
      const known=new Set([...queue.map(i=>i.siteId),...recent.map(i=>i.siteId),...folders.flatMap(f=>f.items.map(i=>i.siteId)),currentItem?.siteId,...(homeCache?.all||[]).map(i=>i.siteId),...(listCache?.all||[]).map(i=>i.siteId)]);
+     if(data.removed.length){
+      const cached=await globalThis.window?.pgoSiteFollows?.workCache?.epIds();
+      if(prefs.private||!sites.allowed(site.id))return;
+      for(const key of cached||[])known.add(key);
+     }
      for(const row of data.removed)if(known.has(row.id))site.removed.add(row.id);
      purge(site);
      if(!data.has_more)break;

@@ -1,4 +1,4 @@
-$('#hostInfo').textContent='PGo '+'0.50.1'+' · '+platform.name;
+$('#hostInfo').textContent='PGo '+'0.54.4'+' · '+platform.name;
 const themes=[
  ['琥珀','#ffad59','#101115','#191b22'],
  ['海盐','#7dcaff','#0b1521','#152639'],
@@ -173,13 +173,13 @@ if($('#syncPinPref'))$('#syncPinPref').onchange=e=>{
  e.target.value=v;
  if(!v||v.length===6){
   prefs.syncPin=v;savePrefs();
-  if(!$('#syncStopHost')?.hidden)window.pgoLanSync?.startHost?.(true);
+  if(!$('#syncStopHost')?.hidden)window.pgoLanSync?.startHost?.();
  }
  else notify('固定配对码需为 6 位数字或留空');
 };
 if($('#autoHostSyncPref'))$('#autoHostSyncPref').onchange=e=>{
  prefs.autoHostSync=e.target.checked;savePrefs();
- if(prefs.autoHostSync)window.pgoLanSync?.startHost?.(true);
+ if(prefs.autoHostSync)window.pgoLanSync?.startHost?.();
 };
 if($('#autoSyncPref'))$('#autoSyncPref').onchange=e=>{
  prefs.autoSync=e.target.checked;savePrefs();
@@ -238,7 +238,7 @@ function renderRecV2Controls(){
  if(chips&&window.pgoRecs?.getBlocks){
   const b=window.pgoRecs.getBlocks();
   const namesMap={authors:'作者',tags:'标签',keywords:'关键词'};
-  const selectedKind=platform.mobile?$('#blockKind')?.value:'';
+  const selectedKind=$('#blockKind')?.value;
   const kinds=selectedKind?(selectedKind==='authors'?['authors','profiles']:[selectedKind]):['authors','profiles','tags','keywords'];
   const list=kinds.flatMap(kind=>(b[kind]||[]).map(v=>{
    const person=kind==='profiles'&&window.pgoRecs.profileBlock(v);
@@ -261,7 +261,7 @@ function refreshBlockResults(removed){
  else if(!query&&!activeFilter&&['discover','forYou'].includes(section))refreshHome();
  if((query||activeFilter)&&listCache&&!$('#feed').hidden)renderFilteredList();
 }
-if(platform.mobile&&$('#blockKind'))$('#blockKind').onchange=renderRecV2Controls;
+if($('#blockKind'))$('#blockKind').onchange=renderRecV2Controls;
 $('#blockAdd').onclick=()=>{
  const kind=$('#blockKind').value,val=$('#blockInput').value.trim();
  if(!val)return;
@@ -327,4 +327,12 @@ $('#clearCovers').onclick=async()=>{
   b.textContent=r.ok?'已清空封面缓存':'清理未完成，点击重试';
  }catch{b.textContent='清理失败，点击重试'}
  finally{b.disabled=false;setTimeout(()=>b.textContent='清空封面缓存',3000)}
+};
+$('#clearWorkCache').onclick=async()=>{
+ const b=$('#clearWorkCache');
+ b.disabled=true;
+ try{
+  const ok=await window.pgoSiteFollows.forgetWorks();
+  b.textContent=ok?'已清空署名作品缓存':'未能清空，请稍后重试';
+ }finally{b.disabled=false;setTimeout(()=>b.textContent='清空署名作品缓存',3000)}
 };

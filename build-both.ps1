@@ -9,14 +9,12 @@ if(!$version -or !(Get-Content windows/Launcher.cs -Raw).Contains("AssemblyVersi
 $dist=Get-PGoDistDirectory
 foreach($platform in 'Windows','Android'){
  $html=Get-PGoPage $platform
- foreach($marker in "PGo $version",'const sites=','function createPhSite(','window.pgoRecs=','window.pgoCovers=','window.pgoCredits=','const watchLog=','window.pgoVideo='){
+ foreach($marker in "PGo $version",'const sites=','function createPhSite(','function createEpSite(','function createXvSite(','window.siteUI=','window.pgoSiteFollows=','window.pgoRecs=','window.pgoCovers=','window.pgoCredits=','const watchLog=','window.pgoVideo='){
   if(!$html.Contains($marker)){throw "$platform missing $marker"}
  }
 }
 if($CheckOnly){Write-Host "Versions and shared modules checked: $version";return}
-& .\build.ps1
-$ui=Start-Process -FilePath "$dist\PGo.exe" -ArgumentList '--integration-test' -WindowStyle Hidden -PassThru -Wait
-if($ui.ExitCode -ne 0){throw "Windows integration test failed ($($ui.ExitCode))"}
-& .\build-android.ps1
+& .\build.ps1 -IntegrationTest
+& .\build-android.ps1 -KeepPrevious
 if(!(Test-Path -LiteralPath "$dist\PGo-v$version.apk")){throw 'Missing APK'}
 Write-Host "Both platforms built and checked: $version"

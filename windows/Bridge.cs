@@ -26,37 +26,61 @@ partial class PGo {
   var args=(Dictionary<string,object>)msg["args"];
   string result="{\"error\":\"input\"}";
   try{
-   if(integration){
-    switch((string)msg["op"]){
+   string op=(string)msg["op"];
+   if(op=="mpv"){
+    var window=desktopWindow;
+    var player=window==null?null:window.Player;
+    result=player==null?"{\"ok\":false,\"error\":\"unavailable\"}":player.Request(args);
+   }else if(integration){
+    switch(op){
      case "test":
       if((string)args["status"]=="ok")desktopWindow.Confirm();
       else desktopWindow.TestFailed((string)args["status"]);
       break;
+     case "sync":result=SyncServer.Handle(args,true);break;
      case "download":result="{\"engine\":true,\"ffmpeg\":true,\"phase\":\"idle\",\"message\":\"ready\",\"folder\":\"Test\"}";break;
      case "feed":
+      if(args.ContainsKey("q")&&Convert.ToString(args["q"])=="scroll-test"){
+       string n=Convert.ToString(args["page"]);
+       var rows=new List<object>();
+       for(int i=0;i<36;i++)rows.Add(new {video_id="scroll"+n+"x"+i,title="Scroll "+i,duration="01:00"});
+       result=json.Serialize(new {videos=rows});break;
+      }
+      if(args.ContainsKey("kind")&&Convert.ToString(args["kind"])=="detail"&&args.ContainsKey("value")&&
+         Convert.ToString(args["value"]).StartsWith("seekdemo",StringComparison.Ordinal)){
+       string demo=Convert.ToString(args["value"]);
+       result=json.Serialize(new {video=new {video_id=args["value"],title="Seek",duration=demo=="seekdemolate"?"":demo=="seekdemoskip"?"02:00":"00:16"}});break;
+      }
+      if(args.ContainsKey("site")&&Convert.ToString(args["site"])!="ph"){
+       result=PortalFeed.Fixture(HttpUtility.ParseQueryString(Query(args)));break;
+      }
       if(args.ContainsKey("page")&&Convert.ToString(args["page"])=="2"){
        result="{\"videos\":[{\"video_id\":\"item02\",\"title\":\"Lake\"},{\"video_id\":\"item03\",\"title\":\"Sky\"}]}";break;
       }
       result="{\"html\":\"<ul id='uploads'><li data-viewkey='item01'>Sunset</li><li data-viewkey='item02'>Lake</li></ul>\",\"videos\":[{\"video_id\":\"item01\",\"title\":\"Sunset\",\"duration\":\"18:42\"},{\"video_id\":\"item02\",\"title\":\"Lake\"}]}";break;
-     case "read":result="{\"revision\":\"0\",\"data\":{}}";break;
+     case "read":result="{\"revision\":\"0\",\"data\":{\"prefs\":{\"infinite\":false,\"mode\":\"all\"}}}";break;
+     case "readWorkCache":result="{\"revision\":\"0\",\"data\":{}}";break;
+     case "saveWorkCache":
      case "save":result="{\"revision\":\"1\"}";break;
      default:result="{}";break;
     }
-   }else switch((string)msg["op"]){
+   }else switch(op){
     case "window":
      var win=desktopWindow;
      if(win!=null)win.ActionFromPage((string)args["action"]);
      result="{}";break;
+    case "readWorkCache":
     case "read":
-     result=LocalStore.Handle(Stream.Null,"",false);
-     if(desktopWindow!=null)desktopWindow.Confirm();
+     result=(op=="read"?LocalStore.Collection:LocalStore.WorkCache).Handle(Stream.Null,"",false);
+     if(op=="read"&&desktopWindow!=null)desktopWindow.Confirm();
      break;
+    case "saveWorkCache":
     case "save":
      string rev=(string)args["revision"];
      if(!System.Text.RegularExpressions.Regex.IsMatch(rev,@"\A[a-f0-9]{1,32}\z"))break;
      byte[] data=Encoding.UTF8.GetBytes((string)args["body"]);
      using(var stream=new MemoryStream(data))
-      result=LocalStore.Handle(stream,"Content-Length: "+data.Length+"\r\nX-PGo-Version: "+rev+"\r\n",true);
+      result=(op=="save"?LocalStore.Collection:LocalStore.WorkCache).Handle(stream,"Content-Length: "+data.Length+"\r\nX-PGo-Version: "+rev+"\r\n",true);
      break;
     case "download":result=Downloads.Handle("dl?"+Query(args));break;
     case "feed":

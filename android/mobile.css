@@ -319,7 +319,7 @@ body.vPortfolioCollapsed .vPortfolioTop{border-color:color-mix(in srgb,var(--acc
 .vSheetCard.playing .vSheetTitle{color:var(--accent)}
 .vSheetSub{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vSheetGrid[data-cols="3"] .vSheetTitle{font-size:11px}
-.vSheetMore{width:100%;margin:14px 0 6px;padding:10px;border-radius:12px;border:1px solid var(--line);background:#1d202d;color:#d6dae6;font-size:13px}
+.vSheetMore{overflow-anchor:none;width:100%;margin:14px 0 6px;padding:10px;border-radius:12px;border:1px solid var(--line);background:#1d202d;color:#d6dae6;font-size:13px}
 .sheetDialog[open]{width:100%;max-width:100%;margin:auto auto 0;padding:12px 16px 22px;border:0;border-top:1px solid var(--line);border-radius:22px 22px 0 0;background:var(--panel);color:var(--text)}
 .sheetDialog::backdrop{background:#00000099}
 .sheetMenuBox{display:flex;flex-direction:column;gap:8px}

@@ -17,6 +17,32 @@ nav button.on{background:linear-gradient(100deg,var(--tint),color-mix(in srgb,va
 nav .version{border-top:1px solid var(--line);line-height:1.8;padding:15px 12px 2px}
 .version b{display:block;color:white;font-size:14px}
 #fold{margin-left:auto;padding:7px;height:34px;color:var(--muted)}
+nav strong:has(#deskSource){padding:0 4px;gap:3px}
+nav #deskSource{padding:6px;display:flex;gap:7px;align-items:center;color:var(--text);font:700 24px "Segoe UI",sans-serif}
+nav #deskSource .glyph{width:14px;height:14px;color:var(--muted)}
+body .deskSourceMark{display:inline-grid;place-items:center;min-width:30px;min-height:23px;border-radius:6px;background:var(--tint);color:var(--accent);font:700 12px "Segoe UI",sans-serif}
+body.folded nav strong:has(#deskSource){height:auto;flex-direction:column;gap:0;padding:8px 0 0}
+.folded #deskSource .glyph{display:none}
+@media(max-width:920px){
+ nav strong:has(#deskSource){height:auto;flex-direction:column;gap:0;padding:8px 0 0}
+ nav #deskSource .glyph{display:none}
+}
+dialog.deskSourceMenu{position:fixed;inset:62px auto auto 14px;margin:0;width:min(292px,92vw);max-height:calc(100vh - 86px);padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);box-shadow:0 16px 70px #0007}
+.deskSourceMenu::backdrop{background:#0005}
+.deskSourceHeading,.deskSourceInfo,.deskSourceMenu .deskSourcePick{display:flex;align-items:center;gap:12px}
+.deskSourceHeading,.deskSourceMenu .deskSourcePick{justify-content:space-between;width:100%;padding:8px 12px}
+body .deskSourceMenu .deskSourcePick{margin:4px 0;padding:13px 12px;background:transparent;border:0}
+body .deskSourceMenu .deskSourcePick[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+body #deskSourceManage{width:100%;margin-top:10px}
+.deskSourceRow{display:grid;grid-template-columns:1fr auto auto auto;gap:18px;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}
+.deskSourceRow input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.deskSourceRow small{color:var(--muted)}
+.deskFileSearch input{width:min(480px,100%);margin:0 0 10px}
+body .prefNav{overflow:auto;scrollbar-width:thin}
+#advFilters select:disabled{opacity:.55}
+.epLoading{display:grid;place-content:center;justify-items:center;gap:12px;min-height:240px;padding:20px}
+.epBack{display:inline-block;margin-top:8px}
+.mini .epBack{display:none}
 .dlCount{margin-left:auto;font-size:13px;color:var(--accent)}
 body.folded{--rail:74px}
 .folded nav button,.folded nav strong{font-size:0;justify-content:center;gap:0;padding:0}
@@ -78,8 +104,11 @@ body[data-cols="5"] #grid .tile .star,body[data-cols="6"] #grid .tile .star,body
 #feed:not(:has(#profile:not([hidden]))) .authorBanner{display:none}
 .bannerImage img{filter:saturate(.87);opacity:.86}
 #profile:not([hidden]){margin:0 0 18px;padding:0 24px 0;gap:18px;background:none}
-#profile #avatar{position:relative;width:110px;height:110px;margin-top:-48px;border:6px solid var(--bg);font-size:37px;font-weight:bold}
-#profile>div{margin:17px auto 0 0}
+#profile #avatar{position:relative;overflow:hidden;align-self:flex-start;width:110px;height:110px;margin-top:-48px;border:6px solid var(--bg);font-size:37px;font-weight:bold}
+#profile #avatar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.private #profile #avatar{margin-top:0}
+#profile>div{flex:1 1 12rem;min-width:0;margin-top:17px}
+#profile .personRoleBadge{margin:0 8px 0 0}
 #followPerson{margin:0;color:#201509;background:var(--accent);font-weight:600;padding:10px 23px}
 #profileActions,.dlTabs,#railTabs{border-bottom:1px solid var(--line);padding:0 0 5px}
 body #profileActions button[aria-pressed=true],body #railTabs button[aria-pressed=true],body .dlTabs button[aria-pressed=true]{color:var(--accent);box-shadow:0 3px var(--accent);border-radius:0;font-weight:600}
@@ -181,11 +210,13 @@ body[data-page] nav button.on{color:var(--accent)}
  .prefContent .group{padding:14px}
  header a,header #pastSearch,header #privacy{display:none}
  #profile:not([hidden]){padding:0 8px;gap:10px}
- #profile #avatar{width:72px;height:72px}
+ #profile #avatar{width:72px;height:72px;margin-top:-14px}
  .heroCopy{max-width:90%}
 }
 @media(max-width:680px){
  :root{--pad:12px}
+ #profile>div{flex-basis:70%}
+ #profileLink{margin-left:auto}
  header{flex-wrap:wrap;gap:4px;padding:6px 12px}
  header form{order:3;flex-basis:100%}
  header .frameButtons{margin-left:auto}
@@ -297,3 +328,42 @@ body.deskFeedMode.dfClean :is(.dfTopBar,.dfRail,.dfBottomInfo){opacity:0;pointer
 .syncUdpBadge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#163022;color:#4ade80;font-size:11px;font-weight:600;margin-left:auto}
 .syncUdpBadge:before{content:'';width:7px;height:7px;border-radius:50%;background:#4ade80}
 @media(max-width:760px){.syncPairCard{grid-template-columns:1fr}}
+/* Desktop playback and download dependencies */
+#dlEnvironment span,.toolHead span{font-size:12px;color:var(--muted)}
+#dlEnvironment.toolAlert span,#enginePanel .toolAlert .toolStatus,#enginePanel .toolNotice{color:var(--accent)}
+#enginePanel .toolHead,#enginePanel .toolEdge{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 14px}
+#enginePanel .toolHead b{font-size:17px}
+#enginePanel #dlTools{margin-left:auto}
+#enginePanel .toolEdge{background:var(--soft);padding:12px 16px;border-radius:10px;justify-content:space-between}
+#enginePanel .toolEdge a{color:var(--accent)}
+#enginePanel .toolRow{display:grid;grid-template-columns:minmax(175px,1.2fr) minmax(110px,1fr) 116px;align-items:center;gap:16px;padding:13px 0;border-top:1px solid var(--line);font-size:14px}
+#enginePanel .toolDescription small{display:block;margin:4px 0 0;line-height:1.55;color:var(--muted)}
+#enginePanel .toolStatus{font-size:13px;overflow-wrap:anywhere}
+#enginePanel .toolRow button{width:100%;margin:0}
+#enginePanel .toolNotice,#enginePanel #dlHelp{display:block;margin:8px 0 0}
+@media(max-width:850px){
+ #enginePanel .toolRow{grid-template-columns:minmax(0,1fr) 116px;gap:6px 12px}
+ #enginePanel .toolStatus{grid-area:2 / 1}
+ #enginePanel .toolRow button{grid-area:1 / 2 / 3}
+ #dlEnvironment span{display:none}
+}
+/* Native video is a sibling HWND. Keep controls and feed actions outside its bounds. */
+#stage:has(video[data-mpv]){border-radius:0}
+#stage:has(video[data-mpv]:not([data-ready])):after{content:'正在载入视频…';position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px}
+#stage:has(video[data-mpv="mux"]:not([data-ready])):after{content:'正在连接分段流…'}
+#controls:has(.mpvBadge){position:relative}
+#controls:has(.mpvBadge) .row{gap:9px}
+#controls:has(.mpvBadge) #seek{min-width:85px}
+#controls .mpvBadge{white-space:nowrap;color:var(--accent);font-size:12px;font-weight:600}
+#controls .mpvVolume{flex:0 1 78px;min-width:44px}
+#controls:has(.mpvBadge) #clock{font-variant-numeric:tabular-nums;font-size:12px}
+#controls .deskHud{max-width:100%;white-space:nowrap;padding:6px 14px;font-size:13px}
+body.deskFeedMode:not(.dfClean):not(.mpvFull) #watchMain:has(video[data-mpv]){padding:60px 88px 100px 14px}
+body.deskFeedMode:has(video[data-mpv]) .dfBottomInfo{bottom:10px;max-width:calc(100vw - 115px)}
+body.deskFeedMode.dfPortfolioOpen:has(video[data-mpv]) .dfBottomInfo{max-width:calc(100vw - 435px)}
+body.deskFeedMode:has(video[data-mpv]) .dfTitle{-webkit-line-clamp:1}
+body.mpvFull{overflow:hidden}
+body.mpvFull #viewer #watchMain{display:grid!important;grid-template: minmax(0,1fr) auto / minmax(0,1fr);position:fixed;inset:0;z-index:60;width:100%;height:100%;background:#000;padding:0;transition:none}
+body.mpvFull #viewer #stage{height:100%;width:100%;min-height:0;max-height:none;aspect-ratio:auto;border:0}
+body.mpvFull #viewer #watchMain>#controls{display:block!important;margin:0;border-radius:0;background:#101115;padding:10px 16px}
+body.mpvFull #viewer #watchMain>:not(#stage,#controls),body.mpvFull :is(.dfBottomInfo,.dfTopBar,.dfRail,.dfPortfolio){display:none!important}

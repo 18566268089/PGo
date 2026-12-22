@@ -45,6 +45,7 @@ function toggleFollow(f){
   const n=record?following.findIndex(x=>matchesSiteFollow(x,record)):following.indexOf(f);
   if(n<0)return saveSiteFollow(record);
   window.pgoSiteFollows?.activity?.forget(following[n]);
+  window.pgoSiteFollows?.forgetWorks?.(following[n]);
   following.splice(n,1);persist();return;
  }
  if(!(f.author||f.kind==='stars[]'))return;
@@ -64,6 +65,7 @@ async function openFollowingUpdates(){
  if(prefs.private||!following.length||!window.pgoRecs?.checkFollowingUpdates)return;
  controller?.abort();window.pgoInfinite?.reset?.();
  resetProfileUI();homeCache=null;listCache=null;activeFilter=null;query='';personalized=false;
+ window.desktopUI?.home([]);
  section='followingFeed';clear('discover');window.scrollTo(0,0);grid.replaceChildren();
  highlight('following');
  $('#homeMode').hidden=true;$('#authorTabs').hidden=true;$('#profile').hidden=true;

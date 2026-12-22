@@ -137,6 +137,8 @@ async function test(){
  ok(ids()==='short101'&&section==='followingFeed','profile follow duration');
  await reset();
  ok(ids()==='short101,long101'&&section==='followingFeed','profile follow reset');
+ $('#privacy').click();await tick();
+ ok(!ids()&&!listCache&&section==='following'&&prefs.private,'private mode clears PH follow results');
  if(failures.length)throw Error(failures.join(' / '));
 }
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pgo-profile-filters-'));

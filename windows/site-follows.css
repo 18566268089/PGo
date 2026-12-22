@@ -1,0 +1,61 @@
+/* The desktop list and dialogs use the same identity row and keyboard targets. */
+#deskFollows{margin:22px 0}
+body[data-page] #deskFollows,body.deskFeedMode #deskFollows,body.locked #deskFollows{display:none}
+body:has(#deskFollows:not([hidden])) #deskTopFeedBtn{display:none}
+.deskFollowHead,.deskFollowFilters,.deskFollowUpdates,.sitePeopleRoles,.sitePeopleActions,.siteProfileActions,.siteSheetHead,.sitePerson,.siteWorksBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.deskFollowHead h2,.siteSheetHead h3{margin:0 auto 0 0;overflow-wrap:anywhere}
+.deskFollowHead h2{font-size:24px}
+.deskFollowUpdates{margin:20px 0;padding:18px;background:linear-gradient(110deg,var(--tint),var(--panel));border:1px solid var(--line);border-radius:15px}
+.deskFollowUpdates small{flex:1 1 170px;color:var(--muted);overflow-wrap:anywhere}
+.deskFollowUpdates label{display:flex;gap:8px;align-items:center;cursor:pointer;font-size:14px}
+.deskFollowUpdates label small{display:block}
+.deskFollowUpdates input{accent-color:var(--accent);width:16px;height:16px}
+.deskFollowFilters{margin-bottom:18px}
+.deskFollowFilters input{flex:0 1 300px;margin-left:auto;min-width:180px}
+.deskFollowFilters button,.sitePeopleRoles button{background:transparent;color:var(--muted);border:1px solid transparent;border-radius:20px;padding:8px 14px}
+.deskFollowFilters button:hover,.sitePeopleRoles button:hover{color:var(--accent)}
+.deskFollowFilters button[aria-pressed=true],.sitePeopleRoles button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.deskFollowCards{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr))}
+.deskFollowCards p,.deskFollowEmpty{grid-column:1/-1;margin:26px 0;text-align:center;color:var(--muted)}
+.deskFollowEmpty .followEmptyCard{display:flex;align-items:center;flex-direction:column;gap:14px;border:1px dashed var(--line);border-radius:16px;padding:55px 24px}
+.deskFollowEmpty b{font-size:20px;color:var(--text)}
+.sitePerson{min-width:0;justify-content:space-between;flex-wrap:nowrap;padding:10px 0}
+.deskFollowCards>.sitePerson,.siteDirectory .sitePerson,.siteWorksBar.siteProfile{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:14px}
+.sitePerson .sitePersonName{display:flex;align-items:center;gap:12px;min-width:0;flex:1;text-align:left;padding:0;border:0;background:none;color:var(--text);white-space:normal}
+.sitePersonName span{min-width:0}
+.sitePersonName strong,.sitePersonName small{display:block;font:600 16px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;letter-spacing:0;overflow-wrap:anywhere}
+.sitePersonName small{color:var(--muted);font-size:13px;font-weight:400}
+button.sitePersonName:hover strong{color:var(--accent)}
+.sitePersonName b{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:var(--tint);color:var(--accent);overflow:hidden}
+.sitePersonName b img{width:100%;height:100%;object-fit:cover}
+.sitePerson button:not(.sitePersonName){flex:none;padding:8px 13px;font-size:13px}
+.sitePerson button.siteToggle,.siteFollowDialog .siteConfirm{background:var(--accent);color:#17171a;font-weight:650;border:0}
+.sitePerson button.siteToggle[aria-pressed=true],.deskUnread{color:var(--accent);background:var(--tint)}
+.deskUnread{font-size:12px;border-radius:10px;padding:2px 7px;font-style:normal}
+.siteFollowDialog{width:min(630px,90vw);max-width:none;max-height:86vh;overscroll-behavior:contain;overflow-y:auto;border:1px solid var(--line);border-radius:18px;color:var(--text);background:var(--panel);padding:22px}
+.siteSheetHead{margin-bottom:15px}
+.siteFollowDialog .sheetMenuBox{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.siteFollowDialog .sheetMenuBox>button{white-space:normal;overflow-wrap:anywhere}
+.siteFollowDialog input{min-width:0;width:100%;padding:12px 15px}
+.siteTip{font-size:13px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+.siteClose,.siteSubAction,.siteOfficial,.siteFindPublished,.siteFollowDialog .accent,.deskFollowBack{color:var(--accent);text-align:center}
+.siteDirectory{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);max-height:44vh;overflow:auto;overscroll-behavior:contain}
+.siteDirectory .sitePerson{background:var(--bg);padding:10px 12px}
+.siteDirectory>button{white-space:normal;overflow-wrap:anywhere}
+.siteFollowDialog .danger{color:#ff8585}
+.tile button.siteByline.cardInfo{display:flex;gap:5px;align-items:center;width:calc(100% - 30px);padding:0;border:none;text-align:left;background:transparent;color:var(--muted)}
+.tile .siteByline span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .siteByline i,.tile .siteByline:hover span{color:var(--accent)}
+#deskSiteCreatorRow:empty,.mini #deskSiteCreatorRow{display:none}
+#deskSiteCreatorRow{margin-block:12px}
+.siteCreators .sitePerson+.sitePerson{border-top:1px solid var(--line)}
+.siteWorksBar{justify-content:space-between;gap:12px;margin:14px 0;color:var(--muted);font-size:14px}
+.siteWorksBar.siteProfile>.sitePerson{flex:1 1 350px;padding-block:0}
+.siteFindPublished{white-space:normal;overflow-wrap:anywhere}
+.siteWorksMore{display:block;margin:22px auto;min-width:190px;color:var(--accent)}
+.deskFollowBack{margin:12px 0;padding:8px 0;border:0;background:transparent}
+body.deskWorks #feedTools :is(#sort,.sortTabs,#homeMode),body.deskWorks #pagebar,body.siteFollowFeed :is(#filterToggle,#advFilters,#scrollSentinel){display:none!important}
+@media(max-width:1070px){
+ .deskFollowFilters input{flex:1 1 100%}
+ .deskFollowCards{grid-template-columns:1fr}
+}

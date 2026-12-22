@@ -36,6 +36,23 @@ class EpRemovalJob:JobService(){
         return true
     }
     override fun onStopJob(p:JobParameters):Boolean {current=null;return true}
+    private fun pruneCachedWorks(cache:JSONObject?,removed:Set<String>):Boolean {
+        if(cache==null||cache.optInt("v")!=1)return false
+        val authors=cache.optJSONArray("authors")?:return false
+        var changed=false
+        for(i in 0 until authors.length()){
+            val author=authors.optJSONObject(i)?:continue
+            if(author.optString("site")!="eporner")continue
+            val items=author.optJSONArray("items")?:continue
+            for(j in items.length()-1 downTo 0){
+                val item=items.optJSONObject(j)?:continue
+                if(item.optString("site")=="eporner"&&item.optString("siteId") in removed){
+                    items.remove(j);changed=true
+                }
+            }
+        }
+        return changed
+    }
     private fun sync(p:JobParameters):Boolean {
         val store=StateStore(filesDir)
         val state=store.access(null)
@@ -49,6 +66,9 @@ class EpRemovalJob:JobService(){
         val folders=data.optJSONArray("folders")?:JSONArray()
         val groups=mutableListOf(data.optJSONArray("recent"),data.optJSONArray("queue"))
         for(i in 0 until folders.length())groups.add(folders.getJSONObject(i).optJSONArray("items"))
+        val workStore=StateStore.workCache(filesDir)
+        val work by lazy {runCatching{workStore.access(null)}.getOrNull()}
+        var workChanged=false
         val query=JSONObject().put("kind","removed").put("since",(if(stamp in 1..now)stamp else now-2*INTERVAL)/1000)
         val seen=mutableSetOf<String>()
         while(current===p){
@@ -56,6 +76,7 @@ class EpRemovalJob:JobService(){
             val result=EpFeed.load(query)
             val rows=result.getJSONArray("removed")
             val removed=(0 until rows.length()).map{rows.getJSONObject(it).getString("id")}.toSet()
+            if(removed.isNotEmpty()&&pruneCachedWorks(work?.optJSONObject("data"),removed))workChanged=true
             val urls=mutableSetOf<String>()
             for(group in groups.filterNotNull()){
                 for(i in group.length()-1 downTo 0){
@@ -76,6 +97,11 @@ class EpRemovalJob:JobService(){
         }
         synchronized(StateStore::class.java){
             if(activities>0||current!==p)return false
+            // A missing or damaged derived cache must not block collection maintenance.
+            if(workChanged)work?.let{snapshot->
+                runCatching{workStore.access(JSONObject().put("revision",snapshot.getString("revision"))
+                    .put("body",snapshot.getJSONObject("data").toString()))}
+            }
             prefs.put("epChecked",now)
             return store.access(JSONObject().put("revision",state.getString("revision")).put("body",data.toString())).has("error")
         }

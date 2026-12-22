@@ -1,14 +1,22 @@
-// Run with node manage.test.cjs. Verifies backup encryption, mergeData, and lock PIN hashing.
+// Run with node manage.test.cjs. Uses in-memory controls and a local mock of the sync bridge.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
 const noop=()=>{};
+const controls=new Map();
+function control(id){
+ if(!controls.has(id))controls.set(id,{
+  hidden:['#syncCopyHost','#syncStopHost'].includes(id),disabled:false,textContent:'',value:'',
+  addEventListener(type,fn){this['on'+type]=fn},classList:{add:noop,remove:noop},append:noop
+ });
+ return controls.get(id);
+}
 let persisted=0;
 const env={
  URL,URLSearchParams,held:[],TextEncoder,TextDecoder,btoa,atob,Uint8Array,Uint32Array,DataView,Array,Set,Map,JSON,Date,Math,Promise,Error,
  setTimeout,clearTimeout,setInterval,clearInterval,
  crypto:crypto.webcrypto,
- window:{prompt:()=>null,confirm:()=>false},
+ window:{prompt:()=>null,confirm:()=>false,get crypto(){return env.crypto}},
  document:{body:{classList:{add:noop,remove:noop}},addEventListener:noop,hidden:false},
- $:()=>({hidden:false,textContent:'',value:'',addEventListener:noop,classList:{add:noop,remove:noop}}),
+ $:control,node:()=>({append:noop,replaceChildren:noop,remove:noop}),
  platform:{mobile:false},
  prefs:{lockHash:'',lockSalt:'',lockBio:false,lockTimeout:60},
  folders:[{name:'默认收藏',items:[{page:'https://www.pornhub.com/view_video.php?viewkey=a001',title:'A'}]}],
@@ -60,5 +68,71 @@ for(const name of [...require('./shared/modules.json').sites,'manage'])
  assert.equal(h1,h2);
  assert.notEqual(h1,h3);
  assert.equal(h1.length,64);
- console.log('PASS backup merge, AES-GCM encryption, and lock PIN hash');
+
+ // 4. Starting a host must publish an encrypted snapshot before showing pairing controls.
+ const start=control('#syncStartHost'),stop=control('#syncStopHost'),copy=control('#syncCopyHost');
+ const hostStatus=control('#syncHostStatus'),clientStatus=control('#syncStatus');
+ const calls=[],pin='001234',addr='127.0.0.1:45678';
+ let updateReply,poll,timer=0;
+ env.setInterval=fn=>{poll=fn;return ++timer};
+ env.clearInterval=()=>{poll=null};
+ env.prefs.syncPin=pin;
+ env.prefs.autoHostSync=true;
+ env.snapshot=sync=>JSON.stringify({schemaVersion:2,sync});
+ env.platform.sync=async req=>{
+  calls.push(req);
+  switch(req.op){
+   case 'start':return {active:true,addr,code:req.code,persistent:req.persistent};
+   case 'update':return updateReply;
+   case 'status':return {active:false};
+   case 'stop':return {active:false};
+   default:throw Error('Unexpected sync operation '+req.op);
+  }
+ };
+ env.crypto={}; // The old WebView2 about:blank document had no SubtleCrypto.
+ assert.equal(await env.window.pgoLanSync.startHost(),false);
+ assert.match(hostStatus.textContent,/加密/);
+ assert.equal(clientStatus.textContent,'');
+ const input=control('#syncAddr');
+ input.value=addr+' '+pin;
+ input.oninput({target:input});
+ assert.equal(input.value,addr);
+ assert.equal(control('#syncCode').value,pin);
+ await control('#syncConnect').onclick();
+ assert.match(clientStatus.textContent,/加密/);
+ assert(!control('#syncConnect').disabled);
+ assert.deepEqual(calls,[]);
+ assert(!start.disabled&&!start.hidden);
+ env.crypto=crypto.webcrypto;
+ for(updateReply of [{active:false},{error:'写入失败'}]){
+  hostStatus.textContent='';
+  assert.equal(await env.window.pgoLanSync.startHost(),false);
+  assert.deepEqual(calls.splice(0).map(r=>r.op),['start','update','stop']);
+  assert.match(hostStatus.textContent,/失败/);
+  assert(!poll);
+  assert(!start.disabled&&!start.hidden&&stop.hidden&&copy.hidden);
+ }
+ updateReply={active:true};
+ const pending=env.window.pgoLanSync.startHost();
+ assert(start.disabled&&stop.hidden&&copy.hidden);
+ assert.equal(await env.window.pgoLanSync.startHost(),false);
+ assert.equal(await pending,true);
+ assert.deepEqual(calls.map(r=>r.op),['start','update']);
+ assert.equal(calls[0].code,pin);
+ assert.equal(calls[0].persistent,true);
+ const published=JSON.parse(calls[1].snapshot);
+ assert.equal(published.format,'pgo-backup-enc-v1');
+ assert.deepEqual(await env.window.pgoBackup.decryptBackup(published,'pgo-lan:'+pin),{schemaVersion:2,sync:true});
+ assert(start.hidden&&!stop.hidden&&!copy.hidden&&poll);
+ await stop.onclick();
+ assert.equal(calls.at(-1).op,'stop');
+ assert(!poll&&!start.disabled&&!start.hidden&&stop.hidden&&copy.hidden);
+ // A timed-out host should also restore the button without another manual click.
+ env.prefs.autoHostSync=false;
+ await start.onclick();
+ assert.equal(calls.at(-2).persistent,false);
+ await poll();
+ assert.equal(calls.at(-1).op,'status');
+ assert(!poll&&!start.disabled&&!start.hidden&&stop.hidden&&copy.hidden);
+ console.log('PASS backup merge, AES-GCM encryption, lock PIN hash and LAN host startup, rollback and retry');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -50,7 +50,7 @@ internal object XvFeed {
                 c.setRequestProperty("Accept","text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
                 c.setRequestProperty("Accept-Language",java.util.Locale.getDefault().toLanguageTag()+",en;q=0.7")
                 c.setRequestProperty("Upgrade-Insecure-Requests","1")
-                c.setRequestProperty("User-Agent",listOfNotNull(agent,"PGo/0.50.1 (Android)").joinToString(" "))
+                c.setRequestProperty("User-Agent",listOfNotNull(agent,"PGo/0.53.0 (Android)").joinToString(" "))
                 chain.cookie().takeIf{it.isNotEmpty()}?.let{c.setRequestProperty("Cookie",it)}
                 val code=c.responseCode
                 val summary="$source HTTP $code ${elapsed()}ms"

@@ -1,11 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Text;
 using System.Threading;
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Web;
 using System.Web.Script.Serialization;
@@ -15,8 +13,8 @@ interface IDownloadEngine {
  bool Available {get;}
  bool CanMerge {get;}
  string ToolsPath {get;}
- void Install(Action<string,string> finish);
- void Run(bool probe,string id,string limit,string folder,Action<string> parse,Action<string,string> finish);
+ void Install(string tool,Action<string> progress,Action<string,string> finish);
+ void Run(bool probe,Downloads.Job job,string folder,Action<string> parse,Action<string,string> finish);
  void Cancel();
 }
 
@@ -24,12 +22,14 @@ sealed class WindowsDownloadEngine : IDownloadEngine {
  readonly object sync=new object();
  Process process;
  bool cancelled;
- public bool Available {get{return Find("yt-dlp.exe")!=null;}}
+ readonly CancellationTokenSource portalCancel=new CancellationTokenSource();
+ public bool Available {get{return ToolSetup.Usable("yt",Find("yt-dlp.exe"));}}
  public bool CanMerge {get{return FF()!=null;}}
  public string ToolsPath {get{return tools;}}
  public void Cancel(){
   lock(sync){
    cancelled=true;
+   portalCancel.Cancel();
    var p=process;
    if(p!=null)ThreadPool.QueueUserWorkItem(o=>StopTree(p));
   }
@@ -39,40 +39,27 @@ sealed class WindowsDownloadEngine : IDownloadEngine {
   var dirs=new List<string>{tools,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Tools")};
   dirs.AddRange((Environment.GetEnvironmentVariable("PATH")??"").Split(';'));
   if(name=="ffmpeg.exe")dirs.Add(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","VideoCult","Shotcut")));
+  string fallback=null;
   foreach(var dir in dirs){
-   if(String.IsNullOrWhiteSpace(dir)||!Path.IsPathRooted(dir)||dir.StartsWith(@"\\"))continue;
-   var file=Path.Combine(dir,name);
-   if(File.Exists(file))return file;
+   try{
+    if(String.IsNullOrWhiteSpace(dir)||!Path.IsPathRooted(dir)||dir.StartsWith(@"\\"))continue;
+    var file=Path.Combine(dir,name);
+    if(!File.Exists(file))continue;
+    // Prefer a usable pair over a standalone ffmpeg earlier on PATH.
+    if(name!="ffmpeg.exe"||File.Exists(Path.Combine(dir,"ffprobe.exe")))return file;
+    if(fallback==null)fallback=file;
+   }catch(ArgumentException){}
   }
-  return null;
+  return fallback;
  }
  static string FF(){
   var file=Find("ffmpeg.exe");
-  return file!=null&&File.Exists(Path.Combine(Path.GetDirectoryName(file),"ffprobe.exe"))?Path.GetDirectoryName(file):null;
+  if(!ToolSetup.Usable("ffmpeg",file))return null;
+  var dir=Path.GetDirectoryName(file);
+  return ToolSetup.Usable("ffprobe",Path.Combine(dir,"ffprobe.exe"))?dir:null;
  }
- public void Install(Action<string,string> Finish){
-  string temp=null;
-  try{
-   Directory.CreateDirectory(tools);
-   temp=Path.Combine(tools,Guid.NewGuid().ToString("N")+".tmp");
-   const string url="https://github.com/yt-dlp/yt-dlp/releases/latest/download/";
-   using(var wc=new WebClient()){
-    wc.Headers["User-Agent"]="PGo/0.50.1";
-    string sums=wc.DownloadString(url+"SHA2-256SUMS");
-    var match=Regex.Match(sums,@"(?im)^([a-f0-9]{64})\s+\*?yt-dlp\.exe\s*$");
-    if(!match.Success)throw new InvalidDataException();
-    wc.DownloadFile(url+"yt-dlp.exe",temp);
-    using(var sha=SHA256.Create())using(var fs=File.OpenRead(temp)){
-     var actual=BitConverter.ToString(sha.ComputeHash(fs)).Replace("-","");
-     if(!actual.Equals(match.Groups[1].Value,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
-    }
-    var dest=Path.Combine(tools,"yt-dlp.exe");
-    if(File.Exists(dest))File.Replace(temp,dest,null);else File.Move(temp,dest);
-   }
-   Finish("ready","引擎校验通过，已安装");
-  }catch(InvalidDataException){Finish("error","校验失败，未安装。请稍后重试。");}
-  catch(Exception){Finish("error","安装失败，请检查 GitHub 连接或手动安装。");}
-  finally{try{if(temp!=null)File.Delete(temp);}catch{}}
+ public void Install(string tool,Action<string> progress,Action<string,string> finish){
+  ToolSetup.Install(tool,tools,"PGo/0.54.4",progress,finish);
  }
  static string ErrorText(string line){
   if(line.Contains("403")||line.Contains("401")||line.Contains("451"))return "站点拒绝访问，请确认访问及下载权限。";
@@ -94,7 +81,12 @@ sealed class WindowsDownloadEngine : IDownloadEngine {
   }
   return args+"-- https://www.pornhub.com/view_video.php?viewkey="+id;
  }
- public void Run(bool probe,string id,string limit,string folder,Action<string> Parse,Action<string,string> Finish){
+ public void Run(bool probe,Downloads.Job job,string folder,Action<string> Parse,Action<string,string> Finish){
+  if(job.site!="ph"){
+   PortalMedia.Transfer(job,probe,folder,portalCancel.Token,Parse,Finish);
+   return;
+  }
+  string id=job.id,limit=job.limit;
   try{
    Directory.CreateDirectory(folder);
    var start=new ProcessStartInfo(Find("yt-dlp.exe"),Args(probe,id,limit,FF())){
@@ -123,7 +115,7 @@ sealed class WindowsDownloadEngine : IDownloadEngine {
    }
   }catch(Exception){Finish("error","启动或写入失败，请检查引擎和视频文件夹权限。");}
  }
- static void StopTree(Process p){
+ internal static void StopTree(Process p){
   try{
    if(p==null||p.HasExited)return;
    using(var t=Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"taskkill.exe"),"/PID "+p.Id+" /T /F"){UseShellExecute=false,CreateNoWindow=true})){t.WaitForExit(3000);}

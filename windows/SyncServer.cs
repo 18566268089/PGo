@@ -89,8 +89,11 @@ static class SyncServer {
   var head=Encoding.ASCII.GetBytes("HTTP/1.1 "+status+" "+(status==200?"OK":"Error")+"\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: "+data.Length+"\r\n\r\n");
   s.Write(head,0,head.Length);s.Write(data,0,data.Length);
  }
- public static string Handle(Dictionary<string,object> args){
+ public static string Handle(Dictionary<string,object> args,bool localTest=false){
   string op=args!=null&&args.ContainsKey("op")?Convert.ToString(args["op"]):"status";
+  // Do not block the listener or status polling while waiting for another device.
+  if(op=="discover"&&!localTest)return Discover();
+  if(op=="push"&&!localTest)return Push(args);
   lock(gate){
    if(listener!=null&&DateTime.UtcNow>expires)StopLocked();
    if(op=="stop"){StopLocked();return "{\"active\":false}";}
@@ -98,11 +101,12 @@ static class SyncServer {
     if(args.ContainsKey("snapshot"))localSnapshot=Convert.ToString(args["snapshot"]);
     return "{\"active\":"+(listener!=null?"true":"false")+"}";
    }
-   if(op=="discover"){
-    return Discover();
-   }
-   if(op=="push"){
-    return Push(args);
+   // Integration tests use the real host on loopback and a simulated peer, without LAN traffic.
+   if(localTest&&op=="discover")return Json(new{addr="127.0.0.1:45678",host="Test"});
+   if(localTest&&op=="push"){
+    if(listener==null||!FixedEquals(Convert.ToString(args["code"]),pairingCode))return Json(new{error="配对码错误"});
+    if(!Convert.ToString(args["snapshot"]).Contains("\"pgo-backup-enc-v1\""))return Json(new{error="加密同步数据无效"});
+    return Json(new{remote=localSnapshot});
    }
    if(op=="start"){
     StopLocked();
@@ -111,11 +115,11 @@ static class SyncServer {
     string customCode=args.ContainsKey("code")?Convert.ToString(args["code"]).Trim():"";
     bool persistent=args.ContainsKey("persistent")&&Convert.ToBoolean(args["persistent"]);
     try{
-     var l=new TcpListener(IPAddress.Any,0);l.Start();
+     var l=new TcpListener(localTest?IPAddress.Loopback:IPAddress.Any,0);l.Start();
      listener=l;
      pairingCode=Regex.IsMatch(customCode,@"^\d{6}$")?customCode:GenerateCode();
      expires=persistent?DateTime.UtcNow.AddDays(365):DateTime.UtcNow.AddMinutes(5);
-     bindAddr=LocalLanIp()+":"+((IPEndPoint)l.LocalEndpoint).Port;
+     bindAddr=(localTest?"127.0.0.1":LocalLanIp())+":"+((IPEndPoint)l.LocalEndpoint).Port;
      var th=new Thread(()=>{
       try{
        while(true){
@@ -125,7 +129,7 @@ static class SyncServer {
       }catch{}
      }){IsBackground=true};
      th.Start();
-     try{
+     if(!localTest)try{
       var u=new UdpClient(DiscoveryPort);
       beacon=u;
       string addrSnap=bindAddr;
@@ -235,7 +239,7 @@ static class SyncServer {
  }
  public static bool Test(){
   try{
-   var started=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Handle(new Dictionary<string,object>{{"op","start"},{"snapshot","{\"folders\":[{\"name\":\"A\",\"items\":[]}]}"}}));
+   var started=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(Handle(new Dictionary<string,object>{{"op","start"},{"snapshot","{\"folders\":[{\"name\":\"A\",\"items\":[]}]}"}},true));
    if(!true.Equals(started["active"]))return false;
    string addr=(string)started["addr"],code=(string)started["code"];
    int port=int.Parse(addr.Split(':')[1]);

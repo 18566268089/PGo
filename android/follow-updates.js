@@ -1,4 +1,4 @@
-// Android foreground checks. Persist only per-device first-page identities, never a
+// Foreground checks on both hosts. Persist only per-device first-page identities, never a
 // second video library. Explicit profile navigation and list searches have separate cursors.
 function createFollowActivity({allowed,hasWorks,visibleWork,linked}){
  const limits={turn:6,heads:64,people:200,cache:40,cooldown:300000,timeout:18000};
@@ -43,7 +43,7 @@ function createFollowActivity({allowed,hasWorks,visibleWork,linked}){
   if(f.role==='performer')return !!f.personId&&item.raw?.pornstars?.some(row=>String(row.id)===f.personId);
   return matchesSiteFollow(site.owner(item.raw),f);
  }
- async function read(site,person,page,parent,listingOnly){
+ async function read(site,person,page,parent,listingOnly,onSearch){
   if(parent.aborted||!allowed(site.id)||!hasWorks(person)||person.site!==site.id)throw new DOMException('已取消','AbortError');
   const ctrl=new AbortController(),abort=()=>ctrl.abort();
   const timeout=setTimeout(abort,limits.timeout);
@@ -51,7 +51,7 @@ function createFollowActivity({allowed,hasWorks,visibleWork,linked}){
   try{
    const cast=site.id==='eporner'&&person.role==='performer';
    const res=cast?await site.performerPage(person,page,ctrl.signal):
-    await site.publisherPage(person,page,ctrl.signal,[],{listingOnly});
+    await site.publisherPage(person,page,ctrl.signal,[],{listingOnly,onSearch});
    if(ctrl.signal.aborted||!allowed(site.id))throw new DOMException('已取消','AbortError');
    const rows=new Map();
    for(const item of res.items)if(matches(site,person,item)&&visibleWork(item))rows.set(item.uid,item);

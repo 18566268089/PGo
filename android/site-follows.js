@@ -1,4 +1,4 @@
-// Android site-specific follows. PH continues to use the existing profile reader.
+// Shared by Android and Windows. PH continues to use the existing profile reader.
 window.pgoSiteFollows=(()=>{
  const supported=()=>['eporner','xv'].includes(sites.get().id);
  const allowed=id=>supported()&&id===sites.get().id&&sites.allowed(id)&&!prefs.private&&!document.body.classList.contains('locked');
@@ -7,6 +7,7 @@ window.pgoSiteFollows=(()=>{
  const hasWorks=f=>!!f?.profile&&f.role!=='legacy'&&
   (f.site==='xv'||f.site==='eporner'&&(f.author||f.role==='performer'&&!!f.personId));
  const activity=createFollowActivity({allowed,hasWorks,visibleWork,linked:xvLinked});
+ const workCache=createWorkCache();
  const subtitle=f=>f.role==='legacy'?'旧记录 · 暂无可核对的主页':
   (f.site==='eporner'&&f.personId?'ID '+f.personId+' · ':'')+(f.profile||'')+(f.links?.length?' · 已关联 '+f.links.length+' 部':'');
  function button(text,run,cls=''){
@@ -71,8 +72,10 @@ window.pgoSiteFollows=(()=>{
  function empty(shelf){
   const ep=sites.get().id==='eporner';
   const box=node('div','followEmptyCard','');
+  const xvHint=platform.mobile?'粘贴主页链接，或在 XV 官网打开主页后点「关注」。播放时可关联视频。':
+   '粘贴发布者或频道的主页链接，或从视频署名中添加关注。';
   box.append(node('b','',ep?'关注 EP 出演者或主页':'关注 XV 发布者或频道'),
-   node('small','',ep?'从出演者目录中选择，或粘贴会员、频道和出演者主页。':'粘贴主页链接，或在 XV 官网打开主页后点「关注」。播放时可关联视频。'),
+   node('small','',ep?'从出演者目录中选择，或粘贴会员、频道和出演者主页。':xvHint),
    button(ep?'浏览出演者目录':'＋ 添加主页',()=>ep?directory():add(),'primary followEmptyCta'));
   if(ep)box.append(button('粘贴主页链接',()=>add(),'siteSubAction'));
   else box.append(button('浏览 XV 官网',()=>window.siteUI.openXvHome(),'siteSubAction'));
@@ -400,7 +403,7 @@ window.pgoSiteFollows=(()=>{
    box.append(node('small','siteTip','EP 仅标注了出演者，未提供上传账号。'));
  }
  function renderCreators(item){
-  const row=$('#creatorRow');
+  const row=$(platform.mobile?'#creatorRow':'#deskSiteCreatorRow');
   if(!row||!item||!['eporner','xv'].includes(item.site))return;
   creatorItem=item;creatorVisible=allowed(item.site);
   row.replaceChildren();
@@ -476,42 +479,149 @@ window.pgoSiteFollows=(()=>{
    // shown on the button and require identity evidence on every returned card.
    const term=f.profile.split('/').pop().replace(/[-_]+/g,' ').trim();
    if(term&&term.length<=200){
-    const lookup=button('站内搜索「'+term+'」并核对署名',()=>findPublished(state,term,lookup),'siteFindPublished');
-    bar.append(lookup);
+    state.scan??={term,status:'ready'};
+    bar.append(button('',()=>{
+     if(state!==feed||!active())return;
+     if(state.scan.ctrl)pauseSearch(state);
+     else findPublished(state);
+    },'siteFindPublished'));
+    updateWorkButtons(state);
    }
   }
  }
- async function findPublished(state,term,lookup){
-  if(!active()||state!==feed||state.busy||!state.person?.author)return;
-  const person=state.targets[0],page=state.findPage||1;
+ function updateWorkButtons(state){
+  more.disabled=retry.disabled=state.busy;
+  const refresh=bar.querySelector('.siteRefresh'),lookup=bar.querySelector('.siteFindPublished');
+  if(refresh)refresh.disabled=state.busy;
+  if(!lookup)return;
+  const scan=state.scan;
+  lookup.disabled=state.busy&&!scan.ctrl;
+  lookup.textContent=scan.ctrl?'暂停核对':scan.status==='paused'?'继续核对第 '+scan.page+' 页':
+   scan.status==='failed'?'重试第 '+scan.page+' 页':scan.status==='done'?'重新核对全部署名':
+   '站内搜索「'+scan.term+'」并核对全部署名';
+ }
+ function searchProgress(scan){
+  return '已核对 '+scan.pages.size+' 页 · '+(scan.incremental?'新增 '+scan.added+' 部 · 本机缓存 '+scan.cached+' 部':
+   '明确署名 '+scan.matches.size+' 部 · 新增 '+scan.added+' 部');
+ }
+ function finishSearch(state,status,message){
+  const scan=state.scan;
+  scan.ctrl=null;state.ctrl=null;state.busy=false;scan.status=status;
+  workCache.flush();
+  updateWorkButtons(state);
+  if(active())note.textContent=message+' · '+searchProgress(scan)+' · 非完整作品目录';
+ }
+ function pauseSearch(state){
+  state.scan.ctrl.abort();
+  finishSearch(state,'paused','已暂停，保留已核实的作品');
+ }
+ // Compare whole search pages before filtering by author. A page with no
+ // matching byline can still have a valid continuation.
+ function acceptSearchPage(state,rows){
+  const scan=state.scan,person=state.targets[0];
+  const signature=rows.map(item=>item.uid).sort().join('|');
+  if(scan.pages.has(signature))return false;
+  scan.pages.add(signature);
+  const tiles=[],verified=[],added=[];
+  if(scan.page===1)scan.head=rows.slice(0,64).map(item=>item.uid);
+  for(const item of rows){
+   if(scan.boundary?.has(item.uid))scan.overlap.add(item.uid);
+   if(scan.incremental&&state.stored.has(item.uid))continue;
+   if(!visibleWork(item)||!matchesSiteFollow(state.site.owner(item.raw),person))continue;
+   const manual=item.site==='xv'&&xvLinked(item);
+   if(manual&&!matchesSiteFollow(manual,person))continue;
+   scan.matches.add(item.uid);
+   verified.push(item);
+   if(!scan.known.has(item.uid)){state.known.push(item);scan.known.add(item.uid)}
+   state.extra.set(item.uid,item);
+   if(state.items.has(item.uid))continue;
+   // Keep current cards, scroll position and loaded covers intact while scanning.
+   tiles.push(workTile(item,state.items.size,false));
+   state.items.set(item.uid,item);added.push(item);scan.added++;
+  }
+  if(tiles.length){
+   if(scan.incremental){
+    listCache.all.splice(scan.inserted,0,...added);
+    const before=grid.children[scan.inserted];
+    if(before)before.before(...tiles);else grid.append(...tiles);
+    scan.inserted+=tiles.length;
+   }else{
+    grid.append(...tiles);listCache.all.push(...added);
+   }
+  }
+  if(!state.skipCache)workCache.put(person,verified);
+  return true;
+ }
+ function searchScope(state){
+  return JSON.stringify([state.person.profile,prefs.mode,!!prefs.hideMM,!!prefs.hideFF]);
+ }
+ function saveBoundary(state,next=0){
+  if(state.skipCache||!state.cacheReady)return;
+  const scan=state.scan;
+  state.checkpoint={scope:scan.scope,head:scan.head,next};
+  workCache.put(state.targets[0],[],state.checkpoint);
+ }
+ async function findPublished(state,incremental=false,firstSearch=null){
+  if(state.busy||!state.person?.author||document.hidden)return;
+  const scan=state.scan;
+  if(scan.status==='ready'||scan.status==='done'){
+   scan.page=1;scan.pages=new Set();scan.matches=new Set();scan.added=0;
+   scan.known=new Set(state.known.map(item=>item.uid));
+   scan.scope=searchScope(state);scan.incremental=incremental;
+   scan.inserted=0;scan.cached=state.stored.size;
+   if(incremental){
+    const profile=state.results.get(personKey(state.targets[0]));
+    for(const uid of profile?.items.keys()||[])if(!state.stored.has(uid))scan.added++;
+   }
+   scan.boundary=incremental?new Set(state.checkpoint.head):null;
+   scan.overlap=new Set();
+   scan.resume=incremental?state.checkpoint.next:0;
+  }
   controller?.abort();
   const ctrl=controller=new AbortController(),untrack=sites.track(ctrl);
-  const valid=()=>state===feed&&active()&&controller===ctrl;
-  const timeout=setTimeout(()=>ctrl.abort(),18000);
-  state.ctrl=ctrl;state.busy=true;lookup.disabled=true;
-  note.textContent='正在核对第 '+page+' 页的发布者署名…';
+  const current=()=>state===feed&&active()&&controller===ctrl&&scan.ctrl===ctrl;
+  state.ctrl=scan.ctrl=ctrl;state.busy=true;
+  updateWorkButtons(state);
+  let timeout,timedOut=false;
   try{
-   const data=await readList({site:state.site.id,q:term,sort:'newest',page},ctrl.signal,[]);
-   if(!valid()||ctrl.signal.aborted)return;
-   const checked=normalizePage(data).filter(item=>{
-    if(!visibleWork(item)||!matchesSiteFollow(state.site.owner(item.raw),person))return false;
-    const manual=item.site==='xv'&&xvLinked(item);
-    return !manual||matchesSiteFollow(manual,person);
-   });
-   const known=new Set(state.known.map(i=>i.uid)),before=state.items.size;
-   for(const item of checked)if(!known.has(item.uid))state.known.push(item);
-   for(const item of checked)state.extra.set(item.uid,item);
-   drawWorks(state);
-   note.textContent='第 '+page+' 页 · 明确署名 '+checked.length+' 部 · 新增 '+(state.items.size-before)+' 部 · 非完整作品目录';
-   state.findPage=data.hasMore&&page<999?page+1:1;
-   lookup.textContent=state.findPage===1?'重新搜索「'+term+'」并核对署名':'继续核对第 '+state.findPage+' 页署名';
+   while(current()&&!ctrl.signal.aborted){
+    const page=scan.page;
+    note.textContent=(scan.incremental?'正在检查新增作品':'正在核对署名')+' · 第 '+page+' 页'+
+     (page>1?' · '+searchProgress(scan):scan.cached?' · 已载入本机缓存 '+scan.cached+' 部':'');
+    timeout=setTimeout(()=>{timedOut=true;ctrl.abort()},activity.limits.timeout);
+    const data=page===1&&firstSearch||await readList({site:state.site.id,q:scan.term,sort:'newest',page,checkCredits:true},ctrl.signal,[]);
+    clearTimeout(timeout);
+    if(!current()||ctrl.signal.aborted)return;
+    if(!acceptSearchPage(state,normalizePage(data))){
+     // Do not keep retrying an unreachable continuation every time this author opens.
+     if(!scan.incremental||state.checkpoint.next)saveBoundary(state);
+     return finishSearch(state,'done','第 '+page+' 页重复，已停止核对');
+    }
+    // Match the previous search head, including unrelated results. Never stop
+    // just because a page has no credits, or because one pinned video repeats.
+    const overlap=scan.boundary?.size&&scan.overlap.size>=Math.min(2,scan.boundary.size);
+    if(!data.hasMore||overlap&&!scan.resume){
+     saveBoundary(state);
+     return finishSearch(state,'done',scan.incremental?'新增检查完成':'署名核对完成');
+    }
+    if(page>=999){
+     saveBoundary(state);
+     return finishSearch(state,'done','已达站点分页上限');
+    }
+    scan.page=overlap&&scan.resume?Math.max(page+1,scan.resume):page+1;
+    if(overlap){scan.boundary=null;scan.resume=0}
+    // A failed incremental pass must not advance a completed checkpoint.
+    if(!state.checkpoint||state.checkpoint.next&&!scan.resume)saveBoundary(state,scan.page);
+    note.textContent=searchProgress(scan)+' · 将继续第 '+scan.page+' 页';
+    await new Promise(resolve=>setTimeout(resolve,700));
+   }
   }catch(e){
-   if(!valid())return;
-   note.textContent=(ctrl.signal.aborted?'搜索超时':e.retryAfter?'站点限流，请稍后重试':'暂时无法核对署名')+' · 已保留原列表';
-   lookup.textContent='重试第 '+page+' 页';
+   if(!current())return;
+   const reason=timedOut?'核对超时':activity.limited(e)?'站点限流或需验证，请稍后重试':'暂时无法核对署名';
+   finishSearch(state,'failed','第 '+scan.page+' 页'+reason+' · 已保留原列表');
   }finally{
    clearTimeout(timeout);untrack();
-   if(state.ctrl===ctrl){state.busy=false;lookup.disabled=false}
+   if(state===feed&&scan.ctrl===ctrl&&active())finishSearch(state,'paused','已暂停');
   }
  }
  function works(person=null,origin=null,source=currentItem){
@@ -531,9 +641,11 @@ window.pgoSiteFollows=(()=>{
   portal.rememberPosition();
   controller?.abort();window.pgoInfinite?.reset?.();
   resetProfileUI();homeCache=null;homeNeedsReload=false;listCache=null;activeFilter=null;query='';personalized=false;
-  feed={site,person,targets,known,origin,items:new Map(),next:[],live:sites.capture(),busy:false,
+  feed={site,person,targets,known,origin,items:new Map(),stored:new Map(),next:[],live:sites.capture(),busy:false,
    extra:new Map(),results:new Map(),fresh:new Map(),failed:[]};
+  window.desktopUI?.home([]);
   section='followingFeed';clear('discover');scrollTopNow();highlight('following');
+  $('#heading').textContent=person?.value||'关注动态';
   $('#homeMode').hidden=$('#profile').hidden=$('#authorTabs').hidden=$('#advFilters').hidden=true;
   $('#filterToggle').setAttribute('aria-expanded','false');
   $('#diagnose').hidden=$('#reportPreview').hidden=$('#profileLink').hidden=true;
@@ -542,18 +654,50 @@ window.pgoSiteFollows=(()=>{
   grid.setAttribute('aria-busy','false');$('#loading').hidden=true;
   bar.hidden=false;more.hidden=retry.hidden=true;
   drawWorks(feed);
+  if(person?.author&&workCache.enabled)openCachedWorks(feed);
+  else loadWorks(false);
+ }
+ async function openCachedWorks(state){
+  const ready=await workCache.ready();
+  if(feed!==state||!active()||state.opened)return;
+  state.cacheReady=ready&&!state.skipCache;
+  if(state.cacheReady)restoreCredits(state);
+  if(state.stored.size)drawWorks(state);
   loadWorks(false);
  }
- function backToDirectory(){
+ function restoreCredits(state){
+  const saved=workCache.read(state.targets[0]);
+  state.stored.clear();state.checkpoint=null;
+  if(saved){
+   for(const item of saved.items){
+    const manual=xvLinked(item);
+    if(visibleWork(item)&&(!manual||matchesSiteFollow(manual,state.targets[0])))state.stored.set(item.uid,item);
+   }
+   if(saved.search?.scope===searchScope(state))state.checkpoint=saved.search;
+  }
+ }
+ function backToDirectory(prepare){
   if(!active()||!feed.origin)return false;
   const {origin,known}=feed;
   reset();
   listCache={all:known};
-  section='browse';highlight('browse');
-  $('#library').hidden=false;$('#feed').hidden=true;
+  if(prepare)prepare();
+  else{
+   section='browse';highlight('browse');
+   $('#library').hidden=false;$('#feed').hidden=true;
+  }
   window.siteUI?.refreshFollows();
   discover(origin);
   return true;
+ }
+ function workTile(it,i,unread){
+  const manual=it.site==='xv'&&xvLinked(it),tile=card(it,i<4);
+  if(unread){
+   tile.classList.add('newRelease');
+   tile.append(node('small','reason','新发现'));
+  }
+  if(manual)tile.querySelector('.card').append(node('small','cardInfo','手动关联 · '+manual.value));
+  return attachCardMenu(tile,it);
  }
  function drawWorks(state){
   const items=new Map(),unread=new Set();
@@ -564,21 +708,17 @@ window.pgoSiteFollows=(()=>{
    collect(state.results.get(key)?.items.values()||[]);
   }
   collect(state.extra.values());
+  for(const item of state.stored.values()){
+   const manual=xvLinked(item);
+   if(!items.has(item.uid)&&visibleWork(item)&&(!manual||matchesSiteFollow(manual,state.person)))items.set(item.uid,item);
+  }
   const known=state.site.id==='eporner'?epKnown(state.targets):xvWorks(state.targets);
   for(const item of known)if(!items.has(item.uid)&&visibleWork(item))items.set(item.uid,item);
   state.items=items;
   const date=i=>Date.parse(String(i.raw?.publish_date||'').replace(' ','T'))||0;
   const rows=[...items.values()].sort((a,b)=>Number(unread.has(b.uid))-Number(unread.has(a.uid))||date(b)-date(a));
   listCache={all:rows};
-  grid.replaceChildren(...rows.map((it,i)=>{
-   const manual=it.site==='xv'&&xvLinked(it),tile=card(it,i<4);
-   if(unread.has(it.uid)){
-    tile.classList.add('newRelease');
-    tile.append(node('small','reason','新发现'));
-   }
-   if(manual)tile.querySelector('.card').append(node('small','cardInfo','手动关联 · '+manual.value));
-   return attachCardMenu(tile,it);
-  }));
+  grid.replaceChildren(...rows.map((it,i)=>workTile(it,i,unread.has(it.uid))));
   syncButtons();
   return rows.length;
  }
@@ -594,7 +734,7 @@ window.pgoSiteFollows=(()=>{
   const fresh=new Set([...state.fresh.values()].flatMap(ids=>[...ids]).filter(id=>state.items.has(id))).size;
   const status=count?'共 '+count+' 部'+(fresh?' · 新发现 '+fresh+' 部':''):'尚未找到可核实的作品';
   const errors=failed?' · '+failed+' 项读取失败'+(state.problem?'（'+state.problem+'）':'')+(count?' · 已保留列表':''):'';
-  note.textContent=status+' · '+scope+(pending?' · 还有 '+pending+' 位未查':'')+errors;
+  note.textContent=status+' · '+scope+(state.stored.size?' · 已载入本机缓存 '+state.stored.size+' 部':'')+(pending?' · 还有 '+pending+' 位未查':'')+errors;
   if(state.person&&!hasWorks(state.person))note.textContent='缺少可核实的出演者 ID，请从目录确认身份或前往官网。';
   more.hidden=!state.next.length&&!failed;
   more.textContent=state.limited||!state.next.length&&failed?'重试':pending?'继续检查关注':'加载更多作品';
@@ -610,6 +750,7 @@ window.pgoSiteFollows=(()=>{
   const repeated=signature&&group.pages.has(signature);
   if(signature)group.pages.add(signature);
   for(const item of res.items)group.items.set(item.uid,item);
+  if(state.person?.author&&state.cacheReady&&!state.skipCache)workCache.put(person,res.items);
   state.results.set(key,group);
   if(!state.person&&page===1){
    activity.store(person,res);
@@ -630,6 +771,7 @@ window.pgoSiteFollows=(()=>{
   state.opened=true;
   if(!append){
    state.targets=targetsFor(state.person);
+   if(!firstOpen&&state.cacheReady&&!state.skipCache)restoreCredits(state);
    profileBar(state);
    state.failed=[];state.limited=false;
    state.next=state.targets.filter(hasWorks).map(person=>({person,page:1}));
@@ -644,19 +786,21 @@ window.pgoSiteFollows=(()=>{
   if(!tasks.length){showProgress(state,drawWorks(state));return}
   controller?.abort();const ctrl=controller=new AbortController(),untrack=sites.track(ctrl);
   const valid=()=>state===feed&&active()&&controller===ctrl&&!ctrl.signal.aborted;
-  state.ctrl=ctrl;state.busy=true;more.disabled=retry.disabled=true;
-  const buttons=bar.querySelectorAll('.siteRefresh,.siteFindPublished');
-  for(const b of buttons)b.disabled=true;
-  let saved=false;
+  state.ctrl=ctrl;state.busy=true;updateWorkButtons(state);
+  let saved=false,firstSearch=null;
   try{
    for(let i=0;i<tasks.length;i++){
     if(!valid())return;
     const task=tasks[i],{person,page}=task;
     if(!state.person&&!following.includes(person))continue;
-    note.textContent=state.person?'正在读取作品 · 第 '+page+' 页':'正在核对关注动态 · '+(i+1)+' / '+tasks.length;
+    note.textContent=state.person?(state.stored.size?'已载入本机缓存 '+state.stored.size+' 部 · ':'')+'正在读取作品 · 第 '+page+' 页':'正在核对关注动态 · '+(i+1)+' / '+tasks.length;
     try{
      const cached=firstOpen&&!state.person&&page===1&&activity.cached(person);
-     const res=cached?.fromShelf?cached:await activity.read(state.site,person,page,ctrl.signal,!state.person);
+     // The profile fallback may have already fetched the same newest search page.
+     // Reuse the whole page (including unrelated results) only for the exact query.
+     const reuse=!append&&page===1&&state.checkpoint&&state.scan?
+      (term,data)=>{if(term===state.scan.term)firstSearch=data}:undefined;
+     const res=cached?.fromShelf?cached:await activity.read(state.site,person,page,ctrl.signal,!state.person,reuse);
      if(!valid())return;
      if(!state.person&&!following.includes(person))continue;
      log.push((res.source==='profile'?'主页':res.source==='cast'?'出演者':'发布署名')+'第 '+page+' 页 · 核实 '+res.items.length+' 部'+(cached?.fromShelf?' · 本次检查缓存':''));
@@ -682,13 +826,18 @@ window.pgoSiteFollows=(()=>{
   }finally{
    untrack();
    if(state===feed&&state.ctrl===ctrl){
-    state.busy=false;more.disabled=retry.disabled=false;
-    for(const b of buttons)b.disabled=false;
+    state.busy=false;updateWorkButtons(state);
    }
+  }
+  workCache.flush();
+  if(!append&&valid()&&state.checkpoint&&state.scan&&!state.failed.length&&
+     ['ready','done'].includes(state.scan.status)&&state.checkpoint.scope===searchScope(state)){
+   findPublished(state,true,firstSearch);
   }
  }
  function suspend(){
   activity.cancel();
+  if(feed?.scan?.ctrl)return pauseSearch(feed);
   if(feed?.busy){
    feed.ctrl?.abort();feed.ctrl=null;feed.busy=false;
    more.hidden=retry.hidden=true;
@@ -698,8 +847,11 @@ window.pgoSiteFollows=(()=>{
  }
  function reset(){
   close();suspend();
-  if(feed&&section==='followingFeed'&&prefs.private){
+  workCache.flush();
+  // PH uses the same section but no site-specific feed object.
+  if(section==='followingFeed'&&prefs.private){
    section='following';listCache=null;grid.replaceChildren();note.textContent='';
+   $('#loading').hidden=true;grid.setAttribute('aria-busy','false');
   }
   if(feed?.log&&listTrace===feed.log)listTrace=[];
   feed=null;bar.hidden=more.hidden=retry.hidden=true;bar.replaceChildren();
@@ -710,13 +862,28 @@ window.pgoSiteFollows=(()=>{
   activity.sync();
   if(prefs.private)close();
   if(feed&&!active()&&!document.body.classList.contains('locked'))reset();
+  if(feed?.scan?.ctrl&&(playing&&!mini||document.body.dataset.page))pauseSearch(feed);
   if(creatorItem!==currentItem)creatorItem=null;
   if(creatorItem&&creatorVisible!==allowed(creatorItem.site))renderCreators(creatorItem);
   document.body.classList.toggle('siteFollowFeed',active());
  }
- document.addEventListener('visibilitychange',()=>{if(document.hidden)activity.cancel()});
- return {supported,empty,add,hasWorks,menu,subtitle,works,renderCreators,reset,sync,active,close,activity,suspend,
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)return;
+  activity.cancel();
+  if(feed?.scan?.ctrl)pauseSearch(feed);
+  workCache.flush();
+ });
+ function forgetWorks(person){
+  if(feed?.person&&(!person||matchesSiteFollow(person,feed.person))){
+   if(feed.scan?.ctrl)pauseSearch(feed);
+   feed.skipCache=true;feed.checkpoint=null;feed.stored.clear();
+   if(active())drawWorks(feed);
+  }
+  return person?workCache.forget(person):workCache.clear();
+ }
+ return {supported,empty,add,hasWorks,menu,subtitle,works,renderCreators,reset,sync,active,close,activity,suspend,workCache,forgetWorks,
   byline,bindByline,canShowPeople,showPeople,discover,backToDirectory,personFilter,
+  fromDirectory:()=>active()&&!!feed.origin,
   title:()=>active()?(feed.person?.value||'关注动态'):'',
   diagnostic:()=>active()?(feed.person?'作者主页':'关注动态'):'',
   refresh:()=>loadWorks(false)};

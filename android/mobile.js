@@ -157,7 +157,8 @@ const tabButtons=['为你推荐','推荐','热门','最新'].map((s,i)=>button(s
  input.value='';
  const order=['weekly','featured','weekly','newest'][i];
  if((i===0||sites.get().capabilities.localRanking)&&section===(i===0?'forYou':'discover')&&!query&&!activeFilter&&sort.value===order)return refreshCurrentList();
- load('',1,order,null,i===0);
+ if(i===0)load('',1,order,null,true);
+ else portal.openOrdinaryHome(order);
 }));
 const xvWeb=button('官网',()=>xvBrowse('home'));xvWeb.hidden=true;tabs.append(...tabButtons,xvWeb);
 const categoryTabs=block('categoryTabs',$('#catalog'));
@@ -708,7 +709,7 @@ window.mobilePrefUI=(()=>{
  if(warmLabel?.firstChild?.nodeType===3)warmLabel.firstChild.textContent='预加载下一部';
  if(warmHint)warmHint.textContent='队列和竖屏播放可提前缓冲下一部，竖屏最多预解析同站后 3 条。可能使用移动数据，隐私模式下暂停。';
  move(subs.download,$('#downloadPrefs'),node('div','prefGroupTitle','缓存与预加载'),
-  diskLabel,diskHint,$('#clearCovers'),warmLabel,warmHint
+  diskLabel,diskHint,$('#clearCovers'),$('#clearWorkCache'),$('#workCacheHint'),warmLabel,warmHint
  );
 
  // 4. Privacy & Security Lock

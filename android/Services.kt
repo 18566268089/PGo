@@ -25,6 +25,9 @@ internal fun storageKey(alias:String):SecretKey {
     }
 
 class StateStore(dir: File, name:String="collection-v2.bin") {
+    companion object {
+        fun workCache(dir:File)=StateStore(dir,"work-cache-v1.bin")
+    }
     private val legacy = if (name == "collection-v2.bin") AtomicFile(File(dir, "collection.bin")) else null
     private val file = AtomicFile(File(dir, name))
     private val key by lazy {storageKey("pgo.collection.v1")}
@@ -148,7 +151,7 @@ object Feed {
                     conn.setRequestProperty("Cookie",cookies.entries.joinToString("; "){"${it.key}=${it.value}"})
                 }else{
                     conn.setRequestProperty("Accept","application/json, text/plain;q=0.8, */*;q=0.1")
-                    conn.setRequestProperty("User-Agent","PGo/0.50.1")
+                    conn.setRequestProperty("User-Agent","PGo/0.54.4")
                 }
                 val status=conn.responseCode
                 var gotCookie=false
