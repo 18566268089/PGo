@@ -1,4 +1,4 @@
-# PGo Windows 0.59.0 / Android 0.59.0
+# PGo Windows 0.59.1 / Android 0.59.1
 
 ## 双端无限滚动（0.54.4）
 

@@ -38,7 +38,7 @@ function jableCoverUrl(value){
   return /\.(?:jpe?g|webp|png|avif)(?:$|[?#])/i.test(u.pathname)?u.href:null;
  }catch{return null}
 }
-const missavReserved=/^(?:new|release|today-hot|weekly-hot|monthly-hot|genres|actresses|makers|tags|search|uncensored-leak|siro|luxu|gana|maan|scute|ara|fc2|dm\d+|cn|en|ja|ko|th|vi|id|ms|de|fr|es|pt|ru|login|register|account|dmca|terms|privacy|contact|sitemap|feed|rss|api)$/i;
+const missavReserved=/^(?:new|release|today-hot|weekly-hot|monthly-hot|genres|actresses|makers|tags|search|uncensored-leak|uncensored|chinese-subtitle|english-subtitle|amateur|siro|luxu|gana|maan|scute|ara|fc2|1pondo|10musume|naughty4610|naughty0930|h4610|h0930|c0930|av9898|91porny|51cg|caribbeancom|caribbeancompr|tokyo-hot|heyzo|pacopacomama|muramura|gachinco|xxx-av|madou|klive|avjoy|twav|furuke|korean-live|hongkongdoll|series|labels|directors|saved|history|playlists|notifications|settings|profile|vip|premium|about|help|faq|support|blog|news|app|download|vr|3d|4k|hd|dm\d+|cn|en|ja|ko|th|vi|id|ms|de|fr|es|pt|ru|login|register|account|dmca|terms|privacy|contact|sitemap|feed|rss|api)$/i;
 function missavIdentity(link){
  let u;
  try{u=new URL(String(link||'').trim())}catch{throw Error('请粘贴 MissAV 的 HTTPS 视频详情页链接')}

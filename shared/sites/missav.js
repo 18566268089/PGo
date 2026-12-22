@@ -151,6 +151,7 @@ function createMissavSite(){
    return el.parentElement||el;
   };
   for(const a of root.querySelectorAll('a[href]')){
+   if(a.closest('header,nav,footer,aside,[role="navigation"],[role="banner"],[role="contentinfo"]'))continue;
    const href=a.getAttribute('href')||'';
    if(!href||href.startsWith('#')||href.startsWith('javascript:'))continue;
    let abs;
@@ -159,7 +160,7 @@ function createMissavSite(){
    try{ref=missavIdentity(abs)}catch{continue}
    let row=entries.get(ref.siteId);
    if(!row){
-    row={...ref,title:'',thumb:'',altThumbs:[],duration:'',views:undefined,publish_date:'',quality:'',tags:new Set(),cards:new Set()};
+    row={...ref,title:'',thumb:'',altThumbs:[],hasRealThumb:false,duration:'',views:undefined,publish_date:'',quality:'',tags:new Set(),cards:new Set()};
     entries.set(ref.siteId,row);
    }
    const card=findCard(a);
@@ -168,7 +169,7 @@ function createMissavSite(){
    if(img){
     const cover=pickImgUrl(img,origin);
     if(cover){
-     if(!row.thumb)row.thumb=cover;
+     if(!row.thumb){row.thumb=cover;row.hasRealThumb=true}
      else if(row.thumb!==cover&&!row.altThumbs.includes(cover))row.altThumbs.push(cover);
     }
    }
@@ -192,7 +193,7 @@ function createMissavSite(){
     if(!row.thumb){
      for(const img of card.querySelectorAll('img')){
       const cover=pickImgUrl(img,origin);
-      if(cover){row.thumb=cover;break}
+      if(cover){row.thumb=cover;row.hasRealThumb=true;break}
      }
     }
     if(!row.duration){
@@ -217,6 +218,7 @@ function createMissavSite(){
      if(badgeRx.test(t)){row.tags.add(t);if(/^(?:4K|HD)$/i.test(t))row.quality=t.toUpperCase()}
     }
    }
+   if(!row.hasRealThumb&&!row.duration)continue;
    const code=row.siteId.replace(/-(?:chinese-subtitle|uncensored-leak|english-subtitle)$/i,'');
    for(const fallback of ['https://fourhoi.com/'+row.siteId+'/cover-t.jpg','https://fivetiu.com/'+row.siteId+'/cover-t.jpg',
     code!==row.siteId?'https://fourhoi.com/'+code+'/cover-t.jpg':''].filter(Boolean)){
