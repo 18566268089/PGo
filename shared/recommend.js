@@ -386,6 +386,45 @@ window.pgoRecs=(()=>{
   }
   return out;
  }
+ function rankTopicItems(rawItems,topicTerm){
+  const needle=canonical(topicTerm);
+  const tokens=needle.split(/\s+/).filter(t=>t.length>=2);
+  const now=Date.now();
+  const scored=rawItems.map((item,idx)=>{
+   const raw=item.raw||{};
+   const title=canonical(item.title||'');
+   const tagList=[...names(raw,'tags[]'),...names(raw,'categories[]')].map(canonical).filter(Boolean);
+   const exactTag=tagList.some(t=>t===needle);
+   const partTag=!exactTag&&tagList.some(t=>t.includes(needle)||needle.includes(t));
+   const fullTitle=title.includes(needle);
+   const tokenHits=tokens.length>1?tokens.filter(tk=>title.includes(tk)||tagList.some(t=>t.includes(tk))).length:0;
+   const strict=exactTag||partTag||fullTitle||(tokens.length>1&&tokenHits===tokens.length);
+   let score=0;
+   if(exactTag)score+=14;
+   else if(partTag)score+=9;
+   if(fullTitle)score+=10;
+   if(tokenHits)score+=tokenHits*3;
+   const age=(now-Date.parse(String(raw.publish_date||'').replace(' ','T')))/86400000;
+   if(age>=0&&age<=730)score+=age<=180?2:age<=365?1.2:0.5;
+   if(Number(raw.rating)>=85)score+=1.2;
+   if(Number.isFinite(item.views)&&item.views>0)score+=Math.min(1.5,Math.log10(item.views+1)*0.25);
+   const author=canonical(owner(raw)?.value||'');
+   return {item,strict,score,idx,author};
+  });
+  const strictOnly=scored.filter(x=>x.strict);
+  const pool=(strictOnly.length>=Math.min(4,scored.length)?strictOnly:scored)
+   .sort((a,b)=>b.score-a.score||a.idx-b.idx);
+  const out=[],used=new Set();
+  let lastAuthor='';
+  while(out.length<size&&used.size<pool.length){
+   let pick=pool.find(c=>!used.has(c)&&(!c.author||c.author!==lastAuthor));
+   if(!pick)pick=pool.find(c=>!used.has(c));
+   used.add(pick);
+   lastAuthor=pick.author;
+   out.push({...pick.item,reason:'主题 · '+topicTerm});
+  }
+  return out;
+ }
  function rememberShown(items){
   if(prefs.private)return;
   const fresh=items.map(i=>keyOf(i.page)).filter(id=>!seenRecs.includes(id));
@@ -412,10 +451,10 @@ window.pgoRecs=(()=>{
   const current=()=>live()&&!signal.aborted&&sessions.get(key)===state&&state.cursor===start&&prefs.private===wasPrivate&&
    (!personal||wasRecording===recording)&&(typeof sites.allowed!=='function'||sites.allowed(site.id));
   const blocked=new Set(state.history.flat());
-  const blockedKeys=wasPrivate?new Set():(personal||topicTerm)?new Set(seenRecs):priorSeen;
+  const blockedKeys=wasPrivate||topicTerm?new Set():personal?new Set(seenRecs):priorSeen;
   for(const i of previous?.all||[])blocked.add(keyOf(i.page));
   if(!wasPrivate)for(const id of mutedIds)blocked.add(id);
-  const ctx=(personal||(topicTerm&&!wasPrivate))?interests():null;
+  const ctx=personal&&!topicTerm?interests():null;
   let error,limited=false,received=false,advance=1,requests=0,filtered=0;
   const seenFallback=[],categoryKeywords=new Set();
   const deadline=Date.now()+(jav?90000:24000);
@@ -459,10 +498,10 @@ window.pgoRecs=(()=>{
      unique.add(id);
      // Keep the ranked page intact. Duration, date and HD can change without a new request.
      if(hiddenByPreference(item.raw)||isBlocked(item))continue;
-     if(blockedKeys.has(id)||(topicTerm&&ctx?.seen.has(id))){
+     if(blockedKeys.has(id)){
       filtered++;
-      // Normal PH browsing and topic tabs may revisit older pages when exhausted.
-      if((!personal||topicTerm)&&seenFallback.length<size&&!seenFallback.some(x=>keyOf(x.page)===id))seenFallback.push(item);
+      // Normal PH browsing may revisit older pages. Personal recommendations never pad with them.
+      if(!personal&&seenFallback.length<size&&!seenFallback.some(x=>keyOf(x.page)===id))seenFallback.push(item);
      }else group.items.push(item);
     }
    }catch(e){error=e;if(/429|限流|拒绝访问|验证/.test(e.message))limited=true}
@@ -472,26 +511,26 @@ window.pgoRecs=(()=>{
   const p=period?{period}:{};
   if(topicTerm){
    const slug=['xv','jable','missav'].includes(site.id)&&site.categorySlug?.(topicTerm);
+   const phTag=site.id==='ph'&&/^[a-z0-9][a-z0-9 _-]{0,40}$/i.test(topicTerm);
    const topicSort=site.id==='eporner'||jav?'newest':'relevance';
    const maxTries=jav?1:2;
-   let group={items:[],reason:topicTerm};
+   let group={items:[],reason:'主题 · '+topicTerm};
    for(let i=0;i<maxTries&&!group.items.length&&!limited;i++){
     advance=i+1;
     const pg=1+(start+i)%999;
-    const args=slug?{site:site.id,kind:'categories[]',value:slug,page:pg,sort:topicSort,...p}:
-     {site:site.id,q:topicTerm,page:pg,sort:topicSort,...p};
-    group=await fetchGroup({args,reason:topicTerm,quota:size});
+    if(phTag){
+     group=await fetchGroup({args:{site:site.id,kind:'tags[]',value:topicTerm.toLowerCase(),page:pg,sort:topicSort,...p},reason:'主题 · '+topicTerm,quota:size});
+    }
+    if(!group.items.length&&!limited&&current()){
+     const args=slug?{site:site.id,kind:'categories[]',value:slug,page:pg,sort:topicSort,...p}:
+      {site:site.id,q:topicTerm,page:pg,sort:topicSort,...p};
+     group=await fetchGroup({args,reason:'主题 · '+topicTerm,quota:size});
+    }
     if(!received&&error)break;
    }
    if(!current())throw new DOMException('已取消','AbortError');
-   if(group.items.length){
-    items=ctx?mix([group],ctx):group.items.slice(0,size).map(item=>({...item,reason:topicTerm}));
-   }else if(seenFallback.length){
-    const fbGroup={...group,items:seenFallback.slice(0,size)};
-    items=ctx?mix([fbGroup],ctx):seenFallback.slice(0,size).map(item=>({...item,reason:topicTerm}));
-    trace.push('已放宽历史去重');
-   }
-   trace.push('主题推荐「'+topicTerm+'」· 出选 '+items.length+' 条');
+   if(group.items.length)items=rankTopicItems(group.items,topicTerm);
+   trace.push('独立主题推荐「'+topicTerm+'」· 出选 '+items.length+' 条');
   }else if(personal){
    const index=start;
    const jobs=local?planPortalCandidates({site,ctx,index,exploreStep,weights:ctx.weights,following:ctx.follows,customTags:ctx.topics}):plan(ctx,index,q,period);
@@ -538,7 +577,7 @@ window.pgoRecs=(()=>{
   }
   const freshKeys=items.map(i=>keyOf(i.page));
   state.history.push(freshKeys);if(state.history.length>12)state.history.shift();
-  rememberShown(typeof hiddenByAdvancedFilter==='function'?items.filter(i=>!hiddenByAdvancedFilter(i)):items);
+  if(!topicTerm)rememberShown(typeof hiddenByAdvancedFilter==='function'?items.filter(i=>!hiddenByAdvancedFilter(i)):items);
   const result={all:items,batch:true,personal,topic:topicTerm||'',n,order,hasMore:true,fallback:trace.includes('切换至最新发布')};
   if(categoryKeywords.size)result.categoryKeywords=[...categoryKeywords];
   if(action==='refresh'||action==='open')for(const k of state.pages.keys())if(k>n)state.pages.delete(k);
