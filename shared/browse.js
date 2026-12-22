@@ -834,7 +834,20 @@ window.pgoInfinite=(()=>{
   const nextPage=page+1,reqOrder=sort.value,reqQuery=query,reqFilter=activeFilter,reqPersonal=personalized,reqTopic=activeCustomTab;
   let reached=nextPage;
   const requestQ=!reqQuery&&!reqFilter&&!reqTopic&&!['xv','jable','missav'].includes(sites.get().id)&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:reqQuery;
-  const seen=new Set([...(homeCache?.all||[]),...(listCache?.all||[])].map(assetKey));
+  const seen=new Set();
+  for(const item of [...(homeCache?.all||[]),...(listCache?.all||[])]){
+   seen.add(assetKey(item));
+   if(typeof videoDedupKey==='function')seen.add(videoDedupKey(item));
+  }
+  const acceptNew=rows=>{
+   const out=[];
+   for(const item of rows){
+    const ak=assetKey(item),dk=typeof videoDedupKey==='function'?videoDedupKey(item):ak;
+    if(seen.has(ak)||seen.has(dk))continue;
+    seen.add(ak);seen.add(dk);out.push(item);
+   }
+   return out;
+  };
   if(homeCache?.pullSeen)for(const key of homeCache.pullSeen)seen.add(key);
   const timer=setTimeout(()=>ctrl.abort(),sites.get().id==='jable'||sites.get().id==='missav'?95000:24000);
   try{
@@ -843,7 +856,7 @@ window.pgoInfinite=(()=>{
     const result=await window.pgoRecs.batch({order:reqOrder,n:nextPage,personal:reqPersonal,topic:reqTopic,q:requestQ,period:advFilter.time,action:'next',previous:homeCache,signal:ctrl.signal,trace:listTrace});
     if(!live()||moreCtrl!==ctrl||query!==reqQuery||activeFilter!==reqFilter||personalized!==reqPersonal||activeCustomTab!==reqTopic)return;
     if(ctrl.signal.aborted)throw new DOMException('请求超时','AbortError');
-    added=result.all.filter(i=>!seen.has(assetKey(i)));
+    added=acceptNew(result.all);
     if(result.hasMore===false){$('#next').disabled=true;homeCache.hasMore=false}
     if(added.length){
      homeCache.all.push(...added);
@@ -866,7 +879,7 @@ window.pgoInfinite=(()=>{
     if(data.hasMore===false){$('#next').disabled=true;if(homeCache)homeCache.hasMore=false}
     let items=turn?.items||normalizePage(data);
     if(reqFilter&&!['eporner','xv','jable','missav'].includes(data.site)){const matched=items.filter(i=>matches(i.raw,reqFilter));if(matched.length||reqFilter.author)items=matched}
-    added=items.filter(i=>!seen.has(assetKey(i)));
+    added=acceptNew(items);
     if(items.length&&!added.length){
      exhausted=true;$('#next').disabled=true;if(homeCache)homeCache.hasMore=false;
      note.textContent='来源重复返回已加载内容，已停止自动翻页。';return;
@@ -1115,7 +1128,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.60.3',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.60.4',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

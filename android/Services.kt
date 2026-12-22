@@ -152,7 +152,7 @@ object Feed {
                     conn.setRequestProperty("Cookie",cookies.entries.joinToString("; "){"${it.key}=${it.value}"})
                 }else{
                     conn.setRequestProperty("Accept","application/json, text/plain;q=0.8, */*;q=0.1")
-                    conn.setRequestProperty("User-Agent","PGo/0.60.3")
+                    conn.setRequestProperty("User-Agent","PGo/0.60.4")
                 }
                 val status=conn.responseCode
                 var gotCookie=false

@@ -4,6 +4,7 @@ window.pgoRecs=(()=>{
  const GENERIC_TAGS=new Set(['hd','hd porn','60fps','4k','babe','amateur','verified amateurs','verified models','exclusive','popular with women','big ass','pawg','big tits','brunette','blonde','pornstar','female friendly','vertical video','compilation','couple','solo','rough']);
  let muted=[],liked=[],customTags=[],mutedTags=[],seenRecs=[],priorSeen=new Set(),blocks={authors:[],tags:[],keywords:[],profiles:[]},followSeen={},lastPrivate=false,saveSeenTimer=0;
  const keyOf=page=>{try{return storedIdentity(page).uid}catch{return page}};
+ const dedupOf=item=>typeof videoDedupKey==='function'?videoDedupKey(item):keyOf(item?.page);
  let mutedIds=new Set(),likedIds=new Set(),lastRecording,exploreStep=0;
  function setLiked(rows){
   liked=rows;
@@ -350,7 +351,7 @@ window.pgoRecs=(()=>{
   const age=(now-Date.parse(String(raw.publish_date||'').replace(' ','T')))/86400000;
   if(age>=0&&age<=730)score+=age<=365?2.5:1;
   if(Number(raw.rating)>=85)score+=1.5;
-  return {item,id:keyOf(item.page),author,primaryTag,score,negative,reason:negative?'':reason};
+  return {item,id:keyOf(item.page),dk:dedupOf(item),author,primaryTag,score,negative,reason:negative?'':reason};
  }
  function mix(groups,ctx){
   const used=new Set(),out=[],authors=new Map(),tagCounts=new Map();
@@ -367,7 +368,7 @@ window.pgoRecs=(()=>{
    for(let pass=0;pass<5&&!best;pass++){
     for(const g of groups){
      const candidate=g.pool.find(c=>{
-      if(used.has(c.id)||pass<4&&c.negative)return false;
+      if(used.has(c.id)||used.has(c.dk)||pass<4&&c.negative)return false;
       if(pass<2&&((authors.get(c.author)||0)>=2||(tagCounts.get(c.primaryTag)||0)>=3))return false;
       if(pass%2===0&&pass<4&&(c.author&&c.author===lastAuthor||c.primaryTag&&c.primaryTag===lastTag))return false;
       return true;
@@ -378,7 +379,7 @@ window.pgoRecs=(()=>{
     }
    }
    if(!best)break;
-   best.taken++;used.add(choice.id);
+   best.taken++;used.add(choice.id);used.add(choice.dk);
    if(choice.author)authors.set(choice.author,(authors.get(choice.author)||0)+1);
    if(choice.primaryTag)tagCounts.set(choice.primaryTag,(tagCounts.get(choice.primaryTag)||0)+1);
    lastAuthor=choice.author;lastTag=choice.primaryTag;
@@ -414,12 +415,13 @@ window.pgoRecs=(()=>{
   const strictOnly=scored.filter(x=>x.strict);
   const pool=(strictOnly.length>=Math.min(4,scored.length)?strictOnly:scored)
    .sort((a,b)=>b.score-a.score||a.idx-b.idx);
-  const out=[],used=new Set();
+  const out=[],used=new Set(),seenKeys=new Set();
   let lastAuthor='';
   while(out.length<size&&used.size<pool.length){
-   let pick=pool.find(c=>!used.has(c)&&(!c.author||c.author!==lastAuthor));
-   if(!pick)pick=pool.find(c=>!used.has(c));
-   used.add(pick);
+   let pick=pool.find(c=>!used.has(c)&&!seenKeys.has(dedupOf(c.item))&&(!c.author||c.author!==lastAuthor));
+   if(!pick)pick=pool.find(c=>!used.has(c)&&!seenKeys.has(dedupOf(c.item)));
+   if(!pick)break;
+   used.add(pick);seenKeys.add(dedupOf(pick.item));
    lastAuthor=pick.author;
    out.push({...pick.item,reason:'主题 · '+topicTerm});
   }
@@ -452,7 +454,7 @@ window.pgoRecs=(()=>{
    (!personal||wasRecording===recording)&&(typeof sites.allowed!=='function'||sites.allowed(site.id));
   const blocked=new Set(state.history.flat());
   const blockedKeys=wasPrivate||topicTerm?new Set():personal?new Set(seenRecs):priorSeen;
-  for(const i of previous?.all||[])blocked.add(keyOf(i.page));
+  for(const i of previous?.all||[]){blocked.add(keyOf(i.page));blocked.add(dedupOf(i))}
   if(!wasPrivate)for(const id of mutedIds)blocked.add(id);
   const ctx=personal&&!topicTerm?interests():null;
   let error,limited=false,received=false,advance=1,requests=0,filtered=0;
@@ -493,9 +495,9 @@ window.pgoRecs=(()=>{
     for(const item of items){
      if(!item?.page||!sites.belongs(item)||site.removed?.has(item.siteId))continue;
      if(job.accept&&!job.accept(item)||job.author&&!job.ref&&!matches(item.raw,job.author))continue;
-     const id=keyOf(item.page);
-     if(unique.has(id)||blocked.has(id)||(!topicTerm&&ctx?.seen.has(id))){filtered++;continue}
-     unique.add(id);
+     const id=keyOf(item.page),dk=dedupOf(item);
+     if(unique.has(id)||unique.has(dk)||blocked.has(id)||blocked.has(dk)||(!topicTerm&&ctx?.seen.has(id))){filtered++;continue}
+     unique.add(id);unique.add(dk);
      // Keep the ranked page intact. Duration, date and HD can change without a new request.
      if(hiddenByPreference(item.raw)||isBlocked(item))continue;
      if(blockedKeys.has(id)){
@@ -575,7 +577,7 @@ window.pgoRecs=(()=>{
    if(error&&(!received||limited))throw error;
    throw Error('暂时没有符合条件的新视频，请稍后再试');
   }
-  const freshKeys=items.map(i=>keyOf(i.page));
+  const freshKeys=[...new Set(items.flatMap(i=>[keyOf(i.page),dedupOf(i)]))];
   state.history.push(freshKeys);if(state.history.length>12)state.history.shift();
   if(!topicTerm)rememberShown(typeof hiddenByAdvancedFilter==='function'?items.filter(i=>!hiddenByAdvancedFilter(i)):items);
   const result={all:items,batch:true,personal,topic:topicTerm||'',n,order,hasMore:true,fallback:trace.includes('切换至最新发布')};

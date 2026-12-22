@@ -102,14 +102,16 @@ function createJableSite(){
    return {site:id,categories:[...categories.keys()],labels:Object.fromEntries(categories)};
   }
   const seen=new Set(),videos=[];
+  const baseOf=sid=>sid.replace(/(\d)-(?:c|u|ch|cn|uncensored|chinese-subtitle)$/i,'$1');
   const cards=root.querySelectorAll('.video-img-box,.col-6.col-sm-4,.col-6.col-md-4,.col-lg-3');
   for(const card of cards){
    const linkEl=card.querySelector('a[href*="/videos/"]');
    if(!linkEl)continue;
    let ref;
    try{ref=jableIdentity(new URL(linkEl.getAttribute('href'),base).href)}catch{continue}
-   if(seen.has(ref.siteId))continue;
-   seen.add(ref.siteId);
+   const dk=baseOf(ref.siteId);
+   if(seen.has(dk))continue;
+   seen.add(dk);
    const img=card.querySelector('img');
    const thumb=jableCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||img?.getAttribute('data-original')||'');
    const title=clean(card.querySelector('.title a,.title,h6 a,h6')?.textContent||linkEl.getAttribute('title')||img?.getAttribute('alt')||'')||('Jable · '+ref.siteId);
@@ -123,8 +125,9 @@ function createJableSite(){
    for(const a of root.querySelectorAll('a[href*="/videos/"]')){
     let ref;
     try{ref=jableIdentity(new URL(a.getAttribute('href'),base).href)}catch{continue}
-    if(seen.has(ref.siteId))continue;
-    seen.add(ref.siteId);
+    const dk=baseOf(ref.siteId);
+    if(seen.has(dk))continue;
+    seen.add(dk);
     const img=a.querySelector('img');
     const thumb=jableCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||'');
     const title=clean(a.getAttribute('title')||a.textContent||img?.getAttribute('alt')||'')||('Jable · '+ref.siteId);

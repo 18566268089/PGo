@@ -213,6 +213,13 @@ function assetKey(item){
  if(item?.uid)return item.uid;
  try{return storedIdentity(item?.page).uid}catch{return item?.page}
 }
+function videoDedupKey(item){
+ const key=assetKey(item);
+ if(typeof key!=='string')return key;
+ if(key.startsWith('missav:'))return 'missav:'+key.slice(7).replace(/-(?:chinese-subtitle|uncensored-leak|english-subtitle|uncensored|sub|cn|en)$/i,'');
+ if(key.startsWith('jable:'))return 'jable:'+key.slice(6).replace(/(\d)-(?:c|u|ch|cn|uncensored|chinese-subtitle)$/i,'$1');
+ return key;
+}
 function preserveVideoPeople(item,previous,merging=false){
  // A link, sparse listing or older backup can omit previously verified
  // metadata for this same video. Keep the adapter's own field shapes.

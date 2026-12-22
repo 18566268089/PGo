@@ -186,7 +186,8 @@ function createMissavSite(){
     if(isUsefulTitle(cand)&&cand.length>row.title.length)row.title=cand;
    }
   }
-  const videos=[];
+  const byCode=new Map();
+  const variantRank=sid=>/-chinese-subtitle$/i.test(sid)?3:/-uncensored-leak$/i.test(sid)?2:/-english-subtitle$/i.test(sid)?0:1;
   let withThumb=0,withTitle=0;
   for(const row of entries.values()){
    for(const card of row.cards){
@@ -219,7 +220,7 @@ function createMissavSite(){
     }
    }
    if(!row.hasRealThumb&&!row.duration)continue;
-   const code=row.siteId.replace(/-(?:chinese-subtitle|uncensored-leak|english-subtitle)$/i,'');
+   const code=row.siteId.replace(/-(?:chinese-subtitle|uncensored-leak|english-subtitle|uncensored|sub|cn|en)$/i,'');
    for(const fallback of ['https://fourhoi.com/'+row.siteId+'/cover-t.jpg','https://fivetiu.com/'+row.siteId+'/cover-t.jpg',
     code!==row.siteId?'https://fourhoi.com/'+code+'/cover-t.jpg':''].filter(Boolean)){
     if(!row.thumb)row.thumb=fallback;
@@ -229,15 +230,20 @@ function createMissavSite(){
    if(row.title)withTitle++;
    const finalTitle=row.title||code.toUpperCase();
    const tags=[...row.tags].slice(0,12);
-   videos.push({
+   const candidate={
     site:row.site,siteId:row.siteId,uid:row.uid,page:row.page,url:row.page,
     title:finalTitle,thumb:row.thumb,altThumbs:row.altThumbs.slice(0,3),
     duration:row.duration,views:row.views,
     publish_date:row.publish_date||undefined,
     quality:row.quality||undefined,
     tags:tags.length?tags:undefined
-   });
+   };
+   const prev=byCode.get(code);
+   if(!prev){byCode.set(code,candidate);continue}
+   const scoreOf=v=>variantRank(v.siteId)*10+(v.duration?2:0)+(v.title.length>code.length+4?1:0);
+   if(scoreOf(candidate)>scoreOf(prev))byCode.set(code,candidate);
   }
+  const videos=[...byCode.values()];
   const sampleHost=videos.find(v=>v.thumb)?.thumb?(()=>{try{return new URL(videos.find(v=>v.thumb).thumb).hostname}catch{return ''}})():'';
   trace.push('MissAV 解析 '+videos.length+' 条 · 标题 '+withTitle+' · 封面 '+withThumb+(sampleHost?' ('+sampleHost+')':'')+' · 分类 '+categories.size+(host?' · '+host:''));
   if(!videos.length){

@@ -59,7 +59,7 @@ sealed class WindowsDownloadEngine : IDownloadEngine {
   return ToolSetup.Usable("ffprobe",Path.Combine(dir,"ffprobe.exe"))?dir:null;
  }
  public void Install(string tool,Action<string> progress,Action<string,string> finish){
-  ToolSetup.Install(tool,tools,"PGo/0.60.3",progress,finish);
+  ToolSetup.Install(tool,tools,"PGo/0.60.4",progress,finish);
  }
  static string ErrorText(string line){
   if(line.Contains("403")||line.Contains("401")||line.Contains("451"))return "站点拒绝访问，请确认访问及下载权限。";
