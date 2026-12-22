@@ -26,10 +26,10 @@ Android 正式包和测试包默认只打 ARM64（`arm64-v8a`）。构建后检�
 
 ## 自动提交推送与发版规范（强制）
 
-每次完成功能开发或修复并通过双端构建与测试后，**自动完成提交、推送与 GitHub Release 发版**（除非用户明确要求仅本地测试）：
+每次完成功能开发或修复并通过双端构建与测试后，**自动完成提交、推送与 GitHub Release 发版**（除非用户明确要求仅本地测试）。为兼容终端审批的「始终允许（前缀匹配）」，以下每一步必须拆分为**单条直接调用、不含变量赋值或分号拼接**的固定前缀命令：
 
-1. 使用 `git` 提交全部改动并推送到远端主分支（本机路径：`D:\workspace\GitForWindow\cmd\git.exe`）。
-2. 将 `D:\zhouh\BiliVideo\.tools\gh\bin` 加入当前会话 `PATH` 后运行 `.\release.ps1 -SkipBuild -Notes "<本次变更说明>"`，通过已登录的 `gh` CLI 上传 `dist/` 下的 APK、EXE、ZIP、`SHA256SUMS.txt` 与 `latest.json` 完成正式发版。
+1. 使用 `D:\workspace\GitForWindow\cmd\git.exe` 分别执行 `add`、`commit` 与 `-c http.sslBackend=schannel push origin main`。
+2. 先将本次变更说明写入 `dist\release-notes.txt`，再执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\release.ps1 -SkipBuild -NotesFile dist\release-notes.txt`（脚本会自动发现本机 `gh.exe` 并上传 `dist/` 下的 APK、EXE、ZIP、`SHA256SUMS.txt` 与 `latest.json`）。
 
 ## 交互语言
 - 与用户的所有回复、提问、步骤清单均使用中文。

@@ -31,16 +31,52 @@ function createMissavSite(){
    try{
     const ref=identifyVideo(row);
     if(ref.site!==id)continue;
-    const title=String(row.title||'').trim().slice(0,300)||'MissAV · '+ref.siteId;
+    const title=String(row.title||'').trim().slice(0,300)||ref.siteId.toUpperCase();
     const covers=coverSources(row),thumb=covers.urls[0]||'';
     const duration=String(row.duration||'').slice(0,30);
-    const raw={...ref,title,url:ref.page,thumb,duration};
+    const views=Number.isFinite(row.views)?row.views:undefined;
+    const raw={...ref,title,url:ref.page,thumb,duration,views};
+    if(typeof row.publish_date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(row.publish_date))raw.publish_date=row.publish_date.slice(0,10);
+    if(typeof row.quality==='string'&&row.quality)raw.quality=row.quality.slice(0,24);
     if(Array.isArray(row.tags)&&row.tags.length)raw.tags=row.tags.slice(0,24);
     if(Array.isArray(row.categories)&&row.categories.length)raw.categories=row.categories.slice(0,12);
     items.push({...raw,raw,covers});
    }catch{}
   }
   return items;
+ }
+ function pickImgUrl(img,origin){
+  if(!img)return '';
+  const candidates=[
+   img.getAttribute('data-src'),
+   img.getAttribute('data-original'),
+   img.getAttribute('data-lazy-src'),
+   img.getAttribute('data-bg'),
+   (img.getAttribute('data-srcset')||img.getAttribute('srcset')||'').split(',')[0]?.trim().split(/\s+/)[0],
+   img.getAttribute('src')
+  ];
+  for(const raw of candidates){
+   if(!raw)continue;
+   const s=raw.trim();
+   if(!s||/^data:/i.test(s)||/\/(?:assets|images)\/(?:logo|icon|loading|placeholder|blank)/i.test(s))continue;
+   try{
+    const abs=new URL(s,origin).href;
+    const ok=missavCoverUrl(abs);
+    if(ok)return ok;
+   }catch{}
+  }
+  return '';
+ }
+ function parseViews(text){
+  if(!text)return undefined;
+  const m=String(text).replace(/,/g,'').match(/(\d+(?:\.\d+)?)\s*([kKmMwW万])?\s*(?:次观看|次播放|觀看|views?)/i);
+  if(!m)return undefined;
+  let n=parseFloat(m[1]);
+  const unit=(m[2]||'').toLowerCase();
+  if(unit==='k')n*=1000;
+  else if(unit==='w'||unit==='万')n*=10000;
+  else if(unit==='m')n*=1000000;
+  return Number.isFinite(n)?Math.round(n):undefined;
  }
  function parse(html,kind,page,trace,host){
   if(typeof html!=='string'||!html.trim())throw Error('MissAV 返回空页面');
@@ -69,49 +105,108 @@ function createMissavSite(){
    if(!categories.size)throw Error('MissAV 未识别到分类列表，请检查网络状态');
    return {site:id,categories:[...categories.keys()],labels:Object.fromEntries(categories)};
   }
-  const seen=new Set(),videos=[];
-  const thumbs=root.querySelectorAll('.thumbnail');
-  const cards=thumbs.length?thumbs:root.querySelectorAll('.grid > div,.aspect-w-16');
-  const extractFromCard=card=>{
-   const links=[...card.querySelectorAll('a[href]')];
-   let ref=null,titleEl=null;
-   for(const a of links){
-    const href=a.getAttribute('href')||'';
-    if(!href||href.startsWith('#')||href.startsWith('javascript:'))continue;
-    let abs;
-    try{abs=new URL(href,origin).href}catch{continue}
-    try{
-     const parsed=missavIdentity(abs);
-     if(!ref)ref=parsed;
-     else if(parsed.siteId!==ref.siteId)continue;
-     if(!titleEl&&clean(a.textContent).length>=3)titleEl=a;
-    }catch{}
+  const durationRx=/^\d{1,2}:\d{2}(?::\d{2})?$/;
+  const badgeRx=/^(?:HD|4K|VR|中文字幕|中文|無碼|无码|無碼流出|无码流出|獨家|独家|馬賽克破壞|马赛克破坏|英文字幕|SUB|UNCENSORED|LEAK)$/i;
+  const isUsefulTitle=s=>!!s&&s.length>=3&&!durationRx.test(s)&&!badgeRx.test(s);
+  const entries=new Map();
+  const findCard=el=>{
+   let cur=el;
+   for(let i=0;i<5&&cur?.parentElement;i++){
+    cur=cur.parentElement;
+    if(cur.matches?.('.thumbnail,.group,[class*="thumbnail"]'))return cur;
+    if(cur.parentElement?.classList?.contains?.('grid'))return cur;
    }
-   if(!ref||seen.has(ref.siteId))return;
-   seen.add(ref.siteId);
-   const img=card.querySelector('img');
-   const thumb=missavCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||img?.getAttribute('data-original')||'');
-   const title=clean(titleEl?.textContent||img?.getAttribute('alt')||card.querySelector('a[alt]')?.getAttribute('alt')||'')||('MissAV · '+ref.siteId);
-   const duration=clean(card.querySelector('span.absolute.bottom-1.right-1,.duration,[class*="bottom-1"][class*="right-1"]')?.textContent||'');
-   videos.push({...ref,title,url:ref.page,thumb:thumb||'',duration});
+   return el.parentElement||el;
   };
-  for(const card of cards)extractFromCard(card);
-  if(!videos.length){
-   for(const a of root.querySelectorAll('a[href]')){
-    const href=a.getAttribute('href')||'';
-    if(!href||href.startsWith('#'))continue;
-    let ref;
-    try{ref=missavIdentity(new URL(href,origin).href)}catch{continue}
-    if(seen.has(ref.siteId))continue;
-    const img=a.querySelector('img');
-    if(!img&&clean(a.textContent).length<4)continue;
-    seen.add(ref.siteId);
-    const thumb=missavCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||'');
-    const title=clean(a.textContent||img?.getAttribute('alt')||'')||('MissAV · '+ref.siteId);
-    videos.push({...ref,title,url:ref.page,thumb:thumb||'',duration:''});
+  for(const a of root.querySelectorAll('a[href]')){
+   const href=a.getAttribute('href')||'';
+   if(!href||href.startsWith('#')||href.startsWith('javascript:'))continue;
+   let abs;
+   try{abs=new URL(href,origin).href}catch{continue}
+   let ref;
+   try{ref=missavIdentity(abs)}catch{continue}
+   let row=entries.get(ref.siteId);
+   if(!row){
+    row={...ref,title:'',thumb:'',altThumbs:[],duration:'',views:undefined,publish_date:'',quality:'',tags:new Set(),cards:new Set()};
+    entries.set(ref.siteId,row);
+   }
+   const card=findCard(a);
+   if(card)row.cards.add(card);
+   const img=a.querySelector('img')||card?.querySelector('img');
+   if(img){
+    const cover=pickImgUrl(img,origin);
+    if(cover){
+     if(!row.thumb)row.thumb=cover;
+     else if(row.thumb!==cover&&!row.altThumbs.includes(cover))row.altThumbs.push(cover);
+    }
+   }
+   const candidates=[
+    clean(a.getAttribute('title')),
+    clean(a.getAttribute('alt')),
+    clean(img?.getAttribute('alt')),
+    clean(img?.getAttribute('title')),
+    clean(a.textContent)
+   ];
+   for(const cand of candidates){
+    if(durationRx.test(cand)){if(!row.duration)row.duration=cand;continue}
+    if(badgeRx.test(cand)){row.tags.add(cand);if(/^(?:4K|HD)$/i.test(cand))row.quality=cand.toUpperCase();continue}
+    if(isUsefulTitle(cand)&&cand.length>row.title.length)row.title=cand;
    }
   }
-  trace.push('MissAV 解析 '+videos.length+' 条 · 分类 '+categories.size+(host?' · '+host:''));
+  const videos=[];
+  let withThumb=0,withTitle=0;
+  for(const row of entries.values()){
+   for(const card of row.cards){
+    if(!row.thumb){
+     for(const img of card.querySelectorAll('img')){
+      const cover=pickImgUrl(img,origin);
+      if(cover){row.thumb=cover;break}
+     }
+    }
+    if(!row.duration){
+     for(const el of card.querySelectorAll('span,a,div')){
+      if(el.children.length)continue;
+      const t=clean(el.textContent);
+      if(durationRx.test(t)){row.duration=t;break}
+     }
+    }
+    const cardText=clean(card.textContent);
+    if(!row.publish_date){
+     const dm=cardText.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+     if(dm)row.publish_date=dm[1];
+    }
+    if(!Number.isFinite(row.views)){
+     const v=parseViews(cardText);
+     if(Number.isFinite(v))row.views=v;
+    }
+    for(const el of card.querySelectorAll('span,a')){
+     if(el.children.length)continue;
+     const t=clean(el.textContent);
+     if(badgeRx.test(t)){row.tags.add(t);if(/^(?:4K|HD)$/i.test(t))row.quality=t.toUpperCase()}
+    }
+   }
+   const code=row.siteId.replace(/-(?:chinese-subtitle|uncensored-leak|english-subtitle)$/i,'');
+   for(const fallback of ['https://fourhoi.com/'+row.siteId+'/cover-t.jpg','https://fivetiu.com/'+row.siteId+'/cover-t.jpg',
+    code!==row.siteId?'https://fourhoi.com/'+code+'/cover-t.jpg':''].filter(Boolean)){
+    if(!row.thumb)row.thumb=fallback;
+    else if(row.thumb!==fallback&&!row.altThumbs.includes(fallback))row.altThumbs.push(fallback);
+   }
+   if(row.thumb)withThumb++;
+   if(row.title)withTitle++;
+   const codeLabel=code.toUpperCase();
+   const finalTitle=row.title||codeLabel;
+   const tags=[...row.tags].slice(0,12);
+   videos.push({
+    site:row.site,siteId:row.siteId,uid:row.uid,page:row.page,url:row.page,
+    title:finalTitle,thumb:row.thumb,altThumbs:row.altThumbs.slice(0,3),
+    duration:row.duration,views:row.views,
+    publish_date:row.publish_date||undefined,
+    quality:row.quality||undefined,
+    tags:tags.length?tags:undefined
+   });
+  }
+  const sampleHost=videos.find(v=>v.thumb)?.thumb?(()=>{try{return new URL(videos.find(v=>v.thumb).thumb).hostname}catch{return ''}})():'';
+  trace.push('MissAV 解析 '+videos.length+' 条 · 标题 '+withTitle+' · 封面 '+withThumb+(sampleHost?' ('+sampleHost+')':'')+' · 分类 '+categories.size+(host?' · '+host:''));
   if(!videos.length){
    const empty=/没有找到|找不到|no videos|0 个结果|no results/i.test(root.textContent||'');
    if(!empty)throw Error('MissAV 未识别到视频列表，可能触发访问限制');

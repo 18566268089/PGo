@@ -21,13 +21,16 @@ internal object Covers {
     private val cache=object:LruCache<String,Image>(16*1024*1024){
         override fun sizeOf(key:String,value:Image)=value.bytes.size
     }
+    private val imgPath=Regex(""".*\.(?:jpe?g|webp|png|avif)$""",RegexOption.IGNORE_CASE)
+    private val ipv4Host=Regex("""\d{1,3}(?:\.\d{1,3}){3}""")
+    private fun isPublicHost(host:String)=host.contains('.')&&host!="localhost"&&!host.endsWith(".local")&&!host.endsWith(".internal")&&!ipv4Host.matches(host)&&!host.contains(':')
     private fun allowed(url:URL):Boolean {
         val uri=url.toURI()
         val host=uri.host?.lowercase()?:return false
         if(uri.scheme!="https"||uri.userInfo!=null||uri.port !in listOf(-1,443)||uri.toString().length>4096)return false
         if(host.endsWith(".xvideos-cdn.com"))return isXvCoverPath(uri)
         if(host.endsWith(".eporner.com"))return uri.path.startsWith("/thumbs/")&&uri.path.split('/').none{it==".."}
-        if(listOf("jable.tv","mushroomtrack.com","saawsedge.com","fourhoi.com","fivetiu.com","cloudfront.net").any{host==it||host.endsWith("."+it)}||Regex("""(?:^|\.)missav[a-z0-9-]*\.[a-z]{2,6}""").matches(host))return true
+        if(listOf("jable.tv","mushroomtrack.com","saawsedge.com","fourhoi.com","fivetiu.com","sixyik.com","surrit.com","b-cdn.net","cloudfront.net").any{host==it||host.endsWith("."+it)}||Regex("""(?:^|\.)missav[a-z0-9-]*\.[a-z]{2,6}""").matches(host)||JavFeed.isAllowedCoverHost(host))return true
         if(listOf("phncdn.com","phprcdn.com").any{host==it||host.endsWith("."+it)})return true
         return host in listOf("www.pornhub.com","pornhub.com")&&uri.path.startsWith("/pics/")&&uri.path.split('/').none{it==".."}
     }
@@ -50,8 +53,9 @@ internal object Covers {
             var url=URI(address).toURL()
             val xv=url.host.lowercase().endsWith(".xvideos-cdn.com")
             val ep=url.host.lowercase().endsWith(".eporner.com")
+            val ph=listOf("phncdn.com","phprcdn.com","pornhub.com").any{url.host.lowercase()==it||url.host.lowercase().endsWith("."+it)}
             val jb=listOf("jable.tv","mushroomtrack.com","saawsedge.com").any{url.host.lowercase()==it||url.host.lowercase().endsWith("."+it)}
-            val ma=listOf("fourhoi.com","fivetiu.com","cloudfront.net").any{url.host.lowercase()==it||url.host.lowercase().endsWith("."+it)}||Regex("""(?:^|\.)missav[a-z0-9-]*\.[a-z]{2,6}""").matches(url.host.lowercase())
+            val ma=!xv&&!ep&&!ph&&!jb
             if(persist&&allowed(url))disk?.read(address)?.let{bytes->
                 val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
                 BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)

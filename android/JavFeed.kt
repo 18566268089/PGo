@@ -15,6 +15,20 @@ internal object JavFeed {
     @Volatile private var browser: JavBrowser? = null
     @Volatile private var ua = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private val cookies = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val coverHosts = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val coverImgRx = Regex("""https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)/[^\s'"<>]+\.(?:jpe?g|webp|png|avif)(?:\?[^\s'"<>]*)?""", RegexOption.IGNORE_CASE)
+
+    fun registerCoverHosts(html: String) {
+        if (html.isEmpty()) return
+        if (coverHosts.size > 64) coverHosts.clear()
+        for (m in coverImgRx.findAll(html)) {
+            val h = m.groupValues[1].lowercase()
+            if (h == "localhost" || h.endsWith(".local") || h.endsWith(".internal") || ipv4Pattern.matches(h) || h.contains(':')) continue
+            if (h.contains("pornhub") || h.contains("eporner") || h.contains("xvideos")) continue
+            coverHosts.add(h)
+        }
+    }
+    fun isAllowedCoverHost(host: String): Boolean = coverHosts.contains(host.lowercase())
     private val jableId = Regex("[a-zA-Z0-9_-]{2,80}")
     private val missavId = Regex("[a-zA-Z0-9][a-zA-Z0-9_-]{2,79}")
     private val hostPattern = Regex("[a-z0-9-]+(?:\\.[a-z0-9-]+)+")
@@ -173,6 +187,7 @@ internal object JavFeed {
                 if (looksLikeCloudflare(reply.code, reply.body))
                     return failure("Jable 触发 Cloudflare 验证（HTTP ${reply.code}），请重试并在弹窗中完成验证")
                 if (reply.code != 200) return failure("Jable HTTP ${reply.code}")
+                registerCoverHosts(reply.body)
                 JSONObject().put("site", "jable").put("html", reply.body).put("host", reply.host)
             } catch (e: Exception) {
                 failure("Jable 请求失败 · ${e.message ?: "network"}")
@@ -198,6 +213,7 @@ internal object JavFeed {
                         continue
                     }
                     activeMissavHost = reply.host
+                    registerCoverHosts(reply.body)
                     return JSONObject().put("site", "missav").put("html", reply.body).put("host", reply.host)
                 } catch (e: Exception) {
                     lastError = "MissAV ($host) ${e.javaClass.simpleName}"

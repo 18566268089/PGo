@@ -59,9 +59,13 @@ function buildCardRows(item){
   stats.append(playStatIcon(),node('span','cardStatText',formatViews(item.views)+(dateText?' · '+dateText:'')));
  }else if(dateText){
   stats.append(node('span','cardStatText',dateText));
+ }else if(item.site==='missav'){
+  const hint=[...(Array.isArray(item.raw?.tags)?item.raw.tags.slice(0,2):[]),item.raw?.quality].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · ');
+  if(hint)stats.append(node('span','cardStatText',hint));
  }
  const credit=window.pgoSiteFollows?.byline(item);
- const authorText=credit||source.owner(item.raw||{})?.value||'';
+ const fallbackCode=item.site==='missav'&&!credit&&!source.owner(item.raw||{})?.value?String(item.siteId||'').replace(/-(?:chinese-subtitle|uncensored-leak|english-subtitle)$/i,'').toUpperCase():'';
+ const authorText=credit||source.owner(item.raw||{})?.value||fallbackCode;
  const authorEl=node('span',credit?'cardAuthor hasByline':'cardAuthor',authorText);
  metaRow.append(stats,authorEl);
  const footRow=node('div','cardFootRow','');
@@ -987,7 +991,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.58.4',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.58.5',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

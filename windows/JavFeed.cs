@@ -17,8 +17,27 @@ static class JavFeed {
  static readonly string[] MissavHosts={"missav.ws","missav.ai","missav123.com","missav.com"};
  static readonly object cookieGate=new object();
  static readonly Dictionary<string,string> hostCookies=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ static readonly HashSet<string> coverHosts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
  static volatile string activeMissavHost="missav.ws";
  static volatile string browserUa="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+ internal static void RegisterCoverHosts(string html){
+  if(String.IsNullOrEmpty(html))return;
+  lock(cookieGate){
+   if(coverHosts.Count>64)coverHosts.Clear();
+   foreach(Match m in Regex.Matches(html,@"https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)/[^\s'""<>]+\.(?:jpe?g|webp|png|avif)(?:\?[^\s'""<>]*)?",RegexOptions.IgnoreCase)){
+    string h=m.Groups[1].Value.ToLowerInvariant();
+    IPAddress ip;
+    if(h=="localhost"||h.EndsWith(".local")||h.EndsWith(".internal")||IPAddress.TryParse(h,out ip))continue;
+    if(h.Contains("pornhub")||h.Contains("eporner")||h.Contains("xvideos"))continue;
+    coverHosts.Add(h);
+   }
+  }
+ }
+ internal static bool IsAllowedCoverHost(string host){
+  if(String.IsNullOrEmpty(host))return false;
+  lock(cookieGate)return coverHosts.Contains(host);
+ }
 
  internal static void UpdateUserAgent(string ua){if(!String.IsNullOrWhiteSpace(ua))browserUa=ua;}
  internal static string UserAgent(){return browserUa;}
@@ -172,6 +191,7 @@ static class JavFeed {
     if(!String.IsNullOrEmpty(err))return Json(new {error=err});
     if(LooksLikeCloudflare(code,html))return Json(new {error="Jable 触发 Cloudflare 验证（HTTP "+(int)code+"），请重试并在弹窗中完成验证"});
     if(code!=HttpStatusCode.OK)return Json(new {error="Jable HTTP "+(int)code});
+    RegisterCoverHosts(html);
     return Json(new {site="jable",html,host=finalUri.Host});
    }
    string path=MissavPath(args);
@@ -189,6 +209,7 @@ static class JavFeed {
      if(LooksLikeCloudflare(code,html)){lastError="MissAV ("+host+") 触发 Cloudflare 验证（HTTP "+(int)code+"）";continue;}
      if(code!=HttpStatusCode.OK){lastError="MissAV ("+host+") HTTP "+(int)code;continue;}
      activeMissavHost=finalUri.Host;
+     RegisterCoverHosts(html);
      return Json(new {site="missav",html,host=finalUri.Host});
     }catch(WebException ex){
      lastError="MissAV ("+host+") "+ex.Status;

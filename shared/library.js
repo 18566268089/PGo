@@ -23,13 +23,19 @@ function jableIdentity(link){
  const siteId=m[1].toLowerCase();
  return {site:'jable',siteId,uid:'jable:'+siteId,page:'https://jable.tv/videos/'+siteId+'/'};
 }
+function isPublicHttpsHost(host){
+ const h=String(host||'').toLowerCase();
+ if(!h||h==='localhost'||h.endsWith('.local')||h.endsWith('.internal')||!h.includes('.'))return false;
+ if(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(h)||h.includes(':'))return false;
+ return /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(h);
+}
 function jableCoverUrl(value){
- if(typeof value!=='string'||!value||value.length>4096)return null;
+ if(typeof value!=='string'||!value||value.length>4096||/^data:/i.test(value.trim()))return null;
  try{
-  const u=new URL(value,'https://jable.tv/');
-  if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096)return null;
-  if(!/(?:^|\.)(?:jable\.tv|mushroomtrack\.com|saawsedge\.com)$/i.test(u.hostname))return null;
-  return u.href;
+  const u=new URL(value.trim(),'https://jable.tv/');
+  if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096||!isPublicHttpsHost(u.hostname))return null;
+  if(/(?:^|\.)(?:jable\.tv|mushroomtrack\.com|saawsedge\.com)$/i.test(u.hostname))return u.href;
+  return /\.(?:jpe?g|webp|png|avif)(?:$|[?#])/i.test(u.pathname)?u.href:null;
  }catch{return null}
 }
 const missavReserved=/^(?:new|release|today-hot|weekly-hot|monthly-hot|genres|actresses|makers|tags|search|uncensored-leak|siro|luxu|gana|maan|scute|ara|fc2|dm\d+|cn|en|ja|ko|th|vi|id|ms|de|fr|es|pt|ru|login|register|account|dmca|terms|privacy|contact|sitemap|feed|rss|api)$/i;
@@ -46,12 +52,12 @@ function missavIdentity(link){
  return {site:'missav',siteId,uid:'missav:'+siteId,page:'https://missav.ws/cn/'+siteId};
 }
 function missavCoverUrl(value){
- if(typeof value!=='string'||!value||value.length>4096)return null;
+ if(typeof value!=='string'||!value||value.length>4096||/^data:/i.test(value.trim()))return null;
  try{
-  const u=new URL(value,'https://missav.ws/');
-  if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096)return null;
-  if(!/(?:^|\.)(?:fourhoi\.com|fivetiu\.com|missav[a-z0-9-]*\.[a-z]{2,6}|cloudfront\.net)$/i.test(u.hostname))return null;
-  return u.href;
+  const u=new URL(value.trim(),'https://missav.ws/');
+  if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096||!isPublicHttpsHost(u.hostname))return null;
+  if(/(?:^|\.)(?:fourhoi\.com|fivetiu\.com|sixyik\.com|surrit\.com|missav[a-z0-9-]*\.[a-z]{2,6}|cloudfront\.net|b-cdn\.net)$/i.test(u.hostname))return u.href;
+  return /\.(?:jpe?g|webp|png|avif)(?:$|[?#])/i.test(u.pathname)?u.href:null;
  }catch{return null}
 }
 function followBuckets(){return {ph:[],eporner:[],xv:[],jable:[],missav:[]}}

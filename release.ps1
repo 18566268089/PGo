@@ -94,24 +94,28 @@ if($DryRun){
  return
 }
 
-$gh=Get-Command gh -ErrorAction SilentlyContinue
+$ghCmd=Get-Command gh -ErrorAction SilentlyContinue
+$gh=if($ghCmd){$ghCmd.Source}else{
+ $parent=Split-Path $PSScriptRoot -Parent
+ @("$parent\BiliVideo\.tools\gh\bin\gh.exe","$parent\BookReader\.tools\gh.exe") | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+}
 if($gh){
  Write-Host "Publishing $tag via GitHub CLI (gh)..."
  $prevErr=$ErrorActionPreference; $ErrorActionPreference='Continue'
- & gh release view $tag --repo $Repo *> $null
+ & $gh release view $tag --repo $Repo *> $null
  $exists=$LASTEXITCODE -eq 0
  $ErrorActionPreference=$prevErr
  if($exists){
-  & gh release upload $tag @assets --repo $Repo --clobber
+  & $gh release upload $tag @assets --repo $Repo --clobber
   if($LASTEXITCODE){throw 'gh release upload failed'}
   $editArgs=@('release','edit',$tag,'--repo',$Repo,'--title',"PGo $tag",'--notes',$Notes)
   if($Prerelease){$editArgs+='--prerelease'}else{$editArgs+='--prerelease=false'}
-  & gh @editArgs
+  & $gh @editArgs
   if($LASTEXITCODE){throw 'gh release edit failed'}
  }else{
   $createArgs=@('release','create',$tag)+$assets+@('--repo',$Repo,'--title',"PGo $tag",'--notes',$Notes)
   if($Prerelease){$createArgs+='--prerelease'}
-  & gh @createArgs
+  & $gh @createArgs
   if($LASTEXITCODE){throw 'gh release create failed'}
  }
  Write-Host "Published: https://github.com/$Repo/releases/tag/$tag"
