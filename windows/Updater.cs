@@ -66,7 +66,8 @@ static class AppUpdater {
  internal static bool ValidDownloadUrl(string url){
   if(String.IsNullOrEmpty(url))return false;
   return url.StartsWith("https://github.com/"+Repo+"/releases/download/",StringComparison.Ordinal)||
-   url.StartsWith("https://objects.githubusercontent.com/",StringComparison.Ordinal);
+   url.StartsWith("https://objects.githubusercontent.com/",StringComparison.Ordinal)||
+   url.StartsWith("https://release-assets.githubusercontent.com/",StringComparison.Ordinal);
  }
 
  internal static string ParseSha256Sums(string text,string targetName){
@@ -82,9 +83,9 @@ static class AppUpdater {
   return "";
  }
 
- static string HttpGetText(string url,int timeoutMs=9000){
+ static string HttpGetText(string url,int timeoutMs=15000){
   string cur=url;
-  for(int step=0;step<4;step++){
+  for(int step=0;step<6;step++){
    var req=(HttpWebRequest)WebRequest.Create(cur);
    req.AllowAutoRedirect=false;
    req.Timeout=timeoutMs;
@@ -132,14 +133,66 @@ static class AppUpdater {
   return d!=null&&d.TryGetValue(k,out v)&&true.Equals(v);
  }
 
+ static string TryParseLatestJson(string raw,string current){
+  try{
+   var meta=json.Deserialize<Dictionary<string,object>>(raw);
+   string lat=Str(meta,"version").Trim().TrimStart('v','V');
+   if(String.IsNullOrEmpty(lat))return null;
+   var win=meta!=null&&meta.ContainsKey("windows")?meta["windows"] as Dictionary<string,object>:null;
+   return json.Serialize(new{
+    ok=true,current,latest=lat,hasUpdate=IsNewer(lat,current),
+    prerelease=Bool(meta,"prerelease"),name=String.IsNullOrEmpty(Str(meta,"name"))?("v"+lat):Str(meta,"name"),
+    notes=Str(meta,"notes"),
+    htmlUrl=String.IsNullOrEmpty(Str(meta,"htmlUrl"))?"https://github.com/"+Repo+"/releases/latest":Str(meta,"htmlUrl"),
+    publishedAt=Str(meta,"publishedAt"),
+    assetName=Str(win,"name"),assetUrl=Str(win,"url"),assetSize=Num(win,"size"),sha256=Str(win,"sha256")
+   });
+  }catch{return null;}
+ }
+
+ static string CheckViaLatestRedirect(string current,string proxy){
+  try{
+   var req=(HttpWebRequest)WebRequest.Create(ApplyProxy("https://github.com/"+Repo+"/releases/latest",proxy));
+   req.AllowAutoRedirect=false;
+   req.Timeout=10000;
+   req.ReadWriteTimeout=10000;
+   req.UserAgent=UserAgent;
+   using(var res=(HttpWebResponse)req.GetResponse()){
+    int code=(int)res.StatusCode;
+    if(code<300||code>=400)return null;
+    string loc=res.Headers["Location"]??"";
+    var m=Regex.Match(loc,@"/releases/tag/v?(\d+(?:\.\d+)+)",RegexOptions.IgnoreCase);
+    if(!m.Success)return null;
+    string lat=m.Groups[1].Value,tag="v"+lat;
+    return json.Serialize(new{
+     ok=true,current,latest=lat,hasUpdate=IsNewer(lat,current),
+     prerelease=false,name="PGo "+tag,
+     notes="已通过 GitHub Releases 检测到最新版本 "+tag+"（已自动绕过 API 限流）。",
+     htmlUrl="https://github.com/"+Repo+"/releases/tag/"+tag,
+     publishedAt="",
+     assetName="PGo.exe",
+     assetUrl="https://github.com/"+Repo+"/releases/download/"+tag+"/PGo.exe",
+     assetSize=0L,sha256=""
+    });
+   }
+  }catch{return null;}
+ }
+
  static string Check(bool prerelease,string proxy){
   string current=CurrentVersion();
+  // 1. Prefer static latest.json on github.com CDN (immune to api.github.com 60/hr IP rate limit HTTP 403)
+  if(!prerelease){
+   try{
+    string fast=TryParseLatestJson(HttpGetText(ApplyProxy("https://github.com/"+Repo+"/releases/latest/download/latest.json",proxy),15000),current);
+    if(!String.IsNullOrEmpty(fast))return fast;
+   }catch{}
+  }
   Dictionary<string,object> release=null;
   try{
    if(!prerelease){
-    release=json.Deserialize<Dictionary<string,object>>(HttpGetText("https://api.github.com/repos/"+Repo+"/releases/latest",9000));
+    release=json.Deserialize<Dictionary<string,object>>(HttpGetText("https://api.github.com/repos/"+Repo+"/releases/latest",10000));
    }else{
-    var list=json.Deserialize<ArrayList>(HttpGetText("https://api.github.com/repos/"+Repo+"/releases?per_page=8",9000));
+    var list=json.Deserialize<ArrayList>(HttpGetText("https://api.github.com/repos/"+Repo+"/releases?per_page=8",10000));
     if(list!=null){
      foreach(var item in list){
       var d=item as Dictionary<string,object>;
@@ -148,24 +201,18 @@ static class AppUpdater {
     }
    }
   }catch(Exception ex){
-   string p=NormalizeProxy(proxy);
-   if(!String.IsNullOrEmpty(p)&&!prerelease){
+   if(prerelease){
     try{
-     var meta=json.Deserialize<Dictionary<string,object>>(HttpGetText(ApplyProxy("https://github.com/"+Repo+"/releases/latest/download/latest.json",p),9000));
-     string lat=Str(meta,"version").Trim().TrimStart('v','V');
-     var win=meta!=null&&meta.ContainsKey("windows")?meta["windows"] as Dictionary<string,object>:null;
-     if(!String.IsNullOrEmpty(lat)){
-      return json.Serialize(new{
-       ok=true,current,latest=lat,hasUpdate=IsNewer(lat,current),
-       prerelease=Bool(meta,"prerelease"),name=Str(meta,"name"),notes=Str(meta,"notes"),
-       htmlUrl=String.IsNullOrEmpty(Str(meta,"htmlUrl"))?"https://github.com/"+Repo+"/releases/latest":Str(meta,"htmlUrl"),
-       publishedAt=Str(meta,"publishedAt"),
-       assetName=Str(win,"name"),assetUrl=Str(win,"url"),assetSize=Num(win,"size"),sha256=Str(win,"sha256")
-      });
-     }
+     string fast=TryParseLatestJson(HttpGetText(ApplyProxy("https://github.com/"+Repo+"/releases/latest/download/latest.json",proxy),15000),current);
+     if(!String.IsNullOrEmpty(fast))return fast;
     }catch{}
    }
-   return json.Serialize(new{ok=false,error="检查更新失败："+ex.Message});
+   string redir=CheckViaLatestRedirect(current,proxy);
+   if(!String.IsNullOrEmpty(redir))return redir;
+   string hint=ex.Message!=null&&ex.Message.Contains("403")
+    ?"GitHub API 匿名限流（HTTP 403），请稍后重试或配置下载镜像前缀"
+    :("检查更新失败："+ex.Message);
+   return json.Serialize(new{ok=false,error=hint});
   }
   if(release==null)return json.Serialize(new{ok=false,error="暂无可用发布版本"});
   string tag=Str(release,"tag_name").Trim();

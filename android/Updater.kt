@@ -61,12 +61,13 @@ object AppUpdater {
 
     private fun validDownloadUrl(url: String): Boolean {
         return url.startsWith("https://github.com/$REPO/releases/download/") ||
-            url.startsWith("https://objects.githubusercontent.com/")
+            url.startsWith("https://objects.githubusercontent.com/") ||
+            url.startsWith("https://release-assets.githubusercontent.com/")
     }
 
-    private fun httpGetText(urlStr: String, timeoutMs: Int = 10000): String {
+    private fun httpGetText(urlStr: String, timeoutMs: Int = 15000): String {
         var cur = urlStr
-        repeat(4) {
+        repeat(6) {
             val conn = (URL(cur).openConnection() as HttpURLConnection)
             try {
                 conn.instanceFollowRedirects = false
@@ -111,13 +112,81 @@ object AppUpdater {
         return ""
     }
 
+    private fun parseLatestJson(raw: String, current: String): JSONObject? {
+        val meta = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val latest = meta.optString("version").trim().removePrefix("v").removePrefix("V")
+        if (latest.isEmpty()) return null
+        val androidObj = meta.optJSONObject("android")
+        val assetName = androidObj?.optString("name", "") ?: ""
+        val assetUrl = androidObj?.optString("url", "") ?: ""
+        val assetSize = androidObj?.optLong("size", 0L) ?: 0L
+        val sha256 = androidObj?.optString("sha256", "") ?: ""
+        return JSONObject()
+            .put("ok", true)
+            .put("current", current)
+            .put("latest", latest)
+            .put("hasUpdate", isNewer(latest, current))
+            .put("prerelease", meta.optBoolean("prerelease", false))
+            .put("name", meta.optString("name", "v$latest"))
+            .put("notes", meta.optString("notes", ""))
+            .put("htmlUrl", meta.optString("htmlUrl", "https://github.com/$REPO/releases/latest"))
+            .put("publishedAt", meta.optString("publishedAt", ""))
+            .put("assetName", assetName)
+            .put("assetUrl", assetUrl)
+            .put("assetSize", assetSize)
+            .put("sha256", sha256)
+    }
+
+    private fun checkViaLatestRedirect(current: String, proxy: String): JSONObject? {
+        val targetUrl = applyProxy("https://github.com/$REPO/releases/latest", proxy)
+        return runCatching {
+            val conn = URL(targetUrl).openConnection() as HttpURLConnection
+            try {
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 10000
+                conn.readTimeout = 10000
+                conn.useCaches = false
+                conn.setRequestProperty("User-Agent", USER_AGENT)
+                val code = conn.responseCode
+                if (code !in 300..399) return@runCatching null
+                val loc = conn.getHeaderField("Location") ?: return@runCatching null
+                val m = Regex("""/releases/tag/v?(\d+(?:\.\d+)+)""", RegexOption.IGNORE_CASE).find(loc) ?: return@runCatching null
+                val latest = m.groupValues[1]
+                val tag = "v$latest"
+                val apkName = "PGo-v$latest.apk"
+                JSONObject()
+                    .put("ok", true)
+                    .put("current", current)
+                    .put("latest", latest)
+                    .put("hasUpdate", isNewer(latest, current))
+                    .put("prerelease", false)
+                    .put("name", "PGo $tag")
+                    .put("notes", "已通过 GitHub Releases 检测到最新版本 $tag（已自动绕过 API 限流）。")
+                    .put("htmlUrl", "https://github.com/$REPO/releases/tag/$tag")
+                    .put("publishedAt", "")
+                    .put("assetName", apkName)
+                    .put("assetUrl", "https://github.com/$REPO/releases/download/$tag/$apkName")
+                    .put("assetSize", 0L)
+                    .put("sha256", "")
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
     private fun check(ctx: Context, prerelease: Boolean, proxy: String): JSONObject {
         val current = currentVersion(ctx)
+        // 1. Prefer static latest.json on github.com CDN (immune to api.github.com 60/hr IP rate limit HTTP 403)
+        if (!prerelease) {
+            val latestUrl = applyProxy("https://github.com/$REPO/releases/latest/download/latest.json", proxy)
+            runCatching { parseLatestJson(httpGetText(latestUrl, 15000), current) }.getOrNull()?.let { return it }
+        }
+        // 2. GitHub Releases API (supports prerelease channel)
         val release: JSONObject? = try {
             if (!prerelease) {
-                JSONObject(httpGetText("https://api.github.com/repos/$REPO/releases/latest", 9000))
+                JSONObject(httpGetText("https://api.github.com/repos/$REPO/releases/latest", 10000))
             } else {
-                val arr = JSONArray(httpGetText("https://api.github.com/repos/$REPO/releases?per_page=8", 9000))
+                val arr = JSONArray(httpGetText("https://api.github.com/repos/$REPO/releases?per_page=8", 10000))
                 var picked: JSONObject? = null
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
@@ -129,36 +198,15 @@ object AppUpdater {
                 picked
             }
         } catch (apiErr: Exception) {
-            // Fallback to latest.json via mirror proxy when GitHub API is unreachable
-            val p = normalizeProxy(proxy)
-            if (p.isNotEmpty() && !prerelease) {
-                try {
-                    val meta = JSONObject(httpGetText(applyProxy("https://github.com/$REPO/releases/latest/download/latest.json", p), 9000))
-                    val latest = meta.optString("version").trim().removePrefix("v")
-                    val androidObj = meta.optJSONObject("android")
-                    val assetName = androidObj?.optString("name", "") ?: ""
-                    val assetUrl = androidObj?.optString("url", "") ?: ""
-                    val assetSize = androidObj?.optLong("size", 0L) ?: 0L
-                    val sha256 = androidObj?.optString("sha256", "") ?: ""
-                    if (latest.isNotEmpty()) {
-                        return JSONObject()
-                            .put("ok", true)
-                            .put("current", current)
-                            .put("latest", latest)
-                            .put("hasUpdate", isNewer(latest, current))
-                            .put("prerelease", meta.optBoolean("prerelease", false))
-                            .put("name", meta.optString("name", "v$latest"))
-                            .put("notes", meta.optString("notes", ""))
-                            .put("htmlUrl", meta.optString("htmlUrl", "https://github.com/$REPO/releases/latest"))
-                            .put("publishedAt", meta.optString("publishedAt", ""))
-                            .put("assetName", assetName)
-                            .put("assetUrl", assetUrl)
-                            .put("assetSize", assetSize)
-                            .put("sha256", sha256)
-                    }
-                } catch (_: Exception) {}
+            // 3. Fallback to latest.json (even when prerelease was enabled) and 302 tag redirect (zero API quota)
+            if (prerelease) {
+                val latestUrl = applyProxy("https://github.com/$REPO/releases/latest/download/latest.json", proxy)
+                runCatching { parseLatestJson(httpGetText(latestUrl, 15000), current) }.getOrNull()?.let { return it }
             }
-            return JSONObject().put("ok", false).put("error", "检查更新失败：${apiErr.message ?: "网络异常"}")
+            checkViaLatestRedirect(current, proxy)?.let { return it }
+            val msg = apiErr.message ?: "网络异常"
+            val hint = if (msg.contains("403")) "GitHub API 匿名限流（HTTP 403），请稍后重试或配置下载镜像前缀" else "检查更新失败：$msg"
+            return JSONObject().put("ok", false).put("error", hint)
         }
 
         if (release == null) {

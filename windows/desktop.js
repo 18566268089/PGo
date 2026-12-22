@@ -77,7 +77,7 @@ $('#discover').onclick=()=>{
  }
  return openHome();
 };
-$('nav .version').replaceChildren(node('b','','本地用户'),node('span','deskVerLine','Windows  ·  0.56.0'));
+$('nav .version').replaceChildren(node('b','','本地用户'),node('span','deskVerLine','Windows  ·  0.56.3'));
 const search=$('header form');search.prepend(icon('search'));input.placeholder='搜索视频、作者或粘贴链接';
 const keyHint=node('kbd','','Ctrl + K');search.append(keyHint);
 for(const [id,k] of [['pastSearch','history'],['retry','refresh'],['minimize','mini'],['playerReport','info'],['back','back'],['cinema','wide']]){
@@ -367,7 +367,8 @@ const foldLabel=node('label','','折叠侧边栏');foldLabel.append(foldPref);
 const tray=node('input','','');tray.type='checkbox';tray.onchange=()=>{prefs.tray=tray.checked;savePrefs()};
 const trayLabel=node('label','','关闭窗口时最小化到托盘');trayLabel.append(tray);trayLabel.hidden=!platform.windowAction;
 const sys=box('group',node('h3','','窗口与系统'),trayLabel,node('small','',platform.windowAction?'双击托盘图标恢复窗口。右键菜单可退出应用。':'当前使用 Edge 兼容模式，系统窗口由浏览器管理。'));
-const about=box('group',node('h3','','关于 PGo'),$('#hostInfo'),node('p','','非官方客户端 · 仅限达到当地法定年龄的用户使用。'),$('#appUpdateBox'),action('运行播放自检',()=>$('#probe').click(),'speed'));
+const hostInfoEl=$('#hostInfo');if(hostInfoEl)hostInfoEl.hidden=true;
+const about=box('group',node('h3','','关于 PGo'),hostInfoEl,$('#appUpdateBox'),node('p','','非官方客户端 · 仅限达到当地法定年龄的用户使用。'),action('运行播放自检',()=>$('#probe').click(),'speed'));
 const speedDefault=$('#speed').cloneNode(true);speedDefault.id='speedDefault';speedDefault.onchange=()=>{prefs.rate=speedDefault.value;savePrefs()};
 const speedLabel=node('label','','内置播放器默认倍速');speedLabel.append(speedDefault);
 const shortcutBtn=action('查看全套桌面快捷键 (?)',showShortcuts,'info');

@@ -736,7 +736,8 @@ window.mobilePrefUI=(()=>{
  const listDiagBtn=button('复制列表与网络诊断信息',()=>$('#diagnose')?.click());
  diagCard.append(node('h3','','竖屏与网络排障'),node('small','','导出竖屏预加载时间线、列表网络状态诊断，或运行本地播放自检。'),vDiagBtn,listDiagBtn,probeBtn);
  const envCard=node('div','prefSectionCard','');
- envCard.append(node('h3','','环境与版本'),$('#hostInfo'),$('#appUpdateBox'),$('#prefState'));
+ const hostEl=$('#hostInfo');if(hostEl)hostEl.hidden=true;
+ move(envCard,node('h3','','环境与版本'),hostEl,$('#appUpdateBox'),$('#prefState'));
  move(subs.tools,diagCard,envCard);
 
  // Remove leftover empty headings/containers in #preferences

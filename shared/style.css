@@ -460,10 +460,32 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .tile.batchPicked .batchTick{background:var(--accent);border-color:var(--accent)}
 .personRoleBadge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:10px;background:color-mix(in srgb,var(--accent) 16%,var(--bg));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent);font-size:11px;font-weight:600;vertical-align:middle;margin-left:8px}
 #followPerson.followed{background:var(--panel)!important;color:var(--accent)!important;border:1px solid color-mix(in srgb,var(--accent) 55%,transparent)!important}
-#appUpdateBox{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--text) 10%,transparent)}
-#appUpdateBox h3{margin:0 0 2px;font-size:14px}
-#appUpdateBox .updateBtnRow{flex-wrap:wrap;gap:8px}
-#appUpdateBox input[type="text"],#appUpdateBox input:not([type]){width:100%;max-width:340px;padding:7px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--text) 16%,transparent);background:color-mix(in srgb,var(--bg) 70%,transparent);color:var(--text);font-size:13px}
+#appUpdateBox{display:flex;flex-direction:column;gap:12px;margin-top:4px}
+.updHero{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--bg)),color-mix(in srgb,var(--panel) 88%,var(--bg)));border:1px solid color-mix(in srgb,var(--accent) 26%,transparent)}
+.updBrand{display:flex;align-items:center;gap:12px;min-width:0}
+.updLogo{width:42px;height:42px;flex:0 0 42px;border-radius:12px;display:grid;place-items:center;font-size:17px;color:#141418;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 72%,#fff));box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 28%,transparent)}
+.updBrandText{display:flex;flex-direction:column;gap:3px;min-width:0}
+.updTitleRow{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.updTitleRow b{font-size:16px;letter-spacing:.2px}
+.updVerChip{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);border:1px solid color-mix(in srgb,var(--accent) 34%,transparent)}
+.updPill{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,#3ddc97 18%,transparent);color:#5be5a9}
+.updPill.hasNew{background:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--accent)}
+#updateEnvMeta{font-size:12px;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.updCheckBtn{flex:0 0 auto;padding:8px 14px!important;border-radius:12px!important;font-size:13px!important;font-weight:600!important;white-space:nowrap}
+.updStatusCard{display:flex;flex-direction:column;gap:8px;padding:10px 13px;border-radius:14px;background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid color-mix(in srgb,var(--text) 8%,transparent)}
+.updStatusTop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#updateStatus{font-size:12.5px;line-height:1.45;opacity:.88;margin:0}
+#updateReleaseLink{flex:0 0 auto;font-size:12px;padding:4px 9px!important;border-radius:8px!important;white-space:nowrap}
+#appUpdateBox .updateBtnRow{flex-wrap:wrap;gap:8px;margin-top:2px}
+.updSettingsGroup{display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--bg) 52%,transparent);border:1px solid color-mix(in srgb,var(--text) 8%,transparent)}
+.updSwitchRow{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;padding:12px 14px!important;margin:0!important;border-bottom:1px solid color-mix(in srgb,var(--text) 7%,transparent)}
+.updRowCopy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.updRowCopy b{font-size:13.5px;font-weight:500;color:var(--text)}
+.updRowCopy small{font-size:11.5px;opacity:.62;margin:0}
+.updFieldRow{display:flex;flex-direction:column;gap:7px;padding:12px 14px}
+.updFieldRow label{font-size:13px;font-weight:500;margin:0!important;padding:0!important;display:block!important}
+.updFieldRow input{width:100%!important;max-width:none!important;box-sizing:border-box;padding:9px 12px!important;border-radius:10px!important;border:1px solid color-mix(in srgb,var(--text) 14%,transparent)!important;background:color-mix(in srgb,var(--panel) 85%,var(--bg))!important;color:var(--text)!important;font-size:12.5px!important}
+.updFootNote{font-size:11.5px;opacity:.6;text-align:center;margin:0}
 #updateProgressWrap{display:flex;flex-direction:column;gap:4px}
 .updateProgressTrack{width:100%;height:7px;border-radius:999px;background:color-mix(in srgb,var(--text) 12%,transparent);overflow:hidden}
 #updateProgressBar{height:100%;width:0;border-radius:999px;background:var(--accent);transition:width .25s ease}

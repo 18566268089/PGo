@@ -26,14 +26,30 @@ window.pgoUpdater=(()=>{
  }
 
  function setActions({download,cancel,install,releaseUrl}){
-  const dl=$('#updateDownloadBtn'),can=$('#updateCancelBtn'),ins=$('#updateInstallBtn'),link=$('#updateReleaseLink');
+  const dl=$('#updateDownloadBtn'),can=$('#updateCancelBtn'),ins=$('#updateInstallBtn'),link=$('#updateReleaseLink'),row=$('#updateActionRow');
   if(dl)dl.hidden=!download;
   if(can)can.hidden=!cancel;
   if(ins)ins.hidden=!install;
+  if(row)row.hidden=!(download||cancel||install);
   if(link){
    link.hidden=!releaseUrl;
    if(releaseUrl)link.href=releaseUrl;
   }
+ }
+
+ function setPill(text,isNew){
+  const p=$('#updatePill');
+  if(!p)return;
+  p.hidden=!text;
+  p.textContent=text||'';
+  p.classList.toggle('hasNew',!!isNew);
+ }
+
+ function syncHeader(){
+  const hostText=$('#hostInfo')?.textContent||'';
+  const vm=hostText.match(/PGo\s+([0-9.]+)/);
+  if(vm&&$('#updateVerBadge'))$('#updateVerBadge').textContent='v'+vm[1];
+  if($('#updateEnvMeta'))$('#updateEnvMeta').textContent=platform.name||'';
  }
 
  function setStatus(text){
@@ -130,6 +146,7 @@ window.pgoUpdater=(()=>{
    if(!prefs.private)writeLastCheck(Date.now());
    if(res.hasUpdate){
     const sizeTip=res.assetSize>0?'（'+fmtSize(res.assetSize)+'）':'';
+    setPill('新版本 v'+res.latest,true);
     setStatus('发现新版本 v'+res.latest+sizeTip+(res.prerelease?' · 测试版':''));
     setActions({download:!!res.assetUrl,releaseUrl:res.htmlUrl});
     if(!silent){
@@ -138,6 +155,7 @@ window.pgoUpdater=(()=>{
      openUpdateDialog(res);
     }
    }else{
+    setPill('已是最新',false);
     setStatus('当前已是最新版本（v'+res.current+'）');
     setProgress(null);
     setActions({releaseUrl:res.htmlUrl});
@@ -256,6 +274,7 @@ window.pgoUpdater=(()=>{
  }
 
  function syncPrefs(){
+  syncHeader();
   if($('#autoCheckUpdatePref'))$('#autoCheckUpdatePref').checked=prefs.autoCheckUpdate!==false;
   if($('#updatePrereleasePref'))$('#updatePrereleasePref').checked=!!prefs.updatePrerelease;
   if($('#updateProxyPref')&&document.activeElement!==$('#updateProxyPref'))$('#updateProxyPref').value=prefs.updateProxy||'';

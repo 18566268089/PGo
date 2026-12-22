@@ -124,7 +124,7 @@ jobs:
           $version = [regex]::Match((Get-Content build.gradle -Raw), "versionName '([0-9.]+)'").Groups[1].Value
           $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v$version" }
           $isPre = ($env:INPUT_PRERELEASE -eq 'true') -or ($tag -match '-')
-          $notes = if ($env:INPUT_NOTES) { $env:INPUT_NOTES } else { "PGo $tag 双端自动发布（Windows x64 + Android ARM64）。" }
+          $notes = if ($env:INPUT_NOTES) { $env:INPUT_NOTES } else { "PGo $tag (Windows x64 + Android ARM64)" }
           .\release.ps1 -SkipBuild -DryRun -Repo $env:GITHUB_REPOSITORY -Notes $notes -Prerelease:$isPre
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "prerelease=$($isPre.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
