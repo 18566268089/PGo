@@ -118,6 +118,19 @@ window.pgoCloudSync=(()=>{
   if(el)el.textContent=text||'';
  }
 
+ function setPill(text,cls=''){
+  const el=$('#ghSyncPill');
+  if(!el)return;
+  el.textContent=text;
+  el.className='ghPill'+(cls?' '+cls:'');
+ }
+
+ function updateLastTimeText(ts){
+  const el=$('#ghSyncLastTime');
+  if(!el)return;
+  el.textContent=ts?('上次同步：'+fmtTime(ts)):'端到端加密 · 多设备异步合并';
+ }
+
  function fmtTime(ts){
   if(!ts)return '从未同步';
   const d=new Date(ts);
@@ -181,12 +194,15 @@ window.pgoCloudSync=(()=>{
   if(!platform.cloudSync){setStatus('当前环境不支持 GitHub 云同步');return}
   const cfg=readInputsAndSave();
   if(!cfg.repo||!cfg.token){setStatus('请先填写私有仓库名和 GitHub Token');return}
+  setPill('检测中','busy');
   setStatus('正在检测仓库连接与权限…');
   const res=await platform.cloudSync({op:'test',repo:cfg.repo,token:cfg.token,branch:cfg.branch,path:cfg.path});
   if(!res||!res.ok){
+   setPill('连接失败','err');
    setStatus(res?.error||'连接测试失败');
    return;
   }
+  setPill(res.privateRepo?'已连接 · 私有':'⚠️ 公开仓库',res.privateRepo?'ok':'err');
   const privTip=res.privateRepo?'私有仓库 ✓':'⚠️ 公开仓库（强烈建议改用私有仓库！）';
   const fileTip=res.exists?('已存在云端备份（'+Math.max(1,Math.round((res.size||0)/1024))+' KB）'):'尚无云端备份（首次同步将自动创建）';
   setStatus(privTip+' · 分支 '+(res.defaultBranch||'main')+' · '+fileTip);
@@ -205,6 +221,9 @@ window.pgoCloudSync=(()=>{
    return null;
   }
   busy=true;
+  const nowBtn=$('#ghSyncNowBtn');
+  if(nowBtn)nowBtn.disabled=true;
+  setPill('同步中…','busy');
   if(!silent)setStatus(mode==='pull_replace'?'正在拉取云端备份并恢复…':mode==='push_force'?'正在加密并强制推送到云端…':'正在执行双向智能同步…');
   try{
    const meta=getMeta();
@@ -215,13 +234,16 @@ window.pgoCloudSync=(()=>{
      op:'pull',repo:cfg.repo,token:cfg.token,branch:cfg.branch,path:cfg.path,etag:useEtag
     });
     if(!pulled||!pulled.ok){
+     setPill('同步失败','err');
      if(!silent)setStatus(pulled?.error||'拉取云端失败');
      return pulled;
     }
     lastPullAt=Date.now();
     if(pulled.notModified&&mode==='merge'&&!dirty){
-     saveMeta({lastSyncAt:Date.now()});
-     if(!silent)setStatus('云端无新变化，当前已是最新 · '+fmtTime(Date.now()));
+     const ts=Date.now();
+     saveMeta({lastSyncAt:ts});
+     setPill('已是最新','ok');updateLastTimeText(ts);
+     if(!silent)setStatus('云端无新变化，当前已是最新');
      return {ok:true,notModified:true};
     }
 
@@ -308,18 +330,22 @@ window.pgoCloudSync=(()=>{
      return pushed;
     }
     lastPushAt=Date.now();dirty=false;
-    saveMeta({sha:pushed.sha||remoteSha,etag:pushed.etag||'',lastSyncAt:Date.now(),tombstones:mergedTombstones});
+    const doneAt=Date.now();
+    saveMeta({sha:pushed.sha||remoteSha,etag:pushed.etag||'',lastSyncAt:doneAt,tombstones:mergedTombstones});
     maybeWriteWeeklySnapshot(cfg,getMeta(),enc).catch(()=>{});
+    setPill('已同步','ok');updateLastTimeText(doneAt);
     const detail=mergeSummary?(' · '+mergeSummary.folders+' 收藏夹 / '+mergeSummary.following+' 关注 / '+mergeSummary.recent+' 历史'):'';
-    setStatus('云端双向同步完成'+detail+' · '+fmtTime(Date.now()));
+    setStatus('云端双向同步完成'+detail);
     if(!silent)notify('GitHub 云同步完成');
     return {ok:true};
    }
   }catch(e){
+   setPill('同步异常','err');
    if(!silent)setStatus('云同步异常：'+(e?.message||'请检查网络'));
    return {ok:false};
   }finally{
    busy=false;
+   if($('#ghSyncNowBtn'))$('#ghSyncNowBtn').disabled=false;
   }
  }
 
@@ -344,8 +370,10 @@ window.pgoCloudSync=(()=>{
   if($('#ghSyncPass')&&document.activeElement!==$('#ghSyncPass'))$('#ghSyncPass').value=cfg.passphrase;
   if($('#ghSyncAuto'))$('#ghSyncAuto').checked=cfg.autoSync;
   if($('#ghSyncSnap'))$('#ghSyncSnap').checked=cfg.weeklySnapshot;
+  updateLastTimeText(meta.lastSyncAt);
+  setPill(configured(cfg)?(meta.lastSyncAt?'已同步':'已配置'):'未配置',configured(cfg)?'ok':'');
   if($('#ghSyncStatus')&&!$('#ghSyncStatus').textContent){
-   $('#ghSyncStatus').textContent=meta.lastSyncAt?('上次同步：'+fmtTime(meta.lastSyncAt)):'填入私有仓库、Token 与加密口令后即可自动跨设备同步。';
+   $('#ghSyncStatus').textContent=meta.lastSyncAt?('上次同步：'+fmtTime(meta.lastSyncAt)):'填入私有仓库、Token 与加密口令后即可跨设备同步。';
   }
  }
 
@@ -377,7 +405,15 @@ window.pgoCloudSync=(()=>{
  function bindUI(){
   for(const id of ['#ghSyncRepo','#ghSyncBranch','#ghSyncPath','#ghSyncToken','#ghSyncPass','#ghSyncAuto','#ghSyncSnap']){
    const el=$(id);
-   if(el)el.addEventListener('change',()=>readInputsAndSave());
+   if(el)el.addEventListener('change',()=>{const c=readInputsAndSave();setPill(configured(c)?'已配置':'未配置',configured(c)?'ok':'')});
+  }
+  for(const btn of document.querySelectorAll('.ghEyeBtn')){
+   btn.addEventListener('click',()=>{
+    const target=$('#'+btn.dataset.eye);
+    if(!target)return;
+    target.type=target.type==='password'?'text':'password';
+    btn.style.opacity=target.type==='text'?'1':'.72';
+   });
   }
   $('#ghSyncTestBtn')?.addEventListener('click',()=>testConnection());
   $('#ghSyncNowBtn')?.addEventListener('click',()=>sync('merge',false));

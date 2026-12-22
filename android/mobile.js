@@ -548,7 +548,7 @@ window.mobilePrefUI=(()=>{
  const subs={};
  const subTitles={
   sources:'站点来源',appearance:'外观与浏览',recommend:'推荐算法与屏蔽',download:'下载与缓存',
-  privacy:'隐私与安全锁',sync:'备份与双端同步',tools:'诊断与工具'
+  privacy:'隐私与安全锁',sync:'备份与云同步',tools:'诊断与工具'
  };
  const summaries={};
  function makeGroup(heading,rows){
@@ -573,7 +573,7 @@ window.mobilePrefUI=(()=>{
  ]);
  makeGroup('安全、数据与诊断',[
   ['privacy','prefIconPurple','隐私与安全锁','隐私模式 · 历史记录 · 应用密码锁'],
-  ['sync','prefIconBlue','备份与双端同步','加密 JSON 备份 · 局域网双端互传'],
+  ['sync','prefIconBlue','备份与云同步','加密 JSON 备份 · GitHub 私有云同步'],
   ['tools','prefIconAmber','诊断与工具','复制列表/竖屏诊断 · 播放自检 · 版本']
  ]);
 
@@ -727,9 +727,10 @@ window.mobilePrefUI=(()=>{
  move(backupCard,node('h3','','数据备份与恢复'),backupRow,backupHint);
  const syncCard=node('div','prefSectionCard','');
  move(syncCard,node('h3','','局域网双端同步'),$('#lanSyncBox'));
- move(subs.sync,backupCard,node('div','prefSectionCard',''),syncCard);
- const ghCard=subs.sync.children[1];
- move(ghCard,node('h3','','GitHub 私有仓库云同步'),$('#ghSyncBox'));
+ move(subs.sync,node('div','prefSectionCard',''),backupCard,$('#lanSyncBox'));
+ if($('#lanSyncBox'))$('#lanSyncBox').hidden=true;
+ const ghCard=subs.sync.children[0];
+ move(ghCard,$('#ghSyncBox'));
 
  // 6. Diagnostics & Tools
  const diagCard=node('div','prefSectionCard','');
