@@ -124,6 +124,7 @@ object Feed {
     fun load(args:JSONObject,xvAgent:String):JSONObject {
         if(args.optString("site")=="xv")return XvFeed.load(args,xvAgent)
         if(args.optString("site")=="eporner")return EpFeed.load(args)
+        if(args.optString("site") in listOf("jable","missav"))return JavFeed.load(args)
         val requested = URL(address(args))
         var url = requested
         var firstRedirect = 0
@@ -151,7 +152,7 @@ object Feed {
                     conn.setRequestProperty("Cookie",cookies.entries.joinToString("; "){"${it.key}=${it.value}"})
                 }else{
                     conn.setRequestProperty("Accept","application/json, text/plain;q=0.8, */*;q=0.1")
-                    conn.setRequestProperty("User-Agent","PGo/0.57.0")
+                    conn.setRequestProperty("User-Agent","PGo/0.58.2")
                 }
                 val status=conn.responseCode
                 var gotCookie=false

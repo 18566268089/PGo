@@ -14,17 +14,20 @@ using Row=System.Collections.Generic.Dictionary<string,object>;
 // extractor output inside the host. Playback and transfers share the same checks.
 static class PortalMedia {
  internal static bool ValidId(string site,string id){
+  if(site=="jable"||site=="missav")return JavFeed.ValidId(site,id);
   return site=="ph"?Regex.IsMatch(id??"",@"\A[A-Za-z0-9_-]{4,100}\z"):
    site=="eporner"?Regex.IsMatch(id??"",@"\A[A-Za-z0-9]{1,80}\z"):
    site=="xv"&&Regex.IsMatch(id??"",@"\A[a-z0-9]{1,80}\z");
  }
  internal static string Page(string site,string id){
   if(!ValidId(site,id))throw new InvalidDataException();
+  if(site=="jable"||site=="missav")return JavFeed.Page(site,id);
   if(site=="eporner")return "https://www.eporner.com/video-"+id+"/";
   if(site=="xv")return "https://www.xvideos.com/video"+(id.All(Char.IsDigit)?"":".")+id+"/_";
   return "https://www.pornhub.com/view_video.php?viewkey="+id;
  }
  internal static bool Allowed(string site,Uri u){
+  if(site=="jable"||site=="missav")return JavFeed.AllowedMedia(site,u);
   if(u==null||u.Scheme!="https"||!u.IsDefaultPort||u.UserInfo!=""||u.Fragment!=""||
    u.OriginalString.Length>4096||Regex.IsMatch(u.OriginalString,@"[\s\\\x00-\x1f]"))return false;
   var host=u.Host;
@@ -230,6 +233,11 @@ static class PortalMedia {
  // are sent to the player. NativeStream checks each actual VOD resource.
  internal static Sources Playback(string site,string id,CancellationToken stop){
   var sources=new Sources();
+  if(site=="jable"||site=="missav"){
+   foreach(var u in JavFeed.ResolvePlaylists(site,id,stop))if(sources.playlists.Count<4)sources.playlists.Add(u);
+   if(sources.playlists.Count==0)throw new InvalidDataException();
+   return sources;
+  }
   var best=Resolve(site,id,stop,sources).FirstOrDefault();
   if(best!=null)sources.direct=best.url;
   else if(sources.playlists.Count==0&&site!="ph")throw new InvalidDataException();
@@ -237,23 +245,31 @@ static class PortalMedia {
  }
  // Never use the automatic redirect handler for media. Each Location must
  // remain on that video's own site, including subsequent range requests.
- internal enum Body { Movie,Playlist,Segment }
+ internal enum Body { Movie,Playlist,Segment,Key }
  static bool Expected(Body body,string contentType){
   var type=(contentType??"").Split(';')[0].Trim().ToLowerInvariant();
-  if(type=="application/octet-stream")return true;
+  if(body==Body.Key)return type!="text/html"&&type!="application/json";
+  if(type=="application/octet-stream"||type=="binary/octet-stream")return true;
   if(body==Body.Playlist)return type=="application/vnd.apple.mpegurl"||type=="application/x-mpegurl"||
    type=="application/mpegurl"||type=="audio/mpegurl"||type=="audio/x-mpegurl"||type=="text/plain";
   if(type=="video/mp4")return true;
   return body==Body.Segment&&(type=="video/mp2t"||type=="audio/aac"||type=="audio/mp4"||
-   type=="audio/mpeg"||type=="audio/x-aac"||type=="video/iso.segment");
+   type=="audio/mpeg"||type=="audio/x-aac"||type=="video/iso.segment"||type=="image/jpeg"||type=="image/png");
  }
  internal static void Read(string site,string id,Uri url,long offset,long last,string validator,CancellationToken stop,Action<HttpWebResponse> consume,Body body=Body.Movie){
   for(int i=0;i<5&&Allowed(site,url);i++){
    stop.ThrowIfCancellationRequested();
    var request=(HttpWebRequest)WebRequest.Create(url);
    request.AllowAutoRedirect=false;request.Timeout=12000;request.ReadWriteTimeout=15000;
-   request.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36";
-   request.Referer=Page(site,id);
+   request.UserAgent=(site=="jable"||site=="missav")?JavFeed.UserAgent():"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
+   string referer=Page(site,id);
+   request.Referer=referer;
+   if(site=="jable"||site=="missav"){
+    var origin=new Uri(referer).GetLeftPart(UriPartial.Authority);
+    request.Headers["Origin"]=origin;
+    string ck=JavFeed.CookieFor(url);
+    if(!String.IsNullOrEmpty(ck))request.Headers["Cookie"]=ck;
+   }
    if(body==Body.Playlist)request.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
    else request.Headers["Accept-Encoding"]="identity";
    if(offset>=0){

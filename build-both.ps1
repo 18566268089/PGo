@@ -9,7 +9,7 @@ if(!$version -or !(Get-Content windows/Launcher.cs -Raw).Contains("AssemblyVersi
 $dist=Get-PGoDistDirectory
 foreach($platform in 'Windows','Android'){
  $html=Get-PGoPage $platform
- foreach($marker in "PGo $version",'const sites=','function createPhSite(','function createEpSite(','function createXvSite(','window.siteUI=','window.pgoSiteFollows=','window.pgoRecs=','window.pgoCovers=','window.pgoCredits=','const watchLog=','window.pgoVideo='){
+ foreach($marker in "PGo $version",'const sites=','function createPhSite(','function createEpSite(','function createXvSite(','function createJableSite(','function createMissavSite(','window.siteUI=','window.pgoSiteFollows=','window.pgoRecs=','window.pgoCovers=','window.pgoCredits=','const watchLog=','window.pgoVideo='){
   if(!$html.Contains($marker)){throw "$platform missing $marker"}
  }
 }

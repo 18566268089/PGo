@@ -66,7 +66,7 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
   }catch{return false;}
   finally{if(infoPtr!=IntPtr.Zero)Marshal.FreeHGlobal(infoPtr);}
  }
- static IntPtr Loader(){
+ internal static IntPtr Loader(){
   try{
    var bundled=MpvRuntime.WebViewLoader();
    if(bundled!=IntPtr.Zero)return bundled;
@@ -163,7 +163,7 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
  public DesktopWindow(string url,bool test,bool inlineTest){
   address=url;smoke=test;inline=inlineTest;
   if(smoke)timer.Interval=60000;
-  Text="PGo 0.57.0 · Windows";BackColor=Color.FromArgb(15,16,20);
+  Text="PGo 0.58.2 · Windows";BackColor=Color.FromArgb(15,16,20);
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   FormBorderStyle=FormBorderStyle.None;
   var area=Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -228,7 +228,9 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
   Uri u;
   if(Uri.TryCreate(url,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.IsDefaultPort&&u.UserInfo==""&&
     (u.Host=="pornhub.com"||u.Host.EndsWith(".pornhub.com",StringComparison.OrdinalIgnoreCase)||
-     u.Host=="www.eporner.com"||u.Host=="www.xvideos.com"))
+     u.Host=="www.eporner.com"||u.Host=="www.xvideos.com"||
+     u.Host=="jable.tv"||u.Host=="www.jable.tv"||
+     u.Host=="missav.ws"||u.Host=="missav.ai"||u.Host=="missav.com"||u.Host=="missav123.com"))
    Process.Start(new ProcessStartInfo(u.AbsoluteUri){UseShellExecute=true});
  }
  int Navigation.Invoke(IntPtr sender,IntPtr args){

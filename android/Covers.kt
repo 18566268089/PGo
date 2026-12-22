@@ -27,6 +27,7 @@ internal object Covers {
         if(uri.scheme!="https"||uri.userInfo!=null||uri.port !in listOf(-1,443)||uri.toString().length>4096)return false
         if(host.endsWith(".xvideos-cdn.com"))return isXvCoverPath(uri)
         if(host.endsWith(".eporner.com"))return uri.path.startsWith("/thumbs/")&&uri.path.split('/').none{it==".."}
+        if(listOf("jable.tv","mushroomtrack.com","saawsedge.com","fourhoi.com","fivetiu.com","missav.ws","missav.ai","missav.com","missav123.com","cloudfront.net").any{host==it||host.endsWith("."+it)})return true
         if(listOf("phncdn.com","phprcdn.com").any{host==it||host.endsWith("."+it)})return true
         return host in listOf("www.pornhub.com","pornhub.com")&&uri.path.startsWith("/pics/")&&uri.path.split('/').none{it==".."}
     }
@@ -49,6 +50,8 @@ internal object Covers {
             var url=URI(address).toURL()
             val xv=url.host.lowercase().endsWith(".xvideos-cdn.com")
             val ep=url.host.lowercase().endsWith(".eporner.com")
+            val jb=listOf("jable.tv","mushroomtrack.com","saawsedge.com").any{url.host.lowercase()==it||url.host.lowercase().endsWith("."+it)}
+            val ma=listOf("fourhoi.com","fivetiu.com","missav.ws","missav.ai","missav.com","missav123.com","cloudfront.net").any{url.host.lowercase()==it||url.host.lowercase().endsWith("."+it)}
             if(persist&&allowed(url))disk?.read(address)?.let{bytes->
                 val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
                 BitmapFactory.decodeByteArray(bytes,0,bytes.size,opts)
@@ -66,9 +69,10 @@ internal object Covers {
                     c.instanceFollowRedirects=false
                     c.useCaches=false
                     c.connectTimeout=4000;c.readTimeout=5000
-                    c.setRequestProperty("Referer",if(xv)"https://www.xvideos.com/" else if(ep)"https://www.eporner.com/" else "https://www.pornhub.com/")
+                    c.setRequestProperty("Referer",if(xv)"https://www.xvideos.com/" else if(ep)"https://www.eporner.com/" else if(jb)"https://jable.tv/" else if(ma)"https://missav.ws/" else "https://www.pornhub.com/")
                     c.setRequestProperty("Accept","image/webp,image/jpeg,image/png,image/*;q=0.7")
-                    c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
+                    c.setRequestProperty("User-Agent",if(jb||ma)JavFeed.userAgent() else "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
+                    if(jb||ma)JavFeed.cookieFor(url)?.let{c.setRequestProperty("Cookie",it)}
                     val status=c.responseCode
                     if(status in 300..399){
                         url=URL(url,c.getHeaderField("Location")?:return response("redirect"))

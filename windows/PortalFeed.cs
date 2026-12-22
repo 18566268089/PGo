@@ -220,6 +220,7 @@ static class PortalFeed {
   }
  }
  internal static string Load(NameValueCollection args){
+  if(args["site"]=="jable"||args["site"]=="missav")return JavFeed.Load(args);
   string url=Endpoint(args);
   if(url==null)return InputError;
   bool ep=args["site"]=="eporner";
@@ -299,6 +300,7 @@ static class PortalFeed {
   return CacheSeconds("max-age=70","20")==50&&CacheSeconds("max-age=300, no-store","0")==0&&
     RetrySeconds("0")==1&&RetrySeconds("90")==90&&
     Fixture(HttpUtility.ParseQueryString(v+"home&page=1")).Contains("xvdemo1")&&
-    Fixture(HttpUtility.ParseQueryString(e+"list&page=1&sort=weekly")).Contains("epdemo1");
+    Fixture(HttpUtility.ParseQueryString(e+"list&page=1&sort=weekly")).Contains("epdemo1")&&
+    JavFeed.Test();
  }
 }

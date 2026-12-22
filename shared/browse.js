@@ -546,7 +546,8 @@ async function load(q,n,order,filter=null,personal=false,action='open'){
   $('#page').textContent='第 '+page+' 页';$('#prev').disabled=page===1;
   refreshHome();note.textContent=message+' · 已保留原列表';
  }
- const timeout=setTimeout(()=>current.abort(),batch?30000:20000);
+ const javSite=sites.get().id==='jable'||sites.get().id==='missav';
+ const timeout=setTimeout(()=>current.abort(),javSite?95000:batch?30000:20000);
  try{
   if(batch){
    const result=await window.pgoRecs.batch({order,n,personal:wantPersonal,q:requestQ,period:advFilter.time,action,previous,signal:current.signal,trace});
@@ -826,7 +827,7 @@ window.pgoInfinite=(()=>{
   const requestQ=!reqQuery&&!reqFilter&&!['xv','jable','missav'].includes(sites.get().id)&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:reqQuery;
   const seen=new Set([...(homeCache?.all||[]),...(listCache?.all||[])].map(assetKey));
   if(homeCache?.pullSeen)for(const key of homeCache.pullSeen)seen.add(key);
-  const timer=setTimeout(()=>ctrl.abort(),24000);
+  const timer=setTimeout(()=>ctrl.abort(),sites.get().id==='jable'||sites.get().id==='missav'?95000:24000);
   try{
    let added=[];
    if(homeCache?.batch&&window.pgoRecs){
@@ -986,7 +987,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.57.0',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.58.2',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

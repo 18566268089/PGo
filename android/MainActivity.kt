@@ -23,6 +23,7 @@ class MainActivity: Activity() {
     private val web by lazy { WebView(this) }
     private lateinit var xv:XvBrowser
     private lateinit var playback:Playback
+    private lateinit var jav:JavBrowser
     private val store by lazy { StateStore(filesDir) }
     private val workCache by lazy { StateStore.workCache(filesDir) }
     private val feeds=Executors.newFixedThreadPool(4)
@@ -221,6 +222,8 @@ class MainActivity: Activity() {
             if(web.url==index)web.evaluateJavascript("window.siteUI?.xvSelect?.(${JSONObject.quote(id)})",null)
         }
         playback=Playback(this,frame,web)
+        jav=JavBrowser(this,frame)
+        JavFeed.attachBrowser(jav)
         runCatching{connectivity.registerDefaultNetworkCallback(changes)}
         setContentView(frame)
         web.setBackgroundColor(0xff101115.toInt())
@@ -257,7 +260,7 @@ class MainActivity: Activity() {
                 if(!r.isForMainFrame)return url.scheme!="https"&&url.scheme!="about"
                 if(url.toString()==index)return false
                 val host=url.host?:""
-                if(r.hasGesture()&&url.scheme=="https"&&url.userInfo==null&&(host=="pornhub.com"||host.endsWith(".pornhub.com")||host in listOf("www.eporner.com","www.xvideos.com")&&url.port in listOf(-1,443)))
+                if(r.hasGesture()&&url.scheme=="https"&&url.userInfo==null&&(host=="pornhub.com"||host.endsWith(".pornhub.com")||host in listOf("www.eporner.com","www.xvideos.com","jable.tv","www.jable.tv","missav.ws","missav.ai","missav.com","missav123.com")&&url.port in listOf(-1,443)))
                     runCatching{startActivity(Intent(Intent.ACTION_VIEW,url))}
                 return true
             }
@@ -339,7 +342,7 @@ class MainActivity: Activity() {
     }
     @Deprecated("Activity back handling")
     override fun onBackPressed(){
-        if(xv.back()||playback.back())return
+        if(jav.back()||xv.back()||playback.back())return
         if(full!=null){web.webChromeClient?.onHideCustomView();return}
         web.evaluateJavascript("""(()=>{if(document.body.classList.contains('locked'))return false;const d=document.querySelector('dialog[open]');if(d){d.close();return true}
             if(window.mobileBack)return window.mobileBack()
@@ -354,13 +357,14 @@ class MainActivity: Activity() {
     override fun onPictureInPictureModeChanged(pip:Boolean,config:android.content.res.Configuration){
         super.onPictureInPictureModeChanged(pip,config);playback.pip(pip)
     }
-    override fun onStop(){xv.close();playback.background();web.evaluateJavascript("window.pgoLock?.onBackground?.();window.embedBackground?.()",null);super.onStop()}
+    override fun onStop(){jav.hide();xv.close();playback.background();web.evaluateJavascript("window.pgoLock?.onBackground?.();window.embedBackground?.()",null);super.onStop()}
     override fun onStart(){super.onStart();playback.foreground();web.evaluateJavascript("window.pgoLock?.onForeground?.()",null)}
     override fun onPause(){if(!playback.keepsBackgroundAudio())web.onPause();super.onPause()}
     override fun onResume(){super.onResume();web.onResume()}
     override fun onDestroy(){
         runCatching{connectivity.unregisterNetworkCallback(changes)}
         LanSync.stop()
+        JavFeed.attachBrowser(null);jav.destroy()
         xv.close();playback.destroy()
         picker?.onReceiveValue(null);picker=null;port?.close();port=null
         feeds.shutdownNow();disk.shutdown();web.destroy();EpRemovalJob.detach();super.onDestroy()

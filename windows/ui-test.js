@@ -182,7 +182,7 @@
   await waitFor(()=>stage.querySelector('video')?.dataset.mpv==='mp4'&&stage.querySelector('video')?.dataset.ready==='1','cross-site queue');
   check(currentItem.site==='xv'&&sites.get().id==='ph','queue keeps PH');
   setMini(true);
-  check(portal.setEnabled('xv',false)&&portal.setEnabled('eporner',false)&&!portal.setEnabled('ph',false),'last site');
+  check(portal.setEnabled('xv',false)&&portal.setEnabled('eporner',false)&&portal.setEnabled('jable',false)&&portal.setEnabled('missav',false)&&!portal.setEnabled('ph',false),'last site');
   check(!playing&&queueStep(-1,1)<0&&staged.every(row=>indexOfItem(row)>=0),'disabled source stops playing but keeps queue');
   check(!$('#deskSourceMenu [data-site="xv"]')&&followingBySite.xv.length===1,'disable preserves data');
   check(document.documentElement.scrollWidth<=innerWidth+2,'portal horizontal overflow');

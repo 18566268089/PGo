@@ -29,8 +29,14 @@ internal class CheckedMediaDataSource(private val task:Transfer):BaseDataSource(
                 c.instanceFollowRedirects=false
                 c.connectTimeout=5000
                 c.readTimeout=10000
-                c.setRequestProperty("User-Agent",YtPlaybackResolver.USER_AGENT)
+                c.setRequestProperty("User-Agent",if(task.site=="jable"||task.site=="missav")JavFeed.userAgent() else YtPlaybackResolver.USER_AGENT)
                 c.setRequestProperty("Referer",task.page)
+                if(task.site=="jable"||task.site=="missav"){
+                    runCatching{URL(task.page)}.getOrNull()?.let{u->
+                        c.setRequestProperty("Origin","${u.protocol}://${u.host}")
+                    }
+                    JavFeed.cookieFor(url)?.let{c.setRequestProperty("Cookie",it)}
+                }
                 c.setRequestProperty("Accept-Encoding","identity")
                 if(spec.position>0||spec.length>=0){
                     val end=if(spec.length<0)"" else (spec.position+spec.length-1).toString()

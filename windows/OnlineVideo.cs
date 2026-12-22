@@ -110,7 +110,7 @@ static class OnlineVideo {
  }
  internal static void SetSites(HashSet<string> enabled){
   lock(gate){
-   foreach(var site in new[]{"ph","eporner","xv"}){
+   foreach(var site in new[]{"ph","eporner","xv","jable","missav"}){
     CancellationTokenSource source;
     if(enabled.Contains(site)){
      if(!sessions.ContainsKey(site))sessions[site]=new CancellationTokenSource();
@@ -295,7 +295,7 @@ static class OnlineVideo {
    default:return false;
   }
  }
- internal static void StreamMedia(HttpWebResponse res,Stream output,long start,string type=null){
+ internal static void StreamMedia(HttpWebResponse res,Stream output,long start,string type=null,bool encrypted=false){
   if(type==null&&!Regex.IsMatch(res.ContentType??"",@"(?i)^(video/mp4|application/octet-stream)(;|$)"))throw new InvalidDataException();
   bool partial=res.StatusCode==HttpStatusCode.PartialContent;
   if(!partial&&start>0)throw new InvalidDataException();
@@ -309,7 +309,7 @@ static class OnlineVideo {
   }
   var input=res.GetResponseStream();
   byte[] head=null;
-  if((!partial||start<=0)&&(res.ContentLength<0||res.ContentLength>=8)){
+  if(!encrypted&&(!partial||start<=0)&&(res.ContentLength<0||res.ContentLength>=8)){
    head=new byte[8];int read=0;
    while(read<head.Length){
     int n=input.Read(head,read,head.Length-read);
@@ -359,7 +359,7 @@ static class OnlineVideo {
   }
  }
  internal static void Send(string path,string headers,Stream output){
-  var m=Regex.Match(path,@"\A(mp4|retry|mux|private|private-mux)/(?:(ph|eporner|xv)/)?([A-Za-z0-9_-]{1,100})(\.m3u8)?\z");
+  var m=Regex.Match(path,@"\A(mp4|retry|mux|private|private-mux)/(?:(ph|eporner|xv|jable|missav)/)?([A-Za-z0-9_-]{1,100})(\.m3u8)?\z");
   PhIndex index=null;
   if(path.StartsWith("ph-index/",StringComparison.Ordinal))lock(gate){
    if(currentPh==null||currentPh.path!=path||currentPh.media==null||currentPh.media.direct==null)return;

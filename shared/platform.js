@@ -36,7 +36,8 @@ function nativeTransport(desktop){
  return (op,args,signal)=>new Promise((resolve,reject)=>{
   const id=++serial,payload=JSON.stringify({id,op,args});
   const abort=()=>finish(null,new DOMException('已取消','AbortError'));
-  const timeout=setTimeout(()=>finish(null,Error('本地服务响应超时')),op==='download'?180000:op==='cloudSync'?35000:args.kind==='tags'?60000:18000);
+  const javFeed=op==='feed'&&(args?.site==='jable'||args?.site==='missav');
+  const timeout=setTimeout(()=>finish(null,Error('本地服务响应超时')),op==='download'?180000:javFeed?95000:op==='cloudSync'?35000:args.kind==='tags'?60000:18000);
   function finish(value,error){
    clearTimeout(timeout);jobs.delete(id);signal?.removeEventListener('abort',abort);
    if(error)reject(error);else resolve(value);

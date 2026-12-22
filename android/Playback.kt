@@ -451,6 +451,9 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                     if(site=="ph"){
                         val src=t.fastSources()
                         src to t.pickFast(src,targetHeight)
+                    }else if(site=="jable"||site=="missav"){
+                        val src=JavFeed.resolveSources(site,videoId)
+                        src to src.first()
                     }else{
                         // When the user opens this exact item mid-request the foreground
                         // resolver can consume the reply without restarting Python.
@@ -997,7 +1000,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
     }
     private fun syncSites(a:JSONObject){
         val enabled=a.optJSONArray("enabledSites")?:return
-        val next=(0 until enabled.length()).mapNotNull{enabled.optString(it).takeIf{s->s in listOf("ph","eporner","xv")}}.toSet()
+        val next=(0 until enabled.length()).mapNotNull{enabled.optString(it).takeIf{s->s in listOf("ph","eporner","xv","jable","missav")}}.toSet()
         val disabled=enabledSites-next
         enabledSites=next
         val site=a.optString("site")
@@ -1008,7 +1011,7 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
             clearPreload()
             if(disabled.any{it!="ph"})resolver.clear()
         }else if(!warmNext)clearPreload()
-        if(!privateMode&&warmNext&&foreground&&site!="ph"&&site in next)resolver.prime()
+        if(!privateMode&&warmNext&&foreground&&site in setOf("eporner","xv")&&site in next)resolver.prime()
     }
     fun command(a:JSONObject):JSONObject{
         if(a.optString("action")=="prime"){syncSites(a);return JSONObject()}
@@ -1176,6 +1179,10 @@ class Playback(private val host:Activity,frame:FrameLayout,private val web:WebVi
                     }
                     val pick=if(!retry&&trace=="FAST")runCatching{t.pickFast(inputs,limit)}.getOrElse{t.playable(inputs,limit)} else t.playable(inputs,limit)
                     inputs to pick
+                }else if(t.site=="jable"||t.site=="missav"){
+                    trace="JAV"
+                    val inputs=cached.ifEmpty{JavFeed.resolveSources(t.site,t.id)}
+                    inputs to inputs.first()
                 }else{
                     trace="SELECT"
                     val inputs=cached.ifEmpty{

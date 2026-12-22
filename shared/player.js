@@ -12,7 +12,8 @@ function openInput(link,summary){
  if(r.search){rememberSearch(input.value.trim());load(input.value.trim(),1,'relevance');return}
  const native=site.capabilities.nativePlayback&&window.pgoVideo;
  const requestedAt=Date.now();
- if(site.capabilities.directEmbed)summary={...summary,title:summary?.title||'XV · '+r.siteId};
+ const portalNative=!site.capabilities.directEmbed&&!site.lookup&&!site.capabilities.embed&&site.capabilities.nativePlayback;
+ if(site.capabilities.directEmbed||portalNative)summary={...summary,title:summary?.title||site.shortName+' · '+r.siteId};
  if(!native&&!site.capabilities.localDemo&&(!site.capabilities.embed||!r.url))throw Error('此来源暂无可用播放器');
  if(summary&&(summary.uid!==undefined&&summary.uid!==r.uid||summary.siteId!==undefined&&summary.siteId!==r.siteId))throw Error('视频来源不匹配');
  summary={title:'链接视频',...summary,site:r.site,siteId:r.siteId,uid:r.uid,url:r.page};
@@ -26,14 +27,14 @@ function openInput(link,summary){
  }
  original.href=r.page;original.hidden=false;
  if(site.capabilities.localRanking)window.desktopUI?.creator(summary);
- if(site.capabilities.directEmbed){
+ if(site.capabilities.directEmbed||portalNative){
   $('#details').hidden=false;$('#title').textContent=currentItem.title;
   $('#meta').textContent=[summary.duration,Number.isFinite(summary.views)?formatViews(summary.views)+' 次播放':'',summary.publish_date,summary.quality].filter(Boolean).join(' · ');
   $(platform.mobile?'#creatorRow':'#deskSiteCreatorRow')?.replaceChildren();$('#facets').replaceChildren();
   for(const kind of ['categories[]','tags[]'])for(const value of site.names(summary,kind).slice(0,10)){
    chip($('#facets'),{site:site.id,kind,label:labels[kind],value});
   }
-  $('#detailState').textContent='XV · 正在请求自动播放';
+  $('#detailState').textContent=site.shortName+' · 正在请求自动播放';
   window.pgoSiteFollows?.renderCreators(currentItem);
   if(native)window.pgoVideo.open(r,requestedAt);else webPlayer(r);
   return;

@@ -219,6 +219,12 @@ static class Downloads {
      if(requested.Any(s=>s!="ph"&&s!="eporner"&&s!="xv"))return Json(new{error="未知下载来源"});
      // Site shutdown must not depend on a writable queue or an available downloader.
      SetSites(requested);
+     if(op=="sites"&&command["playbackSites"]!=null){
+      var play=new HashSet<string>(requested);
+      foreach(var s in command["playbackSites"].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries))
+       if(s=="jable"||s=="missav")play.Add(s);
+      OnlineVideo.SetSites(play);
+     }
     }
     if(op=="sites")return "{}";
     try{Acquire();}catch(InvalidDataException){return Json(new{error="下载队列无法解密或读取，原文件已保留。"});}

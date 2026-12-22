@@ -16,6 +16,7 @@ internal object MediaPolicy {
     fun playback(site:String,id:String)=when(site){
         "eporner"->epId.matches(id)
         "xv"->xvId.matches(id)
+        "jable","missav"->JavFeed.validId(site,id)
         else->native(site,id)
     }
     fun reference(site:String,id:String):String {
@@ -23,11 +24,13 @@ internal object MediaPolicy {
         return when(site){
             "eporner"->"https://www.eporner.com/video-$id/"
             "xv"->"https://www.xvideos.com/video"+(if(id.all{it.isDigit()})"" else ".")+id+"/_"
+            "jable","missav"->JavFeed.page(site,id)
             else->"https://www.pornhub.com/view_video.php?viewkey=$id"
         }
     }
     fun key(site:String,id:String)="$site:$id"
     fun allowed(site:String,url:URL,page:Boolean=false):Boolean {
+        if(site=="jable"||site=="missav")return JavFeed.allowedMedia(site,url)
         val origins=domains[site]?:return false
         val uri=runCatching{url.toURI()}.getOrNull()?:return false
         val host=uri.host?.lowercase()?:return false

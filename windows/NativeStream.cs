@@ -13,7 +13,7 @@ using System.Threading;
 // original manifests, request headers and remote addresses stay in this host.
 sealed class NativeStream {
  const int MaxManifest=2*1024*1024,MaxResources=20000;
- static readonly Regex Resource=new Regex(@"\A(?:private-)?mux/(ph|eporner|xv)/stream/([a-f0-9]{32})/(\d{1,5}\.(?:m3u8|mp4|m4s|ts|aac))\z");
+ static readonly Regex Resource=new Regex(@"\A(?:private-)?mux/(ph|eporner|xv|jable|missav)/stream/([a-f0-9]{32})/(\d{1,5}\.(?:m3u8|mp4|m4s|ts|aac|key))\z");
  static readonly object gate=new object();
  static NativeStream current;
  readonly string site,id,token=Guid.NewGuid().ToString("N");
@@ -21,8 +21,9 @@ sealed class NativeStream {
  readonly CancellationToken stop;
  readonly Dictionary<string,Segment> segments=new Dictionary<string,Segment>();
  readonly Dictionary<string,string> lists=new Dictionary<string,string>();
+ readonly Dictionary<string,Uri> keys=new Dictionary<string,Uri>();
  Timer idle;
- bool ready,nested;
+ bool ready,nested,encrypted;
  double duration;
  static readonly TimeSpan expiry=TimeSpan.FromMinutes(15);
 
@@ -66,7 +67,7 @@ sealed class NativeStream {
    foreach(var uri in resolve(stream.stop).Where(u=>PortalMedia.Allowed(site,u)).Distinct().Take(site=="ph"?8:4)){
     stream.stop.ThrowIfCancellationRequested();
     try{
-     stream.segments.Clear();stream.lists.Clear();
+     stream.segments.Clear();stream.lists.Clear();stream.keys.Clear();stream.encrypted=false;
      body=stream.Build(uri,stream.Load);
      break;
     }catch(InvalidDataException){continue;}
@@ -107,15 +108,36 @@ sealed class NativeStream {
       stream.token!=m.Groups[2].Value||stream.stop.IsCancellationRequested)return;
    stream.idle.Change(expiry,Timeout.InfiniteTimeSpan);
   }
-  string name=m.Groups[3].Value,list;Segment part;
+  string name=m.Groups[3].Value,list;Segment part;Uri keyUri;
   if(stream.lists.TryGetValue(name,out list)){WriteList(list,output);return;}
+  if(stream.keys.TryGetValue(name,out keyUri)){
+   if(fixture!=null){fixture(keyUri);return;}
+   try{
+    PortalMedia.Read(stream.site,stream.id,keyUri,-1,-1,null,stream.stop,res=>{
+     if(res.ContentLength>1024)throw new InvalidDataException();
+     using(var raw=new MemoryStream()){
+      var buf=new byte[1024];int n;
+      var input=res.GetResponseStream();
+      while((n=input.Read(buf,0,buf.Length))>0){
+       if(raw.Length+n>1024)throw new InvalidDataException();
+       raw.Write(buf,0,n);
+      }
+      if(raw.Length==0)throw new InvalidDataException();
+      var data=raw.ToArray();
+      var head=Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\nContent-Length: "+data.Length+"\r\n\r\n");
+      output.Write(head,0,head.Length);output.Write(data,0,data.Length);
+     }
+    },PortalMedia.Body.Key);
+   }catch(WebException ex){if(ex.Response!=null)ex.Response.Dispose();throw;}
+   return;
+  }
   if(!stream.segments.TryGetValue(name,out part))return;
   if(fixture!=null){fixture(part.uri);return;}
   string mime=name.EndsWith(".ts")?"video/mp2t":name.EndsWith(".aac")?"audio/aac":"video/mp4";
   try{
    if(part.length>0){stream.SendRange(part,output,start,end,mime);return;}
    PortalMedia.Read(stream.site,stream.id,part.uri,start,end,null,stream.stop,
-    res=>OnlineVideo.StreamMedia(res,output,start,mime),PortalMedia.Body.Segment);
+    res=>OnlineVideo.StreamMedia(res,output,start,mime,stream.encrypted),PortalMedia.Body.Segment);
   }catch(WebException ex){if(ex.Response!=null)ex.Response.Dispose();throw;}
  }
 
@@ -181,13 +203,14 @@ sealed class NativeStream {
  sealed class Playlist {
   public Uri origin;
   public string[] lines;
-  public Playlist(Uri url,string text){
+  public Playlist(Uri url,string text,bool allowAes128=false){
    origin=url;
    lines=text.TrimStart('\uFEFF').Split('\n').Select(s=>s.Trim()).Where(s=>s!="").ToArray();
    if(lines.Length<2||lines[0]!="#EXTM3U"||lines.Length>100000)throw new InvalidDataException();
    foreach(string line in lines){
+    bool keyAllowed=allowAes128&&line.StartsWith("#EXT-X-KEY:")&&line.IndexOf("METHOD=AES-128",StringComparison.Ordinal)>=0;
     if(line.Length>8192||line.IndexOf('\0')>=0||line.IndexOf('\r')>=0||
-       line.StartsWith("#EXT-X-SESSION-KEY")||line.StartsWith("#EXT-X-KEY")&&line!="#EXT-X-KEY:METHOD=NONE"||
+       line.StartsWith("#EXT-X-SESSION-KEY")||line.StartsWith("#EXT-X-KEY")&&line!="#EXT-X-KEY:METHOD=NONE"&&!keyAllowed||
        line.StartsWith("#EXT-X-GAP")||
        line.StartsWith("#EXT-X-PART:")||line.StartsWith("#EXT-X-I-FRAMES-ONLY"))throw new InvalidDataException();
    }
@@ -205,7 +228,7 @@ sealed class NativeStream {
      if(raw.Length+n>MaxManifest)throw new InvalidDataException();
      raw.Write(buffer,0,n);
     }
-    result=new Playlist(res.ResponseUri,Encoding.UTF8.GetString(raw.GetBuffer(),0,(int)raw.Length));
+    result=new Playlist(res.ResponseUri,Encoding.UTF8.GetString(raw.GetBuffer(),0,(int)raw.Length),site=="jable"||site=="missav");
    }
   },PortalMedia.Body.Playlist);
   return result;
@@ -258,6 +281,13 @@ sealed class NativeStream {
   if(total>31536000)throw new InvalidDataException();
   return "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-STREAM-INF:BANDWIDTH=1\n"+StoreList(body,longest,total)+"\n";
  }
+ string AddKey(Uri uri){
+  if(keys.Count>=256)throw new InvalidDataException();
+  string name=keys.Count.ToString(CultureInfo.InvariantCulture)+".key";
+  keys.Add(name,uri);
+  encrypted=true;
+  return name;
+ }
  string Media(Playlist list){
   var body=new StringBuilder();bool init=false,ended=false;
   decimal pending=0,longest=0,total=0;
@@ -265,6 +295,20 @@ sealed class NativeStream {
   string range=null;
   foreach(string line in list.lines){
    if(line=="#EXT-X-ENDLIST"){ended=true;continue;}
+   if(line.StartsWith("#EXT-X-KEY:")&&(site=="jable"||site=="missav")){
+    var fields=Attributes(line);
+    string method=Field(fields,"METHOD");
+    if(method=="NONE"){body.Append("#EXT-X-KEY:METHOD=NONE\n");continue;}
+    if(method!="AES-128")throw new InvalidDataException();
+    string keyPath=Field(fields,"URI");
+    if(String.IsNullOrEmpty(keyPath))throw new InvalidDataException();
+    string localKey=AddKey(Address(list,keyPath));
+    string iv=Field(fields,"IV");
+    body.Append("#EXT-X-KEY:METHOD=AES-128,URI=\"").Append(localKey).Append('"');
+    if(!String.IsNullOrEmpty(iv)&&Regex.IsMatch(iv,@"\A0[xX][0-9a-fA-F]{1,32}\z"))body.Append(",IV=").Append(iv);
+    body.Append('\n');
+    continue;
+   }
    if(line.StartsWith("#EXTINF:")){
     if(pending!=0||!Decimal.TryParse(line.Substring(8).Split(',')[0],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out pending)||
        pending<=0||pending>86400)throw new InvalidDataException();

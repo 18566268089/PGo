@@ -1,10 +1,13 @@
 function enabledDownloadSites(){
  return sites.ids.filter(id=>sites.allowed(id)&&sites.get(id).capabilities.download).join(',');
 }
+function enabledPlaybackSites(){
+ return sites.ids.filter(id=>sites.allowed(id)&&sites.get(id).capabilities.nativePlayback).join(',');
+}
 async function syncDownloadSites(){
  if(!platform.downloads||(!platform.mobile&&sites.ids.length===1))return;
  try{
-  const data=await platform.downloads.request(new URLSearchParams({op:'sites',enabledSites:enabledDownloadSites()}));
+  const data=await platform.downloads.request(new URLSearchParams({op:'sites',enabledSites:enabledDownloadSites(),playbackSites:enabledPlaybackSites()}));
   if(data?.error)throw Error();
  }catch{notify('下载来源同步失败，请重新打开应用')}
 }

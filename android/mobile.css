@@ -31,22 +31,30 @@ header form input{width:100%;color:inherit;font-size:15px}
 #note{min-height:0;margin:6px 0 12px}
 #note .epRestart{padding:6px 8px;font-size:12px;color:var(--accent);background:none;border:none}
 #match:empty,#disk:empty,#detailState:empty{display:none}
-.mobile body :is(#grid,#personalGrid,#queueGrid,#loading){grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
+.mobile body :is(#grid,#personalGrid,#queueGrid,#loading){grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 10px}
 .tile .poster{border-radius:10px}
-.tile .name{font-size:14px;font-weight:600;margin-top:7px}
+.tile .name{font-size:13px;font-weight:600;margin:5px 0 0}
 .tile .cardInfo{font-size:12px;white-space:nowrap;text-overflow:ellipsis;display:block;overflow:hidden}
 .homeFeed:not(.compact) #grid>.tile:first-child{grid-column:auto!important;grid-row:auto!important;position:relative}
 .homeFeed:not(.compact) #grid>.tile:first-child .poster{border-radius:10px}
 .homeFeed:not(.compact) #grid>.tile:first-child .poster:after{display:none!important}
 .homeFeed:not(.compact) #grid>.tile:first-child :is(.name,.cardInfo){position:static!important;color:inherit!important;font-size:inherit!important}
 .homeFeed:not(.compact) #grid>.tile:first-child .poster span{right:6px;bottom:6px}
-.mobile .tile .name{font-size:13px;line-height:1.36;min-height:calc(1.36em * 2);height:calc(1.36em * 2);margin:6px 0 3px}
-.mobile .tile .cardMetaRow,.mobile .tile .cardAuthor{font-size:11px}
-.mobile .tile .cardFootRow .reason{font-size:11px}
-.mobile body[data-cols="3"] .tile .name{font-size:12px;line-height:1.34;min-height:calc(1.34em * 2);height:calc(1.34em * 2);margin:5px 0 3px}
-.mobile body[data-cols="3"] .tile .cardMetaRow,.mobile body[data-cols="3"] .tile .cardAuthor,.mobile body[data-cols="3"] .tile .cardFootRow .reason{font-size:10px}
-.mobile body[data-cols="3"] .tile .cardStatIcon svg{width:10px;height:9px}
-.mobile body[data-cols="3"] .tile .cardFootRow .cardMore{width:22px;height:18px;font-size:12px}
+.mobile .tile .name{font-size:13px;line-height:1.32;height:auto;min-height:0;margin:5px 0 0;padding:0}
+.mobile .tile .cardMetaRow{font-size:11px;line-height:1.25;min-height:15px;margin-top:3px;gap:6px}
+.mobile .tile .cardStats{gap:3px}
+.mobile .tile .cardStatIcon{width:11px;height:10px}
+.mobile .tile .cardStatIcon svg{width:11px!important;height:10px!important}
+.mobile .tile .cardAuthor{font-size:11px;line-height:1.25}
+.mobile .tile .cardFootRow{min-height:18px;margin-top:2px;gap:4px}
+.mobile .tile .cardFootRow .reason{font-size:11px;line-height:1.25;margin:0!important}
+.mobile .tile .cardFootRow .cardMore{width:24px;height:18px;font-size:13px}
+.mobile body[data-cols="3"] .tile .name{font-size:11.5px;line-height:1.3;height:auto;min-height:0;margin:4px 0 0;padding:0}
+.mobile body[data-cols="3"] .tile .cardMetaRow{font-size:10px;line-height:1.22;min-height:14px;margin-top:2px;gap:4px}
+.mobile body[data-cols="3"] .tile .cardAuthor,.mobile body[data-cols="3"] .tile .cardFootRow .reason{font-size:10px;line-height:1.22}
+.mobile body[data-cols="3"] .tile .cardStatIcon,.mobile body[data-cols="3"] .tile .cardStatIcon svg{width:10px!important;height:9px!important}
+.mobile body[data-cols="3"] .tile .cardFootRow{min-height:16px;margin-top:1px}
+.mobile body[data-cols="3"] .tile .cardFootRow .cardMore{width:20px;height:16px;font-size:12px}
 #library,#details,#controls,#watchRail{padding:0;background:none;border:0}
 #library{margin-top:10px}
 #chips,#facets{display:flex;gap:8px;flex-wrap:wrap;overflow:auto;max-height:32vh;margin:10px 0}
@@ -249,10 +257,9 @@ body:not(.moreInfo) :is(#facets,#detailState,#original){display:none}
 
 .homeFeed:not(.compact) #grid>.tile:first-child .card{position:relative}
 #grid .lessLike{display:block;margin:4px 0 0 auto;padding:5px 8px;color:var(--muted);font-size:12px;border:1px solid var(--line);background:none;border-radius:14px}
-#grid .reason{font-size:12px;margin-top:4px}
+#grid .tile>.reason{font-size:12px;margin-top:4px;margin-bottom:5px}
 #grid .tile:has(.lessLike){display:flex;flex-direction:column}
 #grid .tile .lessLike{margin-top:auto;min-height:32px}
-#grid .tile .reason{margin-bottom:5px}
 .private #grid :is(.lessLike,.reason){display:none}
 #pullIndicator{height:0;overflow:hidden;display:grid;place-items:center;color:var(--muted);font-size:13px;transition:height .16s ease}
 #pullIndicator.active{transition:none}
@@ -275,7 +282,6 @@ body:not(.moreInfo) :is(#facets,#detailState,#original){display:none}
 .mobile body[data-cols="3"] .tile .star.marked,.mobile body[data-cols="3"] .tile .add.saved{width:14px;height:14px;font-size:8.5px;border-radius:50%;top:4px}
 .mobile body[data-cols="3"] .tile .star.marked{left:4px}
 .mobile body[data-cols="3"] .tile .add.saved{right:4px}
-.mobile body[data-cols="3"] .tile .name{font-size:12px;margin-top:5px;line-height:1.35}
 .mobile body[data-cols="3"] .tile .cardInfo{font-size:10.5px;padding-right:20px}
 .mobile body[data-cols="3"] .tile .cardMore{font-size:14px;padding:1px 4px}
 .mobile #cardMenu[open]{width:100%;max-width:100%;margin:auto auto 0;border-radius:22px 22px 0 0;border-bottom:0;padding:18px 18px 24px}
