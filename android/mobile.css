@@ -40,7 +40,9 @@ header form input{width:100%;color:inherit;font-size:15px}
 .homeFeed:not(.compact) #grid>.tile:first-child .poster:after{display:none!important}
 .homeFeed:not(.compact) #grid>.tile:first-child :is(.name,.cardInfo){position:static!important;color:inherit!important;font-size:inherit!important}
 .homeFeed:not(.compact) #grid>.tile:first-child .poster span{right:6px;bottom:6px}
-.mobile .tile .name{font-size:13px;line-height:17px;height:34px;min-height:34px;max-height:34px;margin:5px 0 0;padding:0}
+.mobile .tile .card{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(40px,auto);align-items:start}
+.mobile #watchRail .tile .card{grid-template-rows:auto}
+.mobile .tile .name{font-size:13px;line-height:1.34;height:auto!important;min-height:0!important;max-height:none!important;align-self:start;margin:5px 0 0;padding:0}
 .mobile .tile .cardMetaRow{font-size:11px;line-height:1.25;min-height:15px;margin-top:3px;gap:6px}
 .mobile .tile .cardStats{gap:3px}
 .mobile .tile .cardStatIcon{width:11px;height:10px}
@@ -49,7 +51,8 @@ header form input{width:100%;color:inherit;font-size:15px}
 .mobile .tile .cardFootRow{min-height:18px;margin-top:2px;gap:4px}
 .mobile .tile .cardFootRow .reason{font-size:11px;line-height:1.25;margin:0!important}
 .mobile .tile .cardFootRow .cardMore{width:24px;height:18px;font-size:13px}
-.mobile body[data-cols="3"] .tile .name{font-size:11.5px;line-height:15px;height:30px;min-height:30px;max-height:30px;margin:4px 0 0;padding:0}
+.mobile body[data-cols="3"] .tile .card{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(34px,auto);align-items:start}
+.mobile body[data-cols="3"] .tile .name{font-size:11.5px;line-height:1.3;height:auto!important;min-height:0!important;max-height:none!important;align-self:start;margin:4px 0 0;padding:0}
 .mobile body[data-cols="3"] .tile .cardMetaRow{font-size:10px;line-height:1.22;min-height:14px;margin-top:2px;gap:4px}
 .mobile body[data-cols="3"] .tile .cardAuthor,.mobile body[data-cols="3"] .tile .cardFootRow .reason{font-size:10px;line-height:1.22}
 .mobile body[data-cols="3"] .tile .cardStatIcon,.mobile body[data-cols="3"] .tile .cardStatIcon svg{width:10px!important;height:9px!important}
