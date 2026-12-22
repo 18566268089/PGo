@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Reflection;
 using System.Text;
 using System.Web;
-[assembly: AssemblyVersion("0.54.4.0")]
+[assembly: AssemblyVersion("0.56.0.0")]
 partial class PGo {
  static string root="/"+Guid.NewGuid().ToString("N")+"/", host, html;
  static bool integration;
@@ -79,7 +79,7 @@ partial class PGo {
     req.Headers["Cookie"]="accessAgeDisclaimerPH=1";
     req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
    }else{
-    req.Accept="application/json";req.UserAgent="PGo/0.54.4";
+    req.Accept="application/json";req.UserAgent="PGo/0.56.0";
    }
    using(var res=(HttpWebResponse)req.GetResponse()){
     if(profile&&redirects==0&&(int)res.StatusCode>=300&&(int)res.StatusCode<400){
@@ -160,6 +160,20 @@ partial class PGo {
      var reqObj=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=12*1024*1024}.Deserialize<System.Collections.Generic.Dictionary<string,object>>(Encoding.UTF8.GetString(buf));
      body=SyncServer.Handle(reqObj);
     }
+    else if(path=="update"&&line[0]=="POST"&&h.IndexOf("\r\nX-PGo-Update: 1\r\n",StringComparison.OrdinalIgnoreCase)>=0){
+     var lenM=System.Text.RegularExpressions.Regex.Match(h,@"(?im)^Content-Length:\s*(\d+)\r?$");
+     int len=0;if(!lenM.Success||!int.TryParse(lenM.Groups[1].Value,out len)||len<2||len>65536)return;
+     var buf=new byte[len];for(int p=0;p<len;){int n=s.Read(buf,p,len-p);if(n<=0)return;p+=n;}
+     var reqObj=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=65536}.Deserialize<System.Collections.Generic.Dictionary<string,object>>(Encoding.UTF8.GetString(buf));
+     body=AppUpdater.Handle(reqObj);
+    }
+    else if(path=="cloudSync"&&line[0]=="POST"&&h.IndexOf("\r\nX-PGo-CloudSync: 1\r\n",StringComparison.OrdinalIgnoreCase)>=0){
+     var lenM=System.Text.RegularExpressions.Regex.Match(h,@"(?im)^Content-Length:\s*(\d+)\r?$");
+     int len=0;if(!lenM.Success||!int.TryParse(lenM.Groups[1].Value,out len)||len<2||len>12000000)return;
+     var buf=new byte[len];for(int p=0;p<len;){int n=s.Read(buf,p,len-p);if(n<=0)return;p+=n;}
+     var reqObj=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=16*1024*1024}.Deserialize<System.Collections.Generic.Dictionary<string,object>>(Encoding.UTF8.GetString(buf));
+     body=CloudSync.Handle(reqObj);
+    }
     else if(path=="state")body=LocalStore.Collection.Handle(s,h,line[0]=="POST");
     else if(path=="work-cache"&&h.IndexOf("\r\nX-PGo-Work-Cache: 1\r\n",StringComparison.OrdinalIgnoreCase)>=0)
      body=LocalStore.WorkCache.Handle(s,h,line[0]=="POST");
@@ -190,6 +204,8 @@ partial class PGo {
     if(!Covers.Test()||!CoverDisk.Test())return 6;
     if(!Downloads.Test())return 5;
     if(!SyncServer.Test())return 10;
+    if(!AppUpdater.Test())return 11;
+    if(!CloudSync.Test())return 12;
     if(!LocalStore.Test())return 3;
     if(Api("feed?q=a%26b&page=2&sort=relevance&simple=1")!="https://www.pornhub.com/webmasters/search?page=2&search=a%26b"||
        Api("feed?kind=detail&value=bad%26key")!=null||
@@ -200,7 +216,7 @@ partial class PGo {
        !Api("feed?kind=searchPeople&value=eva").EndsWith("/pornstars/search?search=eva")||
        !Api("feed?kind=searchChannels&value=eva").EndsWith("/channels/search?channelSearch=eva")||
        !Api("feed?kind=stars%5B%5D&value=A%26B&page=1&sort=relevance").EndsWith("&stars[]=A%26B")||
-       !html.Contains("0.54.4")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
+       !html.Contains("0.56.0")||Api("feed?q=a%26b&page=2&sort=relevance")!="https://www.pornhub.com/webmasters/search?thumbsize=medium&page=2&search=a%26b"||
        !Api("feed?page=1&sort=weekly").EndsWith("ordering=mostviewed&period=weekly")||
        !Api("feed?page=1&sort=weekly&period=monthly").EndsWith("ordering=mostviewed&period=monthly")||
        !Api("feed?page=1&sort=newest&period=daily").EndsWith("ordering=newest&period=daily")||

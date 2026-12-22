@@ -2,5 +2,5 @@
   "platform": ["platform"],
   "sites": ["sites/ph-credits", "sites/ph-profiles", "sites/ph", "sites", "library", "portal"],
   "core": ["data", "browse", "player", "app", "settings", "discovery", "profiles", "downloads", "layout", "collection"],
-  "extensions": ["covers", "credits", "portal-candidates", "recommend", "watch", "warm", "manage", "work-cache"]
+  "extensions": ["covers", "credits", "portal-candidates", "recommend", "watch", "warm", "manage", "work-cache", "updater", "cloud-sync"]
 }

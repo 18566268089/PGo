@@ -174,7 +174,7 @@ class MainActivity: Activity() {
                 }
                 // Read WebView settings on the UI thread before dispatching the network task.
                 val xvAgent=if(op=="feed"&&args.optString("site")=="xv")web.settings.userAgentString else ""
-                val executor=if(op=="feed")feeds else disk
+                val executor=if(op=="feed"||op=="update"||op=="cloudSync")feeds else disk
                 executor.execute {
                     val result=try {
                         when(op){
@@ -186,6 +186,8 @@ class MainActivity: Activity() {
                             "feed"->Feed.load(args,xvAgent)
                             "sync"->LanSync.handle(args)
                             "download"->Downloads.request(this@MainActivity,args)
+                            "update"->AppUpdater.handle(this@MainActivity,args)
+                            "cloudSync"->CloudSync.handle(args)
                             else->failure("input")
                         }
                     }catch(e:java.net.SocketTimeoutException){failure("Timeout")}

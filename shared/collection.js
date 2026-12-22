@@ -66,6 +66,7 @@ function persist(){
    const result=await platform.save(revision,body);
    if(!result.revision)throw Error(result.error);
    revision=result.revision;$('#disk').textContent=libraryNotice();$('#prefState').textContent='已保存';
+  window.pgoCloudSync?.markDirty?.();
   }catch(e){
    $('#prefState').textContent='保存失败，请检查页面提示';
    $('#disk').textContent=e.message==='conflict'?'另一窗口已更新数据，本次修改未保存。请重新加载。':e.message==='size'?'数据超过 4 MB，未保存。请减少收藏或队列条目。':'本地保存失败，下一次修改时会重试。';

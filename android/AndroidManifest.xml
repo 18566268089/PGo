@@ -8,7 +8,17 @@
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.WAKE_LOCK"/>
  <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <application android:allowBackup="false" android:usesCleartextTraffic="false" android:label="${pgoLabel}" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar">
+  <provider
+   android:name="androidx.core.content.FileProvider"
+   android:authorities="${applicationId}.fileprovider"
+   android:exported="false"
+   android:grantUriPermissions="true">
+   <meta-data
+    android:name="android.support.FILE_PROVIDER_PATHS"
+    android:resource="@xml/file_paths"/>
+  </provider>
   <service android:name=".EpRemovalJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
   <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync"/>
   <service android:name=".MediaPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>

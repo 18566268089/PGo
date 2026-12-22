@@ -727,14 +727,16 @@ window.mobilePrefUI=(()=>{
  move(backupCard,node('h3','','数据备份与恢复'),backupRow,backupHint);
  const syncCard=node('div','prefSectionCard','');
  move(syncCard,node('h3','','局域网双端同步'),$('#lanSyncBox'));
- move(subs.sync,backupCard,syncCard);
+ move(subs.sync,backupCard,node('div','prefSectionCard',''),syncCard);
+ const ghCard=subs.sync.children[1];
+ move(ghCard,node('h3','','GitHub 私有仓库云同步'),$('#ghSyncBox'));
 
  // 6. Diagnostics & Tools
  const diagCard=node('div','prefSectionCard','');
  const listDiagBtn=button('复制列表与网络诊断信息',()=>$('#diagnose')?.click());
  diagCard.append(node('h3','','竖屏与网络排障'),node('small','','导出竖屏预加载时间线、列表网络状态诊断，或运行本地播放自检。'),vDiagBtn,listDiagBtn,probeBtn);
  const envCard=node('div','prefSectionCard','');
- envCard.append(node('h3','','环境与版本'),$('#hostInfo'),$('#prefState'));
+ envCard.append(node('h3','','环境与版本'),$('#hostInfo'),$('#appUpdateBox'),$('#prefState'));
  move(subs.tools,diagCard,envCard);
 
  // Remove leftover empty headings/containers in #preferences

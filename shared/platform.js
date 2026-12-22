@@ -36,7 +36,7 @@ function nativeTransport(desktop){
  return (op,args,signal)=>new Promise((resolve,reject)=>{
   const id=++serial,payload=JSON.stringify({id,op,args});
   const abort=()=>finish(null,new DOMException('已取消','AbortError'));
-  const timeout=setTimeout(()=>finish(null,Error('本地服务响应超时')),op==='download'?180000:args.kind==='tags'?60000:18000);
+  const timeout=setTimeout(()=>finish(null,Error('本地服务响应超时')),op==='download'?180000:op==='cloudSync'?35000:args.kind==='tags'?60000:18000);
   function finish(value,error){
    clearTimeout(timeout);jobs.delete(id);signal?.removeEventListener('abort',abort);
    if(error)reject(error);else resolve(value);
@@ -90,6 +90,8 @@ const platform=(()=>{
   biometric:mobile?args=>rpc('biometric',args):null,
   exportFile:mobile?(name,content)=>rpc('exportFile',{name,content}):null,
   sync:args=>rpc?rpc('sync',args):json('sync',{method:'POST',headers:{'Content-Type':'application/json','X-PGo-Sync':'1'},body:JSON.stringify(args)}),
+  update:args=>rpc?rpc('update',args):json('update',{method:'POST',headers:{'Content-Type':'application/json','X-PGo-Update':'1'},body:JSON.stringify(args)}),
+  cloudSync:args=>rpc?rpc('cloudSync',args):json('cloudSync',{method:'POST',headers:{'Content-Type':'application/json','X-PGo-CloudSync':'1'},body:JSON.stringify(args)}),
   windowAction:desktop?action=>rpc('window',{action}):null,
   name:mobile?'Android · WebView':desktop?'Windows · WebView2':'Windows · Edge 兼容模式',
   mobile,downloads:mobile||desktop?nativeDownloads:downloadHost,

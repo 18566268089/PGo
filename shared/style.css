@@ -460,3 +460,20 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .tile.batchPicked .batchTick{background:var(--accent);border-color:var(--accent)}
 .personRoleBadge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:10px;background:color-mix(in srgb,var(--accent) 16%,var(--bg));border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent);font-size:11px;font-weight:600;vertical-align:middle;margin-left:8px}
 #followPerson.followed{background:var(--panel)!important;color:var(--accent)!important;border:1px solid color-mix(in srgb,var(--accent) 55%,transparent)!important}
+#appUpdateBox{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--text) 10%,transparent)}
+#appUpdateBox h3{margin:0 0 2px;font-size:14px}
+#appUpdateBox .updateBtnRow{flex-wrap:wrap;gap:8px}
+#appUpdateBox input[type="text"],#appUpdateBox input:not([type]){width:100%;max-width:340px;padding:7px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--text) 16%,transparent);background:color-mix(in srgb,var(--bg) 70%,transparent);color:var(--text);font-size:13px}
+#updateProgressWrap{display:flex;flex-direction:column;gap:4px}
+.updateProgressTrack{width:100%;height:7px;border-radius:999px;background:color-mix(in srgb,var(--text) 12%,transparent);overflow:hidden}
+#updateProgressBar{height:100%;width:0;border-radius:999px;background:var(--accent);transition:width .25s ease}
+#updateDialog{width:min(460px,calc(100vw - 28px));border-radius:18px;border:1px solid color-mix(in srgb,var(--text) 14%,transparent);background:var(--panel);color:var(--text);padding:18px}
+#updateDialog h3{margin:0 0 4px}
+#updateDlgMeta{display:block;opacity:.75;margin-bottom:10px}
+#updateDlgNotes{margin:0 0 14px;padding:10px 12px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:inherit;font-size:13px;line-height:1.55;border-radius:12px;background:color-mix(in srgb,var(--bg) 65%,transparent);border:1px solid color-mix(in srgb,var(--text) 8%,transparent)}
+#updateDialog .modalActions{flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#updateDialog a,#appUpdateBox a{display:inline-flex;align-items:center;padding:7px 12px;border-radius:10px;text-decoration:none;font-size:13px;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+#ghSyncBox{margin-top:12px}
+#ghSyncBox .ghSyncGrid{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+#ghSyncBox .ghSyncGrid label{display:flex;flex-direction:column;align-items:stretch;gap:4px}
+#ghSyncBox .ghSyncGrid input{width:100%;padding:7px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--text) 16%,transparent);background:color-mix(in srgb,var(--bg) 70%,transparent);color:var(--text);font-size:13px}

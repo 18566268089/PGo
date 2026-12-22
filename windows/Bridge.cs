@@ -38,6 +38,8 @@ partial class PGo {
       else desktopWindow.TestFailed((string)args["status"]);
       break;
      case "sync":result=SyncServer.Handle(args,true);break;
+     case "update":result=AppUpdater.Handle(args,true);break;
+     case "cloudSync":result=CloudSync.Handle(args,true);break;
      case "download":result="{\"engine\":true,\"ffmpeg\":true,\"phase\":\"idle\",\"message\":\"ready\",\"folder\":\"Test\"}";break;
      case "feed":
       if(args.ContainsKey("q")&&Convert.ToString(args["q"])=="scroll-test"){
@@ -89,6 +91,8 @@ partial class PGo {
     case "clearCovers":result=Covers.Clear();break;
     case "cover":result=Covers.AsJson((string)args["url"],args.ContainsKey("disk")&&true.Equals(args["disk"]));break;
     case "sync":result=SyncServer.Handle(args);break;
+    case "update":result=AppUpdater.Handle(args);break;
+    case "cloudSync":result=CloudSync.Handle(args);break;
    }
   }catch{result="{\"error\":\"network\"}";}
   return "{\"id\":"+id+",\"result\":"+result+"}";
