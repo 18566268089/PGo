@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -10,8 +11,8 @@ using System.Windows.Forms;
 [ComVisible(true),Guid("49511172-CC67-4BCA-9923-137112F4C4CC"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface ScriptDone { [PreserveSig] int Invoke(int hr,[MarshalAs(UnmanagedType.LPWStr)]string jsonResult); }
 
-// Dedicated WebView2 fetcher for Jable and MissAV on Windows.
-// Uses real Chromium TLS/cookies and shows a visible verification window when Cloudflare requires human interaction.
+// Dedicated per-site keep-alive WebView2 fetcher for Jable and MissAV on Windows.
+// Once verified, subsequent same-origin requests use in-page fetch() over Chromium's TLS/cookie stack.
 static class JavWebFetcher {
  internal sealed class Result {
   public int Code;
@@ -19,52 +20,54 @@ static class JavWebFetcher {
  }
  static readonly object fetchLock=new object();
  static readonly object initLock=new object();
- static FetchForm form;
- static Thread uiThread;
- static ManualResetEventSlim readyEvent;
+ static readonly Dictionary<string,FetchForm> siteForms=new Dictionary<string,FetchForm>(StringComparer.OrdinalIgnoreCase);
  static volatile bool unavailable;
 
  internal static Result FetchHtml(string url,string siteLabel,CancellationToken stop){
   if(unavailable)return null;
   var proc=DesktopWindow.Loader();
   if(proc==IntPtr.Zero){unavailable=true;return null;}
+  string siteKey=url.IndexOf("jable",StringComparison.OrdinalIgnoreCase)>=0?"jable":"missav";
   lock(fetchLock){
    stop.ThrowIfCancellationRequested();
-   var hostForm=EnsureForm(proc);
+   var hostForm=EnsureForm(siteKey,proc);
    if(hostForm==null)return null;
    return hostForm.RunFetch(url,siteLabel,stop);
   }
  }
 
- static FetchForm EnsureForm(IntPtr proc){
+ static FetchForm EnsureForm(string siteKey,IntPtr proc){
   lock(initLock){
-   if(form!=null&&!form.IsDisposed&&form.WebReady)return form;
+   FetchForm existing;
+   if(siteForms.TryGetValue(siteKey,out existing)&&!existing.IsDisposed&&existing.WebReady)return existing;
    if(unavailable)return null;
-   readyEvent=new ManualResetEventSlim(false);
-   uiThread=new Thread(()=>{
+   var readyEvent=new ManualResetEventSlim(false);
+   FetchForm created=null;
+   var uiThread=new Thread(()=>{
     try{
      Application.EnableVisualStyles();
-     var f=new FetchForm(proc,readyEvent);
-     form=f;
+     var f=new FetchForm(siteKey,proc,readyEvent);
+     created=f;
      Application.Run(f);
     }catch{
      unavailable=true;
      readyEvent.Set();
     }
-   }){IsBackground=true,Name="PGo-JavWebView"};
+   }){IsBackground=true,Name="PGo-JavWebView-"+siteKey};
    uiThread.SetApartmentState(ApartmentState.STA);
    uiThread.Start();
    readyEvent.Wait(12000);
-   if(form==null||form.IsDisposed||!form.WebReady){
+   if(created==null||created.IsDisposed||!created.WebReady){
     unavailable=true;
     return null;
    }
-   return form;
+   siteForms[siteKey]=created;
+   return created;
   }
  }
 
  [ComVisible(true),ClassInterface(ClassInterfaceType.None)]
- sealed class FetchForm : Form,EnvReady,ControllerReady,Loaded,ScriptDone {
+ sealed class FetchForm : Form,EnvReady,ControllerReady,Loaded,ScriptDone,Received {
   delegate int CreateEnv(IntPtr browser,[MarshalAs(UnmanagedType.LPWStr)]string data,IntPtr options,EnvReady cb);
   delegate int AttachCtrl(IntPtr env,IntPtr hwnd,ControllerReady cb);
   delegate int ReadPtr(IntPtr obj,out IntPtr value);
@@ -82,6 +85,7 @@ static class JavWebFetcher {
    return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(self),slot*IntPtr.Size),typeof(T));
   }
 
+  readonly string siteKey;
   readonly IntPtr loaderProc;
   readonly ManualResetEventSlim initSignal;
   readonly JavaScriptSerializer serializer=new JavaScriptSerializer{MaxJsonLength=26*1024*1024};
@@ -96,11 +100,12 @@ static class JavWebFetcher {
   ManualResetEventSlim fetchDone;
   Result fetchResult;
   bool fetching,shownForCf,pageFinished,waitingHtml,waitingScript;
-  string currentUrl="",currentHost="",currentSite="",expectToken="";
+  string currentUrl="",currentHost="",currentSite="",readyOrigin="";
+  int fastFetchId;
   DateTime startedAt,cfSeenAt;
 
-  internal FetchForm(IntPtr proc,ManualResetEventSlim ready){
-   loaderProc=proc;initSignal=ready;
+  internal FetchForm(string key,IntPtr proc,ManualResetEventSlim ready){
+   siteKey=key;loaderProc=proc;initSignal=ready;
    Text="Cloudflare 验证 · PGo";
    BackColor=Color.FromArgb(16,17,21);
    Size=new Size(960,720);
@@ -109,7 +114,7 @@ static class JavWebFetcher {
    Opacity=0;
    ShowInTaskbar=false;
    reloadBtn.Click+=(s,e)=>{if(view!=IntPtr.Zero)try{Method<ReloadView>(view,31)(view);}catch{}};
-   cancelBtn.Click+=(s,e)=>Complete(new Result{Code=403,Host=currentHost,Error=currentSite+" 已取消验证"});
+   cancelBtn.Click+=(s,e)=>Complete(new Result{Code=403,Host=currentHost,Error=currentSite+" 已取消验证"},false);
    topBar.Controls.Add(hintLabel);
    topBar.Controls.Add(reloadBtn);
    topBar.Controls.Add(cancelBtn);
@@ -118,7 +123,7 @@ static class JavWebFetcher {
    Shown+=(s,e)=>{
     try{
      var create=(CreateEnv)Marshal.GetDelegateForFunctionPointer(loaderProc,typeof(CreateEnv));
-     var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PGo","WebView2-Jav");
+     var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PGo","WebView2-Jav-"+siteKey);
      Directory.CreateDirectory(dir);
      Marshal.ThrowExceptionForHR(create(IntPtr.Zero,dir,IntPtr.Zero,this));
     }catch{initSignal.Set();Close();}
@@ -128,7 +133,7 @@ static class JavWebFetcher {
   protected override void OnFormClosing(FormClosingEventArgs e){
    if(fetching&&e.CloseReason==CloseReason.UserClosing){
     e.Cancel=true;
-    Complete(new Result{Code=403,Host=currentHost,Error=currentSite+" 已取消验证"});
+    Complete(new Result{Code=403,Host=currentHost,Error=currentSite+" 已取消验证"},false);
     return;
    }
    pollTimer.Stop();
@@ -179,14 +184,19 @@ static class JavWebFetcher {
    return 0;
   }
 
+  void Listen(int slot,Type type){
+   var ptr=Marshal.GetComInterfaceForObject(this,type);long token;
+   try{Marshal.ThrowExceptionForHR(Method<Subscribe>(view,slot)(view,ptr,out token));}finally{Marshal.Release(ptr);}
+  }
+
   int ControllerReady.Invoke(int hr,IntPtr obj){
    try{
     Marshal.ThrowExceptionForHR(hr);
     if(obj==IntPtr.Zero)throw new InvalidOperationException();
     Marshal.AddRef(obj);controller=obj;
     Marshal.ThrowExceptionForHR(Method<ReadPtr>(controller,25)(controller,out view));
-    var ptr=Marshal.GetComInterfaceForObject(this,typeof(Loaded));long token;
-    try{Marshal.ThrowExceptionForHR(Method<Subscribe>(view,15)(view,ptr,out token));}finally{Marshal.Release(ptr);}
+    Listen(15,typeof(Loaded));
+    Listen(34,typeof(Received));
     ResizeView();
     Marshal.ThrowExceptionForHR(Method<SetInt>(controller,4)(controller,1));
     WebReady=true;
@@ -200,54 +210,112 @@ static class JavWebFetcher {
    return 0;
   }
 
+  static bool LooksLikeCfBody(int code,string body){
+   if(code==403||code==503||String.IsNullOrEmpty(body)||body.Length<400)return true;
+   return body.IndexOf("cf-browser-verification",StringComparison.OrdinalIgnoreCase)>=0||
+    body.IndexOf("challenges.cloudflare.com",StringComparison.OrdinalIgnoreCase)>=0||
+    body.IndexOf("id=\"challenge-form\"",StringComparison.OrdinalIgnoreCase)>=0||
+    Regex.IsMatch(body,@"<title[^>]*>\s*(?:Just a moment|Attention Required|Please wait|请稍候|稍等)",RegexOptions.IgnoreCase);
+  }
+
+  void StartFullNavigate(){
+   readyOrigin="";
+   pageFinished=false;waitingHtml=false;waitingScript=false;cfSeenAt=DateTime.MinValue;
+   try{
+    Marshal.ThrowExceptionForHR(Method<NavigateUrl>(view,5)(view,currentUrl));
+    pollTimer.Start();
+   }catch{
+    Complete(new Result{Code=0,Host=currentHost,Error=currentSite+" WebView2 导航失败"},false);
+   }
+  }
+
+  int Received.Invoke(IntPtr sender,IntPtr args){
+   try{
+    IntPtr p;
+    Marshal.ThrowExceptionForHR(Method<ReadPtr>(args,5)(args,out p));
+    string raw;
+    try{raw=Marshal.PtrToStringUni(p);}finally{Marshal.FreeCoTaskMem(p);}
+    if(!fetching||String.IsNullOrEmpty(raw))return 0;
+    var data=serializer.Deserialize<Dictionary<string,object>>(raw);
+    if(data==null||!data.ContainsKey("id")||Convert.ToInt32(data["id"])!=fastFetchId)return 0;
+    int status=data.ContainsKey("status")?Convert.ToInt32(data["status"]):0;
+    string html=data.ContainsKey("html")?Convert.ToString(data["html"]):"";
+    string finalUrl=data.ContainsKey("url")?Convert.ToString(data["url"]):currentUrl;
+    string cookie=data.ContainsKey("cookie")?Convert.ToString(data["cookie"]):"";
+    Uri u;
+    string finalHost=Uri.TryCreate(finalUrl,UriKind.Absolute,out u)?u.Host:currentHost;
+    if(!String.IsNullOrEmpty(cookie)&&!String.IsNullOrEmpty(finalHost))JavFeed.SaveCookie(finalHost,cookie);
+    if(status==200&&html.Length>1500&&!LooksLikeCfBody(status,html)){
+     Complete(new Result{Code=200,Body=html,Host=finalHost},true);
+     return 0;
+    }
+    // Same-origin fetch hit Cloudflare or failed; seamlessly fall back to full navigation.
+    fastFetchId=0;
+    StartFullNavigate();
+   }catch{
+    if(fetching&&fastFetchId!=0){fastFetchId=0;StartFullNavigate();}
+   }
+   return 0;
+  }
+
   internal Result RunFetch(string url,string siteLabel,CancellationToken stop){
    var signal=new ManualResetEventSlim(false);
    BeginInvoke(new Action(()=>{
     fetching=true;shownForCf=false;pageFinished=false;waitingHtml=false;waitingScript=false;
     currentUrl=url;currentSite=siteLabel;
-    expectToken=url.IndexOf("jable",StringComparison.OrdinalIgnoreCase)>=0?"jable":"missav";
     Uri u;currentHost=Uri.TryCreate(url,UriKind.Absolute,out u)?u.Host:"";
+    string targetOrigin=u!=null?(u.Scheme+"://"+u.Host):"";
     startedAt=DateTime.UtcNow;cfSeenAt=DateTime.MinValue;
     fetchDone=signal;fetchResult=null;
     SetVisibleForCf(false);
-    try{
-     Marshal.ThrowExceptionForHR(Method<NavigateUrl>(view,5)(view,url));
-     pollTimer.Start();
-    }catch{
-     Complete(new Result{Code=0,Host=currentHost,Error=siteLabel+" WebView2 导航失败"});
+    // Fast path: reuse verified same-origin Chromium session via in-page fetch().
+    if(!String.IsNullOrEmpty(readyOrigin)&&String.Equals(readyOrigin,targetOrigin,StringComparison.OrdinalIgnoreCase)){
+     fastFetchId=Environment.TickCount&0x3fffffff;
+     if(fastFetchId==0)fastFetchId=1;
+     string js="(async()=>{try{const r=await fetch("+serializer.Serialize(url)+",{credentials:'include',cache:'no-store',headers:{'Accept':'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'}});const t=await r.text();window.chrome.webview.postMessage(JSON.stringify({id:"+fastFetchId+",status:r.status,html:t,url:r.url||"+serializer.Serialize(url)+",cookie:document.cookie||''}));}catch(e){window.chrome.webview.postMessage(JSON.stringify({id:"+fastFetchId+",status:0,html:'',url:"+serializer.Serialize(url)+"}));}})()";
+     try{
+      Method<ExecScript>(view,29)(view,js,null);
+      pollTimer.Start();
+      return;
+     }catch{fastFetchId=0;}
     }
+    fastFetchId=0;
+    StartFullNavigate();
    }));
    using(stop.Register(()=>{
-    try{BeginInvoke(new Action(()=>Complete(new Result{Code=0,Host=currentHost,Error=siteLabel+" 请求已取消"})));}catch{}
+    try{BeginInvoke(new Action(()=>Complete(new Result{Code=0,Host=currentHost,Error=siteLabel+" 请求已取消"},false)));}catch{}
    })){
     if(!signal.Wait(95000)){
-     try{BeginInvoke(new Action(()=>Complete(new Result{Code=0,Host=currentHost,Error=siteLabel+" 请求超时"})));}catch{}
+     try{BeginInvoke(new Action(()=>Complete(new Result{Code=0,Host=currentHost,Error=siteLabel+" 请求超时"},false)));}catch{}
     }
    }
    return fetchResult??new Result{Code=0,Host=currentHost,Error=siteLabel+" 请求超时"};
   }
 
-  void Complete(Result res){
+  void Complete(Result res,bool keepOrigin){
    if(!fetching)return;
    fetching=false;
+   fastFetchId=0;
    pollTimer.Stop();
    SetVisibleForCf(false);
-   try{
-    if(view!=IntPtr.Zero){
-     Method<StopView>(view,43)(view);
-     Method<NavigateUrl>(view,5)(view,"about:blank");
-    }
-   }catch{}
+   try{if(view!=IntPtr.Zero)Method<StopView>(view,43)(view);}catch{}
+   if(keepOrigin&&res.Code==200&&!String.IsNullOrEmpty(res.Host))readyOrigin="https://"+res.Host;
+   else if(!keepOrigin)readyOrigin="";
    fetchResult=res;
    var done=fetchDone;fetchDone=null;
    if(done!=null)done.Set();
   }
 
   void PollTick(){
-   if(!fetching||waitingScript||view==IntPtr.Zero)return;
+   if(!fetching||view==IntPtr.Zero)return;
    double elapsed=(DateTime.UtcNow-startedAt).TotalSeconds;
+   if(fastFetchId!=0){
+    if(elapsed>12){fastFetchId=0;StartFullNavigate();}
+    return;
+   }
+   if(waitingScript)return;
    if(elapsed>(shownForCf?90:18)){
-    Complete(new Result{Code=0,Host=currentHost,Error=shownForCf?(currentSite+" Cloudflare 验证超时"):(currentSite+" 页面加载超时")});
+    Complete(new Result{Code=0,Host=currentHost,Error=shownForCf?(currentSite+" Cloudflare 验证超时"):(currentSite+" 页面加载超时")},false);
     return;
    }
    waitingScript=true;
@@ -258,20 +326,20 @@ static class JavWebFetcher {
      ||/^(just a moment|attention required|please wait|请稍候|稍等)/i.test(t));
     var html=document.documentElement?document.documentElement.outerHTML:'';
     var fast=!cf&&(/\.m3u8|eval\(function\(p,a,c,k,e,[dr]\)/i.test(html)
-     ||document.querySelectorAll('a[href*=""/videos/""],.thumbnail,.video-img-box,a[href*=""/genres/""],a[href*=""/categories/""]').length>=3);
+     ||document.querySelectorAll('a[href*=""/videos/""],.thumbnail,.video-img-box,a[href*=""/genres/""],a[href*=""/categories/""],a[href*=""/models/""],a[href*=""/actresses/""],a[href*=""/makers/""]').length>=3);
     return JSON.stringify({ready:document.readyState||'',title:t,cf:cf,fast:fast,len:html.length,url:location.href||'',ua:navigator.userAgent||'',cookie:document.cookie||''});
    })()";
    try{
     Method<ExecScript>(view,29)(view,probe,this);
    }catch{
     waitingScript=false;
-    Complete(new Result{Code=0,Host=currentHost,Error=currentSite+" 脚本执行失败"});
+    Complete(new Result{Code=0,Host=currentHost,Error=currentSite+" 脚本执行失败"},false);
    }
   }
 
   int ScriptDone.Invoke(int hr,string jsonResult){
    waitingScript=false;
-   if(!fetching)return 0;
+   if(!fetching||fastFetchId!=0)return 0;
    if(hr!=0||String.IsNullOrEmpty(jsonResult)||jsonResult=="null")return 0;
    try{
     string decoded=serializer.Deserialize<string>(jsonResult);
@@ -279,7 +347,7 @@ static class JavWebFetcher {
     if(waitingHtml){
      waitingHtml=false;
      if(decoded.Length>1500){
-      Complete(new Result{Code=200,Body=decoded,Host=currentHost});
+      Complete(new Result{Code=200,Body=decoded,Host=currentHost},true);
      }
      return 0;
     }
@@ -295,7 +363,7 @@ static class JavWebFetcher {
     if(!String.IsNullOrEmpty(ua))JavFeed.UpdateUserAgent(ua);
     Uri u;
     bool matched=Uri.TryCreate(href,UriKind.Absolute,out u)&&u.Scheme=="https"&&
-     u.Host.IndexOf(expectToken,StringComparison.OrdinalIgnoreCase)>=0;
+     u.Host.IndexOf(siteKey,StringComparison.OrdinalIgnoreCase)>=0;
     if(matched){
      currentUrl=href;currentHost=u.Host;
      if(!String.IsNullOrEmpty(cookie))JavFeed.SaveCookie(u.Host,cookie);

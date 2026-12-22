@@ -46,7 +46,7 @@ window.pgoRecs=(()=>{
  }
  function portalPeople(item){
   const raw=item.raw||{},creator=owner(raw),people=creator?[creator]:[];
-  if(item.site==='xv')people.push(...(sites.get('xv').performers?.(raw)||[]));
+  if(['xv','jable','missav'].includes(item.site))people.push(...(sites.get(item.site).performers?.(raw)||[]));
   if(item.site==='eporner')for(const p of raw.pornstars||[]){
    const f=p.id&&normalizeSiteFollow({site:item.site,role:'performer',personId:p.id,url:p.url,value:p.name});
    if(f)people.push(f);

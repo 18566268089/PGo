@@ -37,12 +37,46 @@ function openInput(link,summary){
   $('#detailState').textContent=site.shortName+' · 正在请求自动播放';
   window.pgoSiteFollows?.renderCreators(currentItem);
   if(native)window.pgoVideo.open(r,requestedAt);else webPlayer(r);
+  if(portalNative&&typeof site.getVideoMeta==='function')hydratePortalMeta(site,r,detailId);
   return;
  }
  if(site.lookup){openOfficial(site,r,requestedAt);return}
  if(native){window.pgoVideo.open(r);details(r,summary);return}
  webPlayer(r);details(r,summary);
  }catch(e){notify(e.message)}
+}
+async function hydratePortalMeta(site,r,serial){
+ const live=()=>serial===detailId&&currentItem?.uid===r.uid;
+ for(let i=0;i<40;i++){
+  if(!live())return;
+  if(!/正在(?:请求自动播放|准备原生播放)/.test($('#detailState').textContent||''))break;
+  await new Promise(res=>setTimeout(res,400));
+ }
+ if(!live())return;
+ try{
+  const meta=await site.getVideoMeta(r.siteId);
+  if(!live()||!meta)return;
+  const raw={...currentItem.raw,_metaLoaded:true};
+  if(meta.title&&(!raw.title||raw.title.startsWith(site.shortName+' · ')))raw.title=meta.title;
+  if(meta.author)raw.author=meta.author;
+  if(meta.authorUrl)raw.authorUrl=meta.authorUrl;
+  if(Array.isArray(meta.performers)&&meta.performers.length)raw.performers=meta.performers;
+  if(meta.publish_date&&!raw.publish_date)raw.publish_date=meta.publish_date;
+  if(Array.isArray(meta.tags)&&meta.tags.length&&!(raw.tags&&raw.tags.length))raw.tags=meta.tags;
+  const updated=preserveVideoPeople({...currentItem,title:raw.title||currentItem.title,raw},currentItem,true);
+  currentItem=updated;
+  $('#title').textContent=$('#miniName').textContent=updated.title;
+  $('#meta').textContent=[updated.duration||raw.duration,Number.isFinite(raw.views)?formatViews(raw.views)+' 次播放':'',raw.publish_date,raw.quality].filter(Boolean).join(' · ');
+  $('#facets').replaceChildren();
+  for(const kind of ['categories[]','tags[]'])for(const value of site.names(raw,kind).slice(0,10)){
+   chip($('#facets'),{site:site.id,kind,label:labels[kind],value});
+  }
+  window.pgoSiteFollows?.renderCreators(updated);
+  window.desktopUI?.creator?.(raw);
+  window.pgoVertical?.onMetaUpdated?.(updated);
+  const idx=indexOfItem(updated);if(idx>=0)queue[idx]=updated;
+  refreshSaved(updated);
+ }catch{}
 }
 async function openOfficial(site,r,requestedAt){
  const serial=detailId,live=()=>serial===detailId&&currentItem?.uid===r.uid;

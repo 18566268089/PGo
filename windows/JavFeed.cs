@@ -17,9 +17,27 @@ static class JavFeed {
  static readonly string[] MissavHosts={"missav.ws","missav.ai","missav123.com","missav.com"};
  static readonly object cookieGate=new object();
  static readonly Dictionary<string,string> hostCookies=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ static readonly Dictionary<string,Tuple<DateTime,string,string>> detailCache=new Dictionary<string,Tuple<DateTime,string,string>>(StringComparer.OrdinalIgnoreCase);
  static readonly HashSet<string> coverHosts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
  static volatile string activeMissavHost="missav.ws";
  static volatile string browserUa="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+ static void CacheDetail(string site,string id,string html,string host){
+  lock(cookieGate){
+   if(detailCache.Count>24)detailCache.Clear();
+   detailCache[site+":"+id]=Tuple.Create(DateTime.UtcNow.AddMinutes(5),html,host??"");
+  }
+ }
+ static Tuple<string,string> CachedDetail(string site,string id){
+  lock(cookieGate){
+   Tuple<DateTime,string,string> hit;
+   if(detailCache.TryGetValue(site+":"+id,out hit)){
+    if(hit.Item1>DateTime.UtcNow)return Tuple.Create(hit.Item2,hit.Item3);
+    detailCache.Remove(site+":"+id);
+   }
+  }
+  return null;
+ }
 
  internal static void RegisterCoverHosts(string html){
   if(String.IsNullOrEmpty(html))return;
@@ -97,6 +115,9 @@ static class JavFeed {
    case "home":case "hot":return n==1?"https://jable.tv/hot/":"https://jable.tv/hot/"+n+"/";
    case "newest":return n==1?"https://jable.tv/latest-updates/":"https://jable.tv/latest-updates/"+n+"/";
    case "categories":return "https://jable.tv/categories/";
+   case "models":return n==1?"https://jable.tv/models/":"https://jable.tv/models/"+n+"/";
+   case "model":return Match(value,@"[a-zA-Z0-9_-]{1,120}")?(n==1?"https://jable.tv/models/"+value+"/":"https://jable.tv/models/"+value+"/"+n+"/"):null;
+   case "detail":return ValidId("jable",value)?"https://jable.tv/videos/"+value+"/":null;
    case "category":return Match(value,@"[a-zA-Z0-9_-]{1,80}")?(n==1?"https://jable.tv/categories/"+value+"/":"https://jable.tv/categories/"+value+"/"+n+"/"):null;
    case "search":return Text(value,200)?"https://jable.tv/search/"+Uri.EscapeDataString(value)+"/"+(n>1?"?from_videos="+n:""):null;
    default:return null;
@@ -110,6 +131,11 @@ static class JavFeed {
    case "home":case "newest":return "/cn/new"+(n>1?"?page="+n:"");
    case "hot":return "/cn/weekly-hot"+(n>1?"?page="+n:"");
    case "categories":return "/cn/genres";
+   case "actresses":return "/cn/actresses"+(n>1?"?page="+n:"");
+   case "makers":return "/cn/makers"+(n>1?"?page="+n:"");
+   case "actress":return Text(value,120)&&!value.Contains("/")&&!value.Contains("..")?"/cn/actresses/"+Uri.EscapeDataString(value)+(n>1?"?page="+n:""):null;
+   case "maker":return Text(value,120)&&!value.Contains("/")&&!value.Contains("..")?"/cn/makers/"+Uri.EscapeDataString(value)+(n>1?"?page="+n:""):null;
+   case "detail":return ValidId("missav",value)?"/cn/"+value:null;
    case "category":return Text(value,80)&&!value.Contains("/")&&!value.Contains("..")?"/cn/genres/"+Uri.EscapeDataString(value)+(n>1?"?page="+n:""):null;
    case "search":return Text(value,200)?"/cn/search/"+Uri.EscapeDataString(value)+(n>1?"?page="+n:""):null;
    default:return null;
@@ -184,6 +210,11 @@ static class JavFeed {
   if(!lane.WaitOne(2000))return "{\"error\":\"busy\"}";
   try{
    if(site=="jable"){
+    string kind=args["kind"],value=(args["value"]??"").Trim();
+    if(kind=="detail"&&ValidId("jable",value)){
+     var cached=CachedDetail("jable",value);
+     if(cached!=null)return Json(new {site="jable",html=cached.Item1,host=cached.Item2,cached=true});
+    }
     string url=JableEndpoint(args);
     if(url==null)return "{\"error\":\"input\"}";
     HttpStatusCode code;Uri finalUri;string err;
@@ -192,7 +223,13 @@ static class JavFeed {
     if(LooksLikeCloudflare(code,html))return Json(new {error="Jable 触发 Cloudflare 验证（HTTP "+(int)code+"），请重试并在弹窗中完成验证"});
     if(code!=HttpStatusCode.OK)return Json(new {error="Jable HTTP "+(int)code});
     RegisterCoverHosts(html);
+    if(kind=="detail"&&ValidId("jable",value))CacheDetail("jable",value,html,finalUri.Host);
     return Json(new {site="jable",html,host=finalUri.Host});
+   }
+   string mKind=args["kind"],mVal=(args["value"]??"").Trim();
+   if(mKind=="detail"&&ValidId("missav",mVal)){
+    var cached=CachedDetail("missav",mVal);
+    if(cached!=null)return Json(new {site="missav",html=cached.Item1,host=cached.Item2,cached=true});
    }
    string path=MissavPath(args);
    if(path==null)return "{\"error\":\"input\"}";
@@ -210,6 +247,7 @@ static class JavFeed {
      if(code!=HttpStatusCode.OK){lastError="MissAV ("+host+") HTTP "+(int)code;continue;}
      activeMissavHost=finalUri.Host;
      RegisterCoverHosts(html);
+     if(mKind=="detail"&&ValidId("missav",mVal))CacheDetail("missav",mVal,html,finalUri.Host);
      return Json(new {site="missav",html,host=finalUri.Host});
     }catch(WebException ex){
      lastError="MissAV ("+host+") "+ex.Status;
@@ -264,6 +302,8 @@ static class JavFeed {
    HttpStatusCode code;Uri finalUri;string err;
    string html=FetchHtml(new Uri("https://jable.tv/videos/"+id+"/"),"https://jable.tv/","Jable",out code,out finalUri,out err,stop);
    if(!String.IsNullOrEmpty(err)||code!=HttpStatusCode.OK||LooksLikeCloudflare(code,html))throw new InvalidDataException();
+   RegisterCoverHosts(html);
+   CacheDetail("jable",id,html,finalUri.Host);
    var list=ExtractM3u8("jable",html);
    if(list.Count==0)throw new InvalidDataException();
    return list;
@@ -277,6 +317,8 @@ static class JavFeed {
      if(!String.IsNullOrEmpty(err)&&err.Contains("取消"))throw new InvalidDataException();
      if(!String.IsNullOrEmpty(err)||code!=HttpStatusCode.OK||LooksLikeCloudflare(code,html))continue;
      activeMissavHost=finalUri.Host;
+     RegisterCoverHosts(html);
+     CacheDetail("missav",id,html,finalUri.Host);
      var unpacked=UnpackPacker(html);
      var list=ExtractM3u8("missav",unpacked);
      if(list.Count==0)list=ExtractM3u8("missav",html);

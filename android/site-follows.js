@@ -1,11 +1,11 @@
 // Shared by Android and Windows. PH continues to use the existing profile reader.
 window.pgoSiteFollows=(()=>{
- const supported=()=>['eporner','xv'].includes(sites.get().id);
+ const supported=()=>['eporner','xv','jable','missav'].includes(sites.get().id);
  const allowed=id=>supported()&&id===sites.get().id&&sites.allowed(id)&&!prefs.private&&!document.body.classList.contains('locked');
  const existing=f=>following.find(x=>matchesSiteFollow(x,f));
  const performer=p=>normalizeSiteFollow({site:'eporner',role:'performer',value:p.name,personId:p.id,url:p.url});
  const hasWorks=f=>!!f?.profile&&f.role!=='legacy'&&
-  (f.site==='xv'||f.site==='eporner'&&(f.author||f.role==='performer'&&!!f.personId));
+  (['xv','jable','missav'].includes(f.site)||f.site==='eporner'&&(f.author||f.role==='performer'&&!!f.personId));
  const activity=createFollowActivity({allowed,hasWorks,visibleWork,linked:xvLinked});
  const workCache=createWorkCache();
  const subtitle=f=>f.role==='legacy'?'旧记录 · 暂无可核对的主页':
@@ -70,8 +70,16 @@ window.pgoSiteFollows=(()=>{
   return state;
  }
  function empty(shelf){
-  const ep=sites.get().id==='eporner';
+  const sid=sites.get().id,ep=sid==='eporner',jav=sid==='jable'||sid==='missav';
   const box=node('div','followEmptyCard','');
+  if(jav){
+   const isMa=sid==='missav';
+   box.append(node('b','',isMa?'关注 MissAV 女优或片商':'关注 Jable 女优'),
+    node('small','',isMa?'浏览公开女优与片商目录，或在播放详情页点击女优/片商一键关注。':'浏览公开女优目录，或在播放详情页点击女优一键关注。'),
+    button(isMa?'浏览女优与片商目录':'浏览女优目录',()=>discover(),'primary followEmptyCta'),
+    button('粘贴主页链接',()=>add(),'siteSubAction'));
+   shelf.append(box);return;
+  }
   const xvHint=platform.mobile?'粘贴主页链接，或在 XV 官网打开主页后点「关注」。播放时可关联视频。':
    '粘贴发布者或频道的主页链接，或从视频署名中添加关注。';
   box.append(node('b','',ep?'关注 EP 出演者或主页':'关注 XV 发布者或频道'),
@@ -113,14 +121,15 @@ window.pgoSiteFollows=(()=>{
   const site=sites.get();
   if(!allowed(site.id))return;
   if(castDirectory&&site.id==='eporner')return directory(castDirectory.origin,castDirectory);
-  const {box,valid,signal}=sheet(site.shortName+' 作者与频道');
+  const jav=site.id==='jable'||site.id==='missav';
+  const {box,valid,signal}=sheet(site.id==='jable'?'JB 女优目录':site.id==='missav'?'MA 女优与片商':site.shortName+' 作者与频道');
   const data=directoryState?.site===site.id?directoryState:{site:site.id,people:[],pages:new Map()};
   const rows=[];
   for(const item of localItems()){
    if(!visibleWork(item))continue;
    const f=site.owner(item.raw);
    if(f)upsertSiteFollow(rows,f);
-   if(site.id==='xv')for(const cast of site.performers?.(item.raw)||[])upsertSiteFollow(rows,cast);
+   if(['xv','jable','missav'].includes(site.id))for(const cast of site.performers?.(item.raw)||[])upsertSiteFollow(rows,cast);
    if(site.id==='eporner')for(const p of item.raw?.pornstars||[]){
     const cast=performer(p);
     if(cast?.personId)upsertSiteFollow(rows,cast);
@@ -136,7 +145,10 @@ window.pgoSiteFollows=(()=>{
   const tabs=node('div','sitePeopleRoles',''),results=node('div','siteDirectory','');
   const status=node('small','siteTip','');
   status.setAttribute('role','status');
-  const filters=[['all','全部'],['author','发布者'],['channel','频道'],['performer','出演者']];
+  const filters=site.id==='jable'?[['performer','女优']]:
+   site.id==='missav'?[['performer','女优'],['channel','片商']]:
+   [['all','全部'],['author','发布者'],['channel','频道'],['performer','出演者']];
+  if(!filters.some(([k])=>k===role))role=filters[0][0];
   const origin=()=>({query:search.value,role,directoryState:data,limit,offset});
   const lookupTerm=()=>search.value.normalize('NFKC').trim().replace(/^@/,'').trim();
   const key=()=>role+':'+lookupTerm().toLowerCase();
@@ -204,6 +216,7 @@ window.pgoSiteFollows=(()=>{
   box.append(search,tabs,actions,status,results,more);
   box.append(button('粘贴主页链接',()=>add(),'siteSubAction'));
   draw();
+  if(jav&&!data.pages.has(key())&&!lookup.hidden)loadPeople();
  }
  function directory(origin=null,view={origin,page:0,persons:new Map(),query:origin?.query||'',offset:0,hasMore:true}){
   if(!allowed('eporner'))return;
@@ -294,10 +307,11 @@ window.pgoSiteFollows=(()=>{
  function add(item=null,initial=''){
   const site=sites.get().id,ep=site==='eporner';
   if(!allowed(site)||item&&(ep||item.site!=='xv'))return;
-  const state=sheet(item?'关联发布者':(ep?'添加 EP 关注':'添加 XV 关注')),box=state.box;
+  const jb=site==='jable',ma=site==='missav';
+  const state=sheet(item?'关联发布者':ep?'添加 EP 关注':jb?'添加 JB 女优关注':ma?'添加 MA 关注':'添加 XV 关注'),box=state.box;
   if(ep)box.append(button('从出演者目录选择',()=>directory(),'accent'));
   const url=node('input','','');url.id='siteFollowUrl';url.type='url';url.maxLength=2048;url.value=initial;
-  url.placeholder=ep?'粘贴 EP 会员、频道或出演者主页':'粘贴 XV 发布者或频道主页';
+  url.placeholder=ep?'粘贴 EP 会员、频道或出演者主页':jb?'粘贴 Jable 女优主页链接（如 jable.tv/models/...）':ma?'粘贴 MissAV 女优或片商主页链接':'粘贴 XV 发布者或频道主页';
   url.setAttribute('aria-label',url.placeholder);
   const label=node('input','','');label.id='siteFollowName';label.maxLength=160;label.placeholder='名称或备注（选填）';
   label.setAttribute('aria-label',label.placeholder);
@@ -337,18 +351,18 @@ window.pgoSiteFollows=(()=>{
  }
  const canShowPeople=item=>!!item&&allowed(item.site);
  function byline(item){
-  if(!['eporner','xv'].includes(item.site))return '';
+  if(!['eporner','xv','jable','missav'].includes(item.site))return '';
   const author=sites.get(item.site).owner(item.raw);
-  if(author)return (author.role==='channel'?'频道':'发布')+' · '+author.value;
+  if(author)return (author.role==='channel'?(item.site==='missav'?'片商':'频道'):'发布')+' · '+author.value;
   const cast=item.site==='eporner'&&item.raw?.pornstars;
   if(cast?.length)return '出演 · '+cast[0].name+(cast.length>1?' 等 '+cast.length+' 人':'');
-  const models=item.site==='xv'&&sites.get('xv').performers?.(item.raw);
-  if(models?.length)return '出演 · '+models[0].value+(models.length>1?' 等 '+models.length+' 人':'');
+  const models=['xv','jable','missav'].includes(item.site)&&sites.get(item.site).performers?.(item.raw);
+  if(models?.length)return (item.site==='xv'?'出演 · ':'女优 · ')+models[0].value+(models.length>1?' 等 '+models.length+' 人':'');
   return '';
  }
  // The video and the byline are separate, independently focusable buttons.
  function bindByline(tile,item){
-  if(!['eporner','xv'].includes(item.site))return;
+  if(!['eporner','xv','jable','missav'].includes(item.site))return;
   const info=tile.querySelector('.hasByline');
   if(!info)return;
   const action=button('',()=>showPeople(item),'cardAuthor siteByline');
@@ -390,6 +404,9 @@ window.pgoSiteFollows=(()=>{
     if(f)stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
    }
    if(!stack.children.length)stack.append(node('small','','EP 未提供发布者或出演者'),button('添加主页',()=>{if(allowed(item.site))add()},'siteSubAction'));
+  }else if(item.site==='jable'||item.site==='missav'){
+   for(const f of sites.get(item.site).performers?.(item.raw)||[])stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
+   if(!stack.children.length)stack.append(node('small','',item.raw?._metaLoaded?(item.site==='jable'?'本视频未标注女优信息':'本视频未标注女优或片商信息'):(item.site==='jable'?'正在从播放页提取女优信息…':'正在从播放页提取女优与片商信息…')));
   }else{
    for(const f of sites.get('xv').performers?.(item.raw)||[])stack.append(personRow(f,()=>changed(),()=>works(f,null,item)));
    if(!linked&&!author)stack.append(button('＋ 关联发布者或频道',()=>add(item),'siteSubAction'));
@@ -405,7 +422,7 @@ window.pgoSiteFollows=(()=>{
  }
  function renderCreators(item){
   const row=$(platform.mobile?'#creatorRow':'#deskSiteCreatorRow');
-  if(!row||!item||!['eporner','xv'].includes(item.site))return;
+  if(!row||!item||!['eporner','xv','jable','missav'].includes(item.site))return;
   creatorItem=item;creatorVisible=allowed(item.site);
   row.replaceChildren();
   if(!creatorVisible)return;
@@ -422,6 +439,15 @@ window.pgoSiteFollows=(()=>{
    }
    for(const item of local){
     if(item.site==='xv'&&(f.role==='performer'?site.matchesPerformer?.(item,f):site.matchesPublisher(item,f)&&!xvLinked(item)))result.push(item);
+   }
+  }
+  return result.sort((a,b)=>(b.at||0)-(a.at||0));
+ }
+ function javKnown(site,targets){
+  const local=localItems(),result=[];
+  for(const f of targets){
+   for(const item of local){
+    if(item.site===site.id&&(f.role==='performer'?site.matchesPerformer?.(item,f):site.matchesPublisher?.(item,f)))result.push(item);
    }
   }
   return result.sort((a,b)=>(b.at||0)-(a.at||0));
@@ -475,7 +501,7 @@ window.pgoSiteFollows=(()=>{
   if(hasWorks(f))actions.append(button('刷新',()=>loadWorks(false),'siteRefresh'));
   actions.append(external(f,'官网主页 ↗'));
   bar.append(row,actions);
-  if(f.author&&f.profile){
+  if(f.author&&f.profile&&!['jable','missav'].includes(f.site)){
    // A saved display name can be a private alias. Search only the public slug
    // shown on the button and require identity evidence on every returned card.
    const term=f.profile.split('/').pop().replace(/[-_]+/g,' ').trim();
@@ -713,7 +739,7 @@ window.pgoSiteFollows=(()=>{
    const manual=xvLinked(item);
    if(!items.has(item.uid)&&visibleWork(item)&&(!manual||matchesSiteFollow(manual,state.person)))items.set(item.uid,item);
   }
-  const known=state.site.id==='eporner'?epKnown(state.targets):xvWorks(state.targets);
+  const known=state.site.id==='eporner'?epKnown(state.targets):state.site.id==='xv'?xvWorks(state.targets):javKnown(state.site,state.targets);
   for(const item of known)if(!items.has(item.uid)&&visibleWork(item))items.set(item.uid,item);
   state.items=items;
   const date=i=>Date.parse(String(i.raw?.publish_date||'').replace(' ','T'))||0;

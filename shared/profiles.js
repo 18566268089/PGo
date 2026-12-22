@@ -209,7 +209,8 @@ async function searchPeopleList(rawQuery){
   }
  }
  try{
-  const results=await sites.get().searchPeople(q,ctrl.signal);
+  const activeSite=sites.get();
+  const results=typeof activeSite.searchPeople==='function'?await activeSite.searchPeople(q,ctrl.signal):[];
   if(id!==catalogId||ctrl.signal.aborted)return;
   for(const item of results)add(item);
   if(pool.size<5){

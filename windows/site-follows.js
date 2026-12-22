@@ -78,7 +78,9 @@ window.pgoDesktopFollows=(()=>{
   const rows=following.filter(follows.personFilter(search.value));
   for(const [index,[id,name]] of roles.entries()){
    const b=filters.children[index],matches=id==='all'?rows:rows.filter(f=>category(f)===id);
-   b.textContent=(id==='author'&&sites.get().id==='eporner'?'会员':name)+' '+matches.length;
+   const sid=sites.get().id;
+   const lbl=id==='author'&&sid==='eporner'?'会员':id==='performer'&&(sid==='jable'||sid==='missav')?'女优':id==='channel'&&sid==='missav'?'片商':name;
+   b.textContent=lbl+' '+matches.length;
    b.setAttribute('aria-pressed',String(role===id));
    b.hidden=id!=='all'&&!following.some(f=>category(f)===id);
   }
@@ -90,7 +92,7 @@ window.pgoDesktopFollows=(()=>{
   if(panel.hidden||prefs.private||section!=='following')return;
   const site=sites.get(),local=follows.supported(),any=!!following.length;
   title.textContent=site.shortName+' · 我的关注 '+following.length;
-  find.textContent=local?'作者与频道':'搜索作者';
+  find.textContent=site.id==='jable'?'女优目录':site.id==='missav'?'女优与片商':local?'作者与频道':'搜索作者';
   add.hidden=!local;
   updates.hidden=filters.hidden=cards.hidden=!any;empty.hidden=any;
   empty.replaceChildren();

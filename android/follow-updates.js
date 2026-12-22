@@ -1,12 +1,12 @@
 // Foreground checks on both hosts. Persist only per-device first-page identities, never a
 // second video library. Explicit profile navigation and list searches have separate cursors.
 function createFollowActivity({allowed,hasWorks,visibleWork,linked}){
- const limits={turn:6,heads:64,people:200,cache:40,cooldown:300000,timeout:18000};
+ const limits={turn:6,heads:64,people:200,cache:40,cooldown:300000,timeout:30000};
  const memory=new Map(),lastChecks=new Map(),nextStart=new Map();
  let auto=null;
  const clean=raw=>{
   const data={};
-  for(const id of ['eporner','xv']){
+  for(const id of ['eporner','xv','jable','missav']){
    const row=raw?.[id],heads={};
    for(const [key,values] of Object.entries(row?.heads||{}).slice(0,limits.people)){
     if(!key.startsWith(id+':')||key.length>190||!Array.isArray(values))continue;
@@ -16,7 +16,7 @@ function createFollowActivity({allowed,hasWorks,visibleWork,linked}){
   }
   return data;
  };
- const data=id=>(prefs.followChecks??=clean())[id];
+ const data=id=>{const all=prefs.followChecks??=clean();return all[id]??={enabled:false,heads:{}}};
  function eligible(){
   const blocks=window.pgoRecs?.getBlocks(),people=blocks?.profiles.map(k=>window.pgoRecs.profileBlock(k))||[];
   return following.filter(f=>hasWorks(f)&&sites.belongs(f)&&!blocks?.authors.includes(canonical(f.value))&&
@@ -39,6 +39,10 @@ function createFollowActivity({allowed,hasWorks,visibleWork,linked}){
    if(f.role==='performer')return !!site.matchesPerformer?.(item,f);
    const manual=linked(item);
    return (!manual||matchesSiteFollow(manual,f))&&site.matchesPublisher(item,f);
+  }
+  if(site.id==='jable'||site.id==='missav'){
+   if(f.role==='performer')return !!site.matchesPerformer?.(item,f);
+   return !!site.matchesPublisher?.(item,f);
   }
   if(f.role==='performer')return !!f.personId&&item.raw?.pornstars?.some(row=>String(row.id)===f.personId);
   return matchesSiteFollow(site.owner(item.raw),f);

@@ -25,6 +25,30 @@ function createMissavSite(){
   }
   return {urls,hosts:[...new Set(urls.map(x=>new URL(x).hostname))],previews:[]};
  }
+ function owner(raw){
+  if(!raw?.author||raw.author.site!==id)return null;
+  const f=normalizeSiteFollow(raw.author);
+  return f?.role==='channel'?f:null;
+ }
+ function matchesPublisher(item,follow){
+  const a=owner(item?.raw||item),t=normalizeSiteFollow(follow);
+  return !!a&&!!t&&matchesSiteFollow(a,t);
+ }
+ function performers(raw){
+  if(!Array.isArray(raw?.performers))return [];
+  const rows=new Map();
+  for(const entry of raw.performers.slice(0,32)){
+   if(entry?.site!==id||entry.role!=='performer')continue;
+   const f=normalizeSiteFollow(entry);
+   if(f&&!rows.has(f.profile))rows.set(f.profile,f);
+  }
+  return [...rows.values()];
+ }
+ function matchesPerformer(item,person){
+  if(person?.role!=='performer'||person.site!==id)return false;
+  const target=normalizeSiteFollow(person);
+  return !!target&&performers(item?.raw||item).some(f=>matchesSiteFollow(f,target));
+ }
  function normalize(data){
   const items=[];
   for(const row of data.videos||[]){
@@ -40,6 +64,10 @@ function createMissavSite(){
     if(typeof row.quality==='string'&&row.quality)raw.quality=row.quality.slice(0,24);
     if(Array.isArray(row.tags)&&row.tags.length)raw.tags=row.tags.slice(0,24);
     if(Array.isArray(row.categories)&&row.categories.length)raw.categories=row.categories.slice(0,12);
+    const maker=owner(row);
+    if(maker)raw.author=maker;
+    const cast=performers(row);
+    if(cast.length)raw.performers=cast;
     items.push({...raw,raw,covers});
    }catch{}
   }
@@ -78,17 +106,21 @@ function createMissavSite(){
   else if(unit==='m')n*=1000000;
   return Number.isFinite(n)?Math.round(n):undefined;
  }
- function parse(html,kind,page,trace,host){
+ const clean=s=>typeof s==='string'?s.replace(/\s+/g,' ').trim():'';
+ function parseTemplate(html){
   if(typeof html!=='string'||!html.trim())throw Error('MissAV 返回空页面');
-  const origin=host?'https://'+host+'/':base;
   const template=document.createElement('template');
   template.innerHTML=html;
   const root=template.content;
-  const clean=s=>typeof s==='string'?s.replace(/\s+/g,' ').trim():'';
   const titleText=clean(root.querySelector('title')?.textContent);
   const gate=root.querySelector('#challenge-form,#cf-challenge-running,.cf-browser-verification,iframe[src*="challenges.cloudflare.com"]')||
    /^(?:just a moment|attention required|access denied|请稍候)/i.test(titleText);
   if(gate)throw Error('MissAV 触发 Cloudflare 验证，请检查网络节点或稍后重试');
+  return root;
+ }
+ function parse(html,kind,page,trace,host){
+  const origin=host?'https://'+host+'/':base;
+  const root=parseTemplate(html);
   const categories=new Map();
   for(const a of root.querySelectorAll('a[href*="/genres/"]')){
    const href=a.getAttribute('href')||'';
@@ -193,8 +225,7 @@ function createMissavSite(){
    }
    if(row.thumb)withThumb++;
    if(row.title)withTitle++;
-   const codeLabel=code.toUpperCase();
-   const finalTitle=row.title||codeLabel;
+   const finalTitle=row.title||code.toUpperCase();
    const tags=[...row.tags].slice(0,12);
    videos.push({
     site:row.site,siteId:row.siteId,uid:row.uid,page:row.page,url:row.page,
@@ -215,11 +246,60 @@ function createMissavSite(){
    [...root.querySelectorAll('a[rel="next"],nav a[href*="page="],.pagination a')].some(a=>a.getAttribute('rel')==='next'||Number(clean(a.textContent))>page||/下一|next|›|»/i.test(a.textContent)));
   return {site:id,videos,hasMore,categoryKeywords:[...categories.values()]};
  }
- async function list(a,signal,trace=[]){
-  const kind=a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'newest':a.sort==='featured'?'hot':'home';
-  const page=a.page||1;
+ function parsePeople(html,role,page,host){
+  const origin=host?'https://'+host+'/':base;
+  const root=parseTemplate(html);
+  const seg=role==='channel'?'/makers/':'/actresses/';
+  const people=new Map();
+  for(const a of root.querySelectorAll('a[href*="'+seg+'"]')){
+   const href=a.getAttribute('href')||'';
+   let abs;
+   try{abs=new URL(href,origin).href}catch{continue}
+   const baseCheck=normalizeSiteFollow({site:id,role,url:abs});
+   if(!baseCheck)continue;
+   const card=a.closest('li,.space-y-2,.group,div')||a.parentElement||a;
+   const img=a.querySelector('img')||card.querySelector('img');
+   const avatar=pickImgUrl(img,origin);
+   const name=clean(card.querySelector('h4,h3,h5,.truncate')?.textContent||a.getAttribute('title')||img?.getAttribute('alt')||a.textContent).replace(/\d[\d,]*\s*(?:部影片|部|videos?).*$/i,'').trim();
+   const f=normalizeSiteFollow({site:id,role,url:abs,value:name||baseCheck.value,avatar:avatar||undefined});
+   if(!f)continue;
+   const prev=people.get(f.profile);
+   if(!prev||(!prev.avatar&&f.avatar)||(f.value.length>prev.value.length))people.set(f.profile,f);
+  }
+  const hasMore=!!people.size&&[...root.querySelectorAll('a[rel="next"],nav a[href*="page="],.pagination a')].some(a=>a.getAttribute('rel')==='next'||Number(clean(a.textContent))>page||/下一|next|›|»/i.test(a.textContent));
+  return {items:[...people.values()],hasMore,source:'directory'};
+ }
+ function parseVideoMeta(html,host){
+  const origin=host?'https://'+host+'/':base;
+  const root=parseTemplate(html);
+  const cast=new Map(),tags=new Set();
+  let maker=null;
+  const infoScope=root.querySelector('.space-y-2,main')||root;
+  for(const a of infoScope.querySelectorAll('a[href*="/actresses/"]')){
+   let abs;
+   try{abs=new URL(a.getAttribute('href'),origin).href}catch{continue}
+   const name=clean(a.textContent);
+   const f=normalizeSiteFollow({site:id,role:'performer',url:abs,value:name||undefined});
+   if(f&&!cast.has(f.profile))cast.set(f.profile,f);
+  }
+  for(const a of infoScope.querySelectorAll('a[href*="/makers/"]')){
+   let abs;
+   try{abs=new URL(a.getAttribute('href'),origin).href}catch{continue}
+   const name=clean(a.textContent);
+   const f=normalizeSiteFollow({site:id,role:'channel',url:abs,value:name||undefined});
+   if(f){maker=f;break}
+  }
+  for(const a of infoScope.querySelectorAll('a[href*="/genres/"],a[href*="/tags/"]')){
+   const t=clean(a.textContent);
+   if(t&&t.length<=40)tags.add(t);
+  }
+  const text=clean(infoScope.textContent);
+  const dm=text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+  return {author:maker,performers:[...cast.values()],tags:[...tags].slice(0,16),publish_date:dm?dm[1]:''};
+ }
+ async function feedCall(kind,page,value,signal,trace=[]){
   if(!sites.allowed(id)||signal?.aborted)throw Error('MissAV 已停用或请求已取消');
-  const params=new URLSearchParams({site:id,kind,page,value:a.value||a.q||''});
+  const params=new URLSearchParams({site:id,kind,page:page||1,value:value||''});
   const data=await platform.feed(params,signal);
   if(!sites.allowed(id)||signal?.aborted)throw new DOMException('已取消','AbortError');
   if(data.trace)trace.push(data.trace);
@@ -228,16 +308,53 @@ function createMissavSite(){
    throw Object.assign(Error(data.error),{retryAfter:data.retryAfter});
   }
   if(data.site!==id)throw Error('MissAV 响应来源不一致');
-  trace.push('MissAV '+kind+' HTML '+(data.html?.length||0)+' 字符');
+  trace.push('MissAV '+kind+' HTML '+(data.html?.length||0)+' 字符'+(data.cached?' (缓存)':''));
+  return data;
+ }
+ async function list(a,signal,trace=[]){
+  const kind=a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'newest':a.sort==='featured'?'hot':'home';
+  const page=a.page||1;
+  const data=await feedCall(kind,page,a.value||a.q||'',signal,trace);
   return parse(data.html,kind,page,trace,data.host);
  }
+ async function publisherDirectory(role='all',page=1,signal,trace=[],query=''){
+  if(role==='author')return {items:[],hasMore:false,source:'directory'};
+  const targetRole=role==='channel'?'channel':'performer';
+  const kind=targetRole==='channel'?'makers':'actresses';
+  const data=await feedCall(kind,page,'',signal,trace);
+  const parsed=parsePeople(data.html,targetRole,page,data.host);
+  const term=clean(query).toLowerCase();
+  const items=term?parsed.items.filter(f=>f.value.toLowerCase().includes(term)||f.profile.toLowerCase().includes(term)):parsed.items;
+  return {items,hasMore:parsed.hasMore,source:'directory'};
+ }
+ async function publisherPage(person,page=1,signal,trace=[]){
+  const f=normalizeSiteFollow({...person,site:id});
+  if(!f)throw Error('MissAV 主页身份无效');
+  const isMaker=f.role==='channel';
+  const slug=f.profile.split('/').pop();
+  const data=await feedCall(isMaker?'maker':'actress',page,slug,signal,trace);
+  const parsed=parse(data.html,isMaker?'maker':'actress',page,trace,data.host);
+  const items=normalize(parsed).map(item=>{
+   const raw={...item.raw,...(isMaker?{author:f}:{performers:[f]})};
+   return {...item,raw,...(isMaker?{author:f}:{performers:[f]})};
+  });
+  return {items,hasMore:parsed.hasMore&&page<999,source:'profile'};
+ }
+ async function searchPeople(q,signal){
+  const res=await publisherDirectory('performer',1,signal,[],q);
+  return res.items.map(f=>({ref:f,name:f.value,avatar:f.avatar||'',meta:'MissAV 女优'}));
+ }
+ async function getVideoMeta(siteId,signal){
+  const data=await feedCall('detail',1,siteId,signal,[]);
+  return parseVideoMeta(data.html,data.host);
+ }
  return Object.freeze({id,base,displayName:'MissAV',shortName:'MA',hotTags:[],
-  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:false,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
+  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:false,profiles:false,verticalFeed:true,personalized:false,localRanking:true},
   route,normalize,coverSources,searchUrl,videoKey:text=>route(text).siteId,
   getHome:list,search:list,getCategories:signal=>list({kind:'categories'},signal),
   categorySlug:label=>categoryRoutes.get(label.toLowerCase()),
   names:(raw,k)=>k==='categories[]'&&Array.isArray(raw.categories)?raw.categories:k==='tags[]'&&Array.isArray(raw.tags)?raw.tags:[],
-  owner:()=>null,matchesPublisher:()=>false,performers:()=>[],matchesPerformer:()=>false,
+  owner,matchesPublisher,performers,matchesPerformer,publisherDirectory,publisherPage,searchPeople,getVideoMeta,
   clearCache:()=>{},profileRef:()=>null,previewVideoUrl:()=>''
  });
 }

@@ -15,8 +15,22 @@ internal object JavFeed {
     @Volatile private var browser: JavBrowser? = null
     @Volatile private var ua = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private val cookies = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val detailCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Pair<String, String>>>()
     private val coverHosts = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val coverImgRx = Regex("""https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)/[^\s'"<>]+\.(?:jpe?g|webp|png|avif)(?:\?[^\s'"<>]*)?""", RegexOption.IGNORE_CASE)
+
+    private fun cacheDetail(site: String, id: String, html: String, host: String) {
+        if (detailCache.size > 24) detailCache.clear()
+        detailCache["$site:$id"] = System.currentTimeMillis() to (html to host)
+    }
+    private fun cachedDetail(site: String, id: String): Pair<String, String>? {
+        val hit = detailCache["$site:$id"] ?: return null
+        if (System.currentTimeMillis() - hit.first > 5 * 60_000L) {
+            detailCache.remove("$site:$id")
+            return null
+        }
+        return hit.second
+    }
 
     fun registerCoverHosts(html: String) {
         if (html.isEmpty()) return
@@ -80,6 +94,15 @@ internal object JavFeed {
             "home", "hot" -> if (page == 1) "https://jable.tv/hot/" else "https://jable.tv/hot/$page/"
             "newest" -> if (page == 1) "https://jable.tv/latest-updates/" else "https://jable.tv/latest-updates/$page/"
             "categories" -> "https://jable.tv/categories/"
+            "models" -> if (page == 1) "https://jable.tv/models/" else "https://jable.tv/models/$page/"
+            "model" -> {
+                require(Regex("[a-zA-Z0-9_-]{1,120}").matches(value))
+                if (page == 1) "https://jable.tv/models/$value/" else "https://jable.tv/models/$value/$page/"
+            }
+            "detail" -> {
+                require(validId("jable", value))
+                "https://jable.tv/videos/$value/"
+            }
             "category" -> {
                 require(Regex("[a-zA-Z0-9_-]{1,80}").matches(value))
                 if (page == 1) "https://jable.tv/categories/$value/" else "https://jable.tv/categories/$value/$page/"
@@ -102,6 +125,20 @@ internal object JavFeed {
             "home", "newest" -> "/cn/new$p"
             "hot" -> "/cn/weekly-hot$p"
             "categories" -> "/cn/genres"
+            "actresses" -> "/cn/actresses$p"
+            "makers" -> "/cn/makers$p"
+            "actress" -> {
+                require(value.isNotBlank() && value.length <= 120 && !value.contains('/') && !value.contains(".."))
+                "/cn/actresses/${URLEncoder.encode(value, "UTF-8")}$p"
+            }
+            "maker" -> {
+                require(value.isNotBlank() && value.length <= 120 && !value.contains('/') && !value.contains(".."))
+                "/cn/makers/${URLEncoder.encode(value, "UTF-8")}$p"
+            }
+            "detail" -> {
+                require(validId("missav", value))
+                "/cn/$value"
+            }
             "category" -> {
                 require(value.isNotBlank() && value.length <= 80 && !value.contains('/') && !value.contains(".."))
                 "/cn/genres/${URLEncoder.encode(value, "UTF-8")}$p"
@@ -181,6 +218,13 @@ internal object JavFeed {
         val site = args.optString("site")
         if (site == "jable") {
             return try {
+                val kind = args.optString("kind")
+                val value = args.optString("value").trim()
+                if (kind == "detail" && validId("jable", value)) {
+                    cachedDetail("jable", value)?.let { (html, host) ->
+                        return JSONObject().put("site", "jable").put("html", html).put("host", host).put("cached", true)
+                    }
+                }
                 val url = jableEndpoint(args)
                 val reply = fetchHtml(url, "https://jable.tv/", "Jable")
                 if (reply.error.isNotEmpty()) return failure(reply.error)
@@ -188,12 +232,20 @@ internal object JavFeed {
                     return failure("Jable 触发 Cloudflare 验证（HTTP ${reply.code}），请重试并在弹窗中完成验证")
                 if (reply.code != 200) return failure("Jable HTTP ${reply.code}")
                 registerCoverHosts(reply.body)
+                if (kind == "detail" && validId("jable", value)) cacheDetail("jable", value, reply.body, reply.host)
                 JSONObject().put("site", "jable").put("html", reply.body).put("host", reply.host)
             } catch (e: Exception) {
                 failure("Jable 请求失败 · ${e.message ?: "network"}")
             }
         }
         if (site == "missav") {
+            val kind = args.optString("kind")
+            val value = args.optString("value").trim()
+            if (kind == "detail" && validId("missav", value)) {
+                cachedDetail("missav", value)?.let { (html, host) ->
+                    return JSONObject().put("site", "missav").put("html", html).put("host", host).put("cached", true)
+                }
+            }
             val path = try { missavPath(args) } catch (_: Exception) { return failure("input") }
             var lastError = "MissAV 网络连接失败"
             for (host in orderedMissavHosts()) {
@@ -214,6 +266,7 @@ internal object JavFeed {
                     }
                     activeMissavHost = reply.host
                     registerCoverHosts(reply.body)
+                    if (kind == "detail" && validId("missav", value)) cacheDetail("missav", value, reply.body, reply.host)
                     return JSONObject().put("site", "missav").put("html", reply.body).put("host", reply.host)
                 } catch (e: Exception) {
                     lastError = "MissAV ($host) ${e.javaClass.simpleName}"
@@ -277,6 +330,8 @@ internal object JavFeed {
             val reply = fetchHtml("https://jable.tv/videos/$id/", "https://jable.tv/", "Jable")
             if (reply.error.isNotEmpty() || reply.code != 200 || looksLikeCloudflare(reply.code, reply.body))
                 throw IOException(reply.error.ifEmpty { "Jable 触发访问限制 HTTP ${reply.code}" })
+            registerCoverHosts(reply.body)
+            cacheDetail("jable", id, reply.body, reply.host)
             val urls = extractM3u8("jable", reply.body)
             if (urls.isEmpty()) throw IOException("未找到 Jable 播放流")
             return urls.take(4).map { Source(it, 0, true) }
@@ -288,6 +343,8 @@ internal object JavFeed {
                     if (reply.error.contains("取消")) throw IOException(reply.error)
                     if (reply.error.isNotEmpty() || reply.code != 200 || looksLikeCloudflare(reply.code, reply.body)) continue
                     activeMissavHost = reply.host
+                    registerCoverHosts(reply.body)
+                    cacheDetail("missav", id, reply.body, reply.host)
                     val unpacked = unpackPacker(reply.body)
                     val urls = extractM3u8("missav", unpacked).ifEmpty { extractM3u8("missav", reply.body) }
                     if (urls.isNotEmpty()) {

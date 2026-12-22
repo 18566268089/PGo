@@ -79,7 +79,51 @@ function xvFollowLinks(...lists){
 const xvReserved=/^(?:videos?(?:[0-9_-].*)?|new|best|search(?:-video)?|embed(?:frame)?|channel[s]?|profiles?(?:list)?|models?|pornstars?(?:-index)?|categories|verified|tags?|c|home|account|login|logout|register|signup|premium|live|playlists?|upload|uploads|favorites|favourites|videos-i-like|subscriptions|settings|users?|members?|api|support|help|terms|legal|privacy|redirect|report|contact|about|rss|feed|index)$/i;
 function normalizeSiteFollow(f){
  const site=f?.site;
- if(site!=='eporner'&&site!=='xv')return null;
+ if(!['eporner','xv','jable','missav'].includes(site))return null;
+ if(site==='jable'||site==='missav'){
+  const jb=site==='jable';
+  let profile='';
+  if(f.url!=null&&f.url!==''){
+   if(typeof f.url!=='string'||f.url.length>2048)return null;
+   try{
+    const u=new URL(f.url.trim());
+    if(u.protocol!=='https:'||u.username||u.password||u.port)return null;
+    if(jb){
+     if(!/^(?:www\.)?jable\.tv$/i.test(u.hostname))return null;
+     const m=u.pathname.match(/^\/models\/([a-zA-Z0-9_-]{1,120})\/?$/i);
+     if(!m)return null;
+     profile='models/'+m[1];
+    }else{
+     if(!/^(?:www\.)?missav[a-z0-9-]*\.[a-z]{2,6}$/i.test(u.hostname))return null;
+     const parts=u.pathname.split('/').filter(Boolean);
+     while(parts.length&&/^(?:dm\d+|cn|en|ja|ko|th|vi|id|ms|de|fr|es|pt|ru)$/i.test(parts[0]))parts.shift();
+     if(parts.length!==2||!['actresses','makers'].includes(parts[0].toLowerCase()))return null;
+     const slug=decodeURIComponent(parts[1]);
+     if(!slug||slug.length>120||/[\\/]/.test(slug))return null;
+     profile=parts[0].toLowerCase()+'/'+slug;
+    }
+   }catch{return null}
+  }
+  if(f.profile!=null&&f.profile!==''){
+   if(typeof f.profile!=='string')return null;
+   const path=f.profile.replace(/^\/|\/$/g,'');
+   if(profile&&path!==profile)return null;
+   profile=path;
+  }
+  const slash=profile.indexOf('/');
+  if(slash<=0)return null;
+  const prefix=profile.slice(0,slash).toLowerCase(),slug=profile.slice(slash+1);
+  if(!slug||slug.length>120||/[\\/]/.test(slug))return null;
+  const role=jb?(prefix==='models'?'performer':null):(prefix==='actresses'?'performer':prefix==='makers'?'channel':null);
+  if(!role||f.role&&f.role!=='bookmark'&&f.role!==role)return null;
+  const value=typeof f.value==='string'&&f.value.trim()?f.value.trim().slice(0,160):slug;
+  const label=role==='channel'?'片商':'女优';
+  const url=jb?'https://jable.tv/models/'+encodeURIComponent(slug)+'/':'https://missav.ws/cn/'+prefix+'/'+encodeURIComponent(slug);
+  const result={site,role,profile:prefix+'/'+slug,url,value,label,author:role==='channel',kind:role==='performer'?'stars[]':''};
+  const avatar=jb?jableCoverUrl(f.avatar):missavCoverUrl(f.avatar);
+  if(avatar)result.avatar=avatar;
+  return result;
+ }
  const ep=site==='eporner',domain=ep?'eporner.com':'xvideos.com';
  const base='https://www.'+domain+'/';
  let profile='';
@@ -182,7 +226,7 @@ function preserveVideoPeople(item,previous,merging=false){
  else if(source.author?.personId&&!current.author?.personId&&matchesSiteFollow(source.author,current.author))
   keep.author={...current.author,personId:source.author.personId};
  for(const key of ['tags','categories','pornstars','performers']){
-  if(key==='performers'&&item.site!=='xv')continue;
+  if(key==='performers'&&!['xv','jable','missav'].includes(item.site))continue;
   if(key==='pornstars'&&item.site==='eporner'&&!merging&&current.pornstars!==undefined)continue;
   if(Array.isArray(source[key])&&source[key].length&&!current[key]?.length)keep[key]=source[key];
  }
@@ -259,7 +303,7 @@ function mergePeople(target,source){
  for(const site of Object.keys(target)){
   const seen=new Set(target[site].map(personKey));
   for(const f of source[site]||[]){
-   if((site==='eporner'||site==='xv')&&f.profile){
+   if(['eporner','xv','jable','missav'].includes(site)&&f.profile){
     upsertSiteFollow(target[site],f);
     continue;
    }
@@ -270,7 +314,7 @@ function mergePeople(target,source){
 }
 function restoredFollow(site,f){
  if(!f||typeof f!=='object'||(f.site!==undefined&&f.site!==site))return null;
- if(site==='xv'||site==='eporner'){
+ if(['xv','eporner','jable','missav'].includes(site)){
   const record=normalizeSiteFollow({...f,site});
   if(record)return record;
   // Preserve unsupported old EP name-only references without inventing a URL.

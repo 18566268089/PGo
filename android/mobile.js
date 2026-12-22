@@ -305,7 +305,8 @@ function renderShelf(){
   for(const f of following)counts[followCategoryOf(f)]++;
   if(!counts[followRole])followRole='all';
   const roleRow=node('div','followRoleRow','');
-  for(const [key,lbl] of [['all','全部'],['author',ep?'会员':'作者'],['star','出演者'],['channel','频道']]){
+  const sid=sites.get().id,jb=sid==='jable',ma=sid==='missav';
+  for(const [key,lbl] of [['all','全部'],['author',ep?'会员':'作者'],['star',jb||ma?'女优':'出演者'],['channel',ma?'片商':'频道']]){
    if(key!=='all'&&!counts[key])continue;
    const pill=button(lbl+' '+counts[key],()=>{followRole=key;drawMatches()});
    pill.dataset.role=key;pill.dataset.label=lbl;
@@ -336,7 +337,7 @@ function renderShelf(){
    const meta=node('span','personMeta','');
    const topLine=node('span','followNameRow','');
    const nameEl=node('strong','followName',f.value);
-   const roleTag=node('i','followRoleTag '+cat,local?f.label:cat==='channel'?'频道':cat==='star'?'出演者':'作者');
+   const roleTag=node('i','followRoleTag '+cat,local?f.label:cat==='channel'?(ma?'片商':'频道'):cat==='star'?(jb||ma?'女优':'出演者'):'作者');
    topLine.append(nameEl,roleTag);
    if(local&&siteFollows.activity.unseen(f).length)topLine.append(node('i','siteUnread','新'));
    const subTxt=local?siteFollows.subtitle(f):f.profile?'@'+f.profile.split('/').pop():'按名称聚合作品';
@@ -431,14 +432,16 @@ function sync(){
  heading.textContent=followFeed?siteFollows.title()||'关注动态':searchFeed?query:profileFeed?(activeFilter?.value||'作者主页'):catFeed?(activeFilter?.value||'分类'):
   ({mine:'我的',following:'我的关注',followingFeed:'关注动态',queue:'播放队列',favorites:'收藏夹',recent:'观看历史'})[section]||
   (catalogOpen?'发现':section==='people'?'作者主页':query?'搜索结果':'分类');
- const ep=sites.get().id==='eporner';
- followAddBtn.setAttribute('aria-label',ep||xv?'添加本站关注':'搜索发现新作者');
+ const sid=sites.get().id,ep=sid==='eporner',jb=sid==='jable',ma=sid==='missav';
+ followAddBtn.setAttribute('aria-label',siteFollows.supported()?'添加本站关注':'搜索发现新作者');
  const featured=xv?'热门':ep?'高分':'推荐';
  if(tabButtons[2].textContent!==(xv?'首页':'热门'))tabButtons[2].textContent=xv?'首页':'热门';
  if(tabButtons[1].textContent!==featured)tabButtons[1].textContent=featured;
- const label=ep||xv?'关键词':'标签';
- body.classList.toggle('siteDiscovery',ep||xv);
+ const label=ep||xv||jb||ma?'关键词':'标签';
+ body.classList.toggle('siteDiscovery',ep||xv||jb||ma);
  if(categoryTabs.children[1].textContent!==label)categoryTabs.children[1].textContent=label;
+ const peopleLabel=jb?'女优':ma?'女优与片商':'作者与频道';
+ if(categoryTabs.children[2].textContent!==peopleLabel)categoryTabs.children[2].textContent=peopleLabel;
  syncDiscoveryControls();
  tabButtons[0].hidden=!sites.get().capabilities.personalized;
  tabButtons[0].disabled=prefs.private;

@@ -25,6 +25,21 @@ function createJableSite(){
   }
   return {urls,hosts:[...new Set(urls.map(x=>new URL(x).hostname))],previews:[]};
  }
+ function performers(raw){
+  if(!Array.isArray(raw?.performers))return [];
+  const rows=new Map();
+  for(const entry of raw.performers.slice(0,32)){
+   if(entry?.site!==id||entry.role!=='performer')continue;
+   const f=normalizeSiteFollow(entry);
+   if(f&&!rows.has(f.profile))rows.set(f.profile,f);
+  }
+  return [...rows.values()];
+ }
+ function matchesPerformer(item,person){
+  if(person?.role!=='performer'||person.site!==id)return false;
+  const target=normalizeSiteFollow(person);
+  return !!target&&performers(item?.raw||item).some(f=>matchesSiteFollow(f,target));
+ }
  function normalize(data){
   const items=[];
   for(const row of data.videos||[]){
@@ -36,8 +51,11 @@ function createJableSite(){
     const duration=String(row.duration||'').slice(0,30);
     const views=Number.isFinite(row.views)?row.views:undefined;
     const raw={...ref,title,url:ref.page,thumb,duration,views};
+    if(typeof row.publish_date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(row.publish_date))raw.publish_date=row.publish_date.slice(0,10);
     if(Array.isArray(row.tags)&&row.tags.length)raw.tags=row.tags.slice(0,24);
     if(Array.isArray(row.categories)&&row.categories.length)raw.categories=row.categories.slice(0,12);
+    const cast=performers(row);
+    if(cast.length)raw.performers=cast;
     items.push({...raw,raw,covers});
    }catch{}
   }
@@ -55,16 +73,20 @@ function createJableSite(){
   else if(unit==='m')n*=1000000;
   return Number.isFinite(n)?Math.round(n):undefined;
  }
- function parse(html,kind,page,trace){
+ const clean=s=>typeof s==='string'?s.replace(/\s+/g,' ').trim():'';
+ function parseTemplate(html){
   if(typeof html!=='string'||!html.trim())throw Error('Jable 返回空页面');
   const template=document.createElement('template');
   template.innerHTML=html;
   const root=template.content;
-  const clean=s=>typeof s==='string'?s.replace(/\s+/g,' ').trim():'';
   const titleText=clean(root.querySelector('title')?.textContent);
   const gate=root.querySelector('#challenge-form,#cf-challenge-running,.cf-browser-verification,iframe[src*="challenges.cloudflare.com"]')||
    /^(?:just a moment|attention required|access denied|请稍候)/i.test(titleText);
   if(gate)throw Error('Jable 触发 Cloudflare 验证，请检查网络节点或稍后重试');
+  return root;
+ }
+ function parse(html,kind,page,trace){
+  const root=parseTemplate(html);
   const categories=new Map();
   for(const a of root.querySelectorAll('a[href*="/categories/"]')){
    const href=a.getAttribute('href')||'';
@@ -117,11 +139,51 @@ function createJableSite(){
    [...root.querySelectorAll('.pagination a')].some(a=>Number(clean(a.textContent))>page||/下一|next|›|»/i.test(a.textContent)));
   return {site:id,videos,hasMore,categoryKeywords:[...categories.values()]};
  }
- async function list(a,signal,trace=[]){
-  const kind=a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'newest':a.sort==='featured'?'hot':'home';
-  const page=a.page||1;
+ function parseModels(html,page){
+  const root=parseTemplate(html);
+  const people=new Map();
+  for(const a of root.querySelectorAll('a[href*="/models/"]')){
+   const href=a.getAttribute('href')||'';
+   let abs;
+   try{abs=new URL(href,base).href}catch{continue}
+   const baseCheck=normalizeSiteFollow({site:id,role:'performer',url:abs});
+   if(!baseCheck)continue;
+   const card=a.closest('.horizontal-img-box,.col-6,.col-sm-4,.col-md-3,.model-item')||a.parentElement||a;
+   const img=a.querySelector('img')||card.querySelector('img');
+   const avatar=jableCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||img?.getAttribute('data-original')||'');
+   const name=clean(card.querySelector('h6,h5,h4,.title')?.textContent||a.getAttribute('title')||img?.getAttribute('alt')||a.textContent).replace(/\d+\s*部影片.*$/,'').trim();
+   const f=normalizeSiteFollow({site:id,role:'performer',url:abs,value:name||baseCheck.value,avatar:avatar||undefined});
+   if(!f)continue;
+   const prev=people.get(f.profile);
+   if(!prev||(!prev.avatar&&f.avatar)||(f.value.length>prev.value.length))people.set(f.profile,f);
+  }
+  const hasMore=!!people.size&&[...root.querySelectorAll('.pagination a')].some(a=>Number(clean(a.textContent))>page||/下一|next|›|»/i.test(a.textContent));
+  return {items:[...people.values()],hasMore,source:'directory'};
+ }
+ function parseVideoMeta(html){
+  const root=parseTemplate(html);
+  const cast=new Map(),tags=new Set();
+  const infoScope=root.querySelector('.video-info,.info-header,section.video-info,main')||root;
+  for(const a of infoScope.querySelectorAll('a[href*="/models/"]')){
+   let abs;
+   try{abs=new URL(a.getAttribute('href'),base).href}catch{continue}
+   const img=a.querySelector('img');
+   const avatar=jableCoverUrl(img?.getAttribute('data-src')||img?.getAttribute('src')||'');
+   const name=clean(a.querySelector('span,h6')?.textContent||a.getAttribute('title')||img?.getAttribute('title')||img?.getAttribute('alt')||a.textContent);
+   const f=normalizeSiteFollow({site:id,role:'performer',url:abs,value:name||undefined,avatar:avatar||undefined});
+   if(f&&!cast.has(f.profile))cast.set(f.profile,f);
+  }
+  for(const a of infoScope.querySelectorAll('a[href*="/tags/"],a[href*="/categories/"]')){
+   const t=clean(a.textContent);
+   if(t&&t.length<=40)tags.add(t);
+  }
+  const text=clean(infoScope.textContent);
+  const dm=text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+  return {performers:[...cast.values()],tags:[...tags].slice(0,16),publish_date:dm?dm[1]:''};
+ }
+ async function feedCall(kind,page,value,signal,trace=[]){
   if(!sites.allowed(id)||signal?.aborted)throw Error('Jable 已停用或请求已取消');
-  const params=new URLSearchParams({site:id,kind,page,value:a.value||a.q||''});
+  const params=new URLSearchParams({site:id,kind,page:page||1,value:value||''});
   const data=await platform.feed(params,signal);
   if(!sites.allowed(id)||signal?.aborted)throw new DOMException('已取消','AbortError');
   if(data.trace)trace.push(data.trace);
@@ -130,16 +192,50 @@ function createJableSite(){
    throw Object.assign(Error(data.error),{retryAfter:data.retryAfter});
   }
   if(data.site!==id)throw Error('Jable 响应来源不一致');
-  trace.push('Jable '+kind+' HTML '+(data.html?.length||0)+' 字符');
+  trace.push('Jable '+kind+' HTML '+(data.html?.length||0)+' 字符'+(data.cached?' (缓存)':''));
+  return data;
+ }
+ async function list(a,signal,trace=[]){
+  const kind=a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'newest':a.sort==='featured'?'hot':'home';
+  const page=a.page||1;
+  const data=await feedCall(kind,page,a.value||a.q||'',signal,trace);
   return parse(data.html,kind,page,trace);
  }
+ async function publisherDirectory(role='all',page=1,signal,trace=[],query=''){
+  if(role==='author'||role==='channel')return {items:[],hasMore:false,source:'directory'};
+  const data=await feedCall('models',page,'',signal,trace);
+  const parsed=parseModels(data.html,page);
+  const term=clean(query).toLowerCase();
+  const items=term?parsed.items.filter(f=>f.value.toLowerCase().includes(term)||f.profile.toLowerCase().includes(term)):parsed.items;
+  return {items,hasMore:parsed.hasMore,source:'directory'};
+ }
+ async function publisherPage(person,page=1,signal,trace=[]){
+  const f=normalizeSiteFollow({...person,site:id});
+  if(!f)throw Error('Jable 女优主页无效');
+  const slug=f.profile.split('/').pop();
+  const data=await feedCall('model',page,slug,signal,trace);
+  const parsed=parse(data.html,'model',page,trace);
+  const items=normalize(parsed).map(item=>{
+   const raw={...item.raw,performers:[f]};
+   return {...item,raw,performers:[f]};
+  });
+  return {items,hasMore:parsed.hasMore&&page<999,source:'profile'};
+ }
+ async function searchPeople(q,signal){
+  const res=await publisherDirectory('performer',1,signal,[],q);
+  return res.items.map(f=>({ref:f,name:f.value,avatar:f.avatar||'',meta:'Jable 女优'}));
+ }
+ async function getVideoMeta(siteId,signal){
+  const data=await feedCall('detail',1,siteId,signal,[]);
+  return parseVideoMeta(data.html);
+ }
  return Object.freeze({id,base,displayName:'Jable',shortName:'JB',hotTags:[],
-  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:false,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
+  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:false,profiles:false,verticalFeed:true,personalized:false,localRanking:true},
   route,normalize,coverSources,searchUrl,videoKey:text=>route(text).siteId,
   getHome:list,search:list,getCategories:signal=>list({kind:'categories'},signal),
   categorySlug:label=>categoryRoutes.get(label.toLowerCase()),
   names:(raw,k)=>k==='categories[]'&&Array.isArray(raw.categories)?raw.categories:k==='tags[]'&&Array.isArray(raw.tags)?raw.tags:[],
-  owner:()=>null,matchesPublisher:()=>false,performers:()=>[],matchesPerformer:()=>false,
+  owner:()=>null,matchesPublisher:()=>false,performers,matchesPerformer,publisherDirectory,publisherPage,searchPeople,getVideoMeta,
   clearCache:()=>{},profileRef:()=>null,previewVideoUrl:()=>''
  });
 }

@@ -2,7 +2,6 @@ package app.pgo.mobile
 
 import android.app.Activity
 import android.graphics.Color
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -13,33 +12,58 @@ import android.widget.*
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 
-// Dedicated WebView fetcher for Jable and MissAV. Uses real Chromium TLS/cookies and
-// shows a visible verification overlay when Cloudflare requires human interaction.
+// Dedicated per-site keep-alive WebView fetcher for Jable and MissAV.
+// Once verified, subsequent same-origin requests use in-page fetch() directly over Chromium's TLS/cookie stack.
 internal class JavBrowser(private val activity: Activity, private val host: FrameLayout) {
     private val main = Handler(Looper.getMainLooper())
     private val lock = ReentrantLock()
-    private var panel: LinearLayout? = null
-    private var browser: WebView? = null
+    private val reqSeq = AtomicInteger(0)
+    private val pendingFetches = ConcurrentHashMap<Int, (Int, String, String) -> Unit>()
+
+    private var overlay: LinearLayout? = null
+    private var webSlot: FrameLayout? = null
+    private var hiddenBin: FrameLayout? = null
     private var titleView: TextView? = null
+    private val siteViews = HashMap<String, WebView>()
+    private val readyOrigins = HashMap<String, String>()
+    private var activeSite = ""
+
     @Volatile private var visible = false
     @Volatile private var activeCancel: (() -> Unit)? = null
     @Volatile private var destroyed = false
 
     data class Result(val code: Int, val body: String, val host: String, val error: String = "")
 
-    private fun ensureViews() {
-        if (panel != null && browser != null) return
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(16, 17, 21))
+    private inner class FetchBridge {
+        @JavascriptInterface
+        fun done(id: Int, status: Int, html: String?, finalUrl: String?) {
+            val cb = pendingFetches.remove(id) ?: return
+            cb(status, html ?: "", finalUrl ?: "")
+        }
+    }
+
+    private fun ensureShell() {
+        if (overlay != null && webSlot != null && hiddenBin != null) return
+        val bin = FrameLayout(activity).apply {
             visibility = View.INVISIBLE
             alpha = 0f
             isClickable = false
             isFocusable = false
+        }
+        host.addView(bin, FrameLayout.LayoutParams(LP.MATCH_PARENT, LP.MATCH_PARENT))
+
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(16, 17, 21))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
         }
         val bar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -55,7 +79,7 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
         val reloadBtn = Button(activity).apply {
             text = "刷新"
             isAllCaps = false
-            setOnClickListener { browser?.reload() }
+            setOnClickListener { siteViews[activeSite]?.reload() }
         }
         val cancelBtn = Button(activity).apply {
             text = "取消"
@@ -66,12 +90,25 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
         bar.addView(reloadBtn, LinearLayout.LayoutParams(LP.WRAP_CONTENT, LP.WRAP_CONTENT))
         bar.addView(cancelBtn, LinearLayout.LayoutParams(LP.WRAP_CONTENT, LP.WRAP_CONTENT))
 
+        val slot = FrameLayout(activity).apply { setBackgroundColor(Color.rgb(16, 17, 21)) }
+        root.addView(bar, LinearLayout.LayoutParams(LP.MATCH_PARENT, LP.WRAP_CONTENT))
+        root.addView(slot, LinearLayout.LayoutParams(LP.MATCH_PARENT, 0, 1f))
+        host.addView(root, FrameLayout.LayoutParams(LP.MATCH_PARENT, LP.MATCH_PARENT))
+
+        hiddenBin = bin
+        overlay = root
+        webSlot = slot
+        titleView = label
+    }
+
+    private fun getSiteWebView(siteKey: String): WebView {
+        ensureShell()
+        siteViews[siteKey]?.let { return it }
         val wv = WebView(activity).apply {
             setBackgroundColor(Color.rgb(16, 17, 21))
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                databaseEnabled = true
                 allowFileAccess = false
                 allowContentAccess = false
                 javaScriptCanOpenWindowsAutomatically = false
@@ -80,35 +117,34 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                 useWideViewPort = true
                 loadWithOverviewMode = true
             }
+            addJavascriptInterface(FetchBridge(), "__pgoJavBridge")
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
         JavFeed.updateUserAgent(wv.settings.userAgentString)
-
-        root.addView(bar, LinearLayout.LayoutParams(LP.MATCH_PARENT, LP.WRAP_CONTENT))
-        root.addView(wv, LinearLayout.LayoutParams(LP.MATCH_PARENT, 0, 1f))
-        host.addView(root, FrameLayout.LayoutParams(LP.MATCH_PARENT, LP.MATCH_PARENT))
-        panel = root
-        browser = wv
-        titleView = label
+        hiddenBin!!.addView(wv, FrameLayout.LayoutParams(LP.MATCH_PARENT, LP.MATCH_PARENT))
+        siteViews[siteKey] = wv
+        return wv
     }
 
-    private fun setOverlayVisible(show: Boolean, siteLabel: String) {
+    private fun attachToOverlay(siteKey: String, show: Boolean, siteLabel: String) {
+        ensureShell()
+        val wv = siteViews[siteKey] ?: return
+        val parent = wv.parent as? FrameLayout
+        val target = if (show) webSlot!! else hiddenBin!!
+        if (parent !== target) {
+            parent?.removeView(wv)
+            target.addView(wv, FrameLayout.LayoutParams(LP.MATCH_PARENT, LP.MATCH_PARENT))
+        }
         visible = show
-        val root = panel ?: return
         if (show) {
+            activeSite = siteKey
             titleView?.text = "$siteLabel 需要 Cloudflare 验证，请完成验证后自动继续"
-            root.visibility = View.VISIBLE
-            root.alpha = 1f
-            root.isClickable = true
-            root.isFocusable = true
-            root.bringToFront()
-            browser?.requestFocus()
+            overlay?.visibility = View.VISIBLE
+            overlay?.bringToFront()
+            wv.requestFocus()
         } else {
-            root.alpha = 0f
-            root.visibility = View.INVISIBLE
-            root.isClickable = false
-            root.isFocusable = false
+            overlay?.visibility = View.GONE
         }
     }
 
@@ -117,17 +153,82 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
         return runCatching { JSONTokener(raw).nextValue()?.toString() ?: "" }.getOrDefault("")
     }
 
+    private fun looksLikeCfBody(code: Int, body: String): Boolean {
+        if (code == 403 || code == 503) return true
+        if (body.length < 400) return true
+        return body.contains("cf-browser-verification", ignoreCase = true) ||
+            body.contains("challenges.cloudflare.com", ignoreCase = true) ||
+            body.contains("id=\"challenge-form\"", ignoreCase = true) ||
+            Regex("<title[^>]*>\\s*(?:Just a moment|Attention Required|Please wait|请稍候|稍等)", RegexOption.IGNORE_CASE).containsMatchIn(body)
+    }
+
+    private fun trySameOriginFetch(siteKey: String, startUrl: String): Result? {
+        val targetUri = runCatching { URL(startUrl) }.getOrNull() ?: return null
+        val targetOrigin = "${targetUri.protocol}://${targetUri.host}"
+        var canUse = false
+        val checkLatch = CountDownLatch(1)
+        main.post {
+            canUse = !destroyed && siteViews.containsKey(siteKey) && readyOrigins[siteKey] == targetOrigin
+            checkLatch.countDown()
+        }
+        if (!checkLatch.await(2, TimeUnit.SECONDS) || !canUse) return null
+
+        val reqId = reqSeq.incrementAndGet()
+        val latch = CountDownLatch(1)
+        var out: Result? = null
+        pendingFetches[reqId] = { status, html, finalUrl ->
+            val finalHost = runCatching { URL(finalUrl).host }.getOrNull()?.takeIf { it.isNotEmpty() } ?: targetUri.host
+            if (status == 200 && html.length > 1500 && !looksLikeCfBody(status, html)) {
+                runCatching {
+                    val ck = CookieManager.getInstance().getCookie(finalUrl.ifEmpty { startUrl })
+                    if (!ck.isNullOrBlank()) JavFeed.saveCookie(finalHost, ck)
+                }
+                out = Result(200, html, finalHost)
+            }
+            latch.countDown()
+        }
+
+        val js = """(async()=>{
+            try{
+                const r=await fetch(${JSONObject.quote(startUrl)},{credentials:'include',cache:'no-store',headers:{'Accept':'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'}});
+                const t=await r.text();
+                window.__pgoJavBridge.done($reqId,r.status,t,r.url||${JSONObject.quote(startUrl)});
+            }catch(e){
+                window.__pgoJavBridge.done($reqId,0,'',${JSONObject.quote(startUrl)});
+            }
+        })()"""
+
+        main.post {
+            val wv = siteViews[siteKey]
+            if (destroyed || wv == null) {
+                pendingFetches.remove(reqId)
+                latch.countDown()
+            } else {
+                wv.evaluateJavascript(js, null)
+            }
+        }
+        if (!latch.await(12, TimeUnit.SECONDS)) {
+            pendingFetches.remove(reqId)
+            return null
+        }
+        return out
+    }
+
     fun fetchHtml(startUrl: String, siteLabel: String): Result {
         if (destroyed) return Result(0, "", "", "页面已关闭")
+        val siteKey = if (startUrl.contains("jable", ignoreCase = true)) "jable" else "missav"
         lock.lock()
         try {
             if (destroyed) return Result(0, "", "", "页面已关闭")
+            // Fast path: reuse verified same-origin Chromium session via in-page fetch().
+            trySameOriginFetch(siteKey, startUrl)?.let { return it }
+
             val latch = CountDownLatch(1)
             var out = Result(0, "", "", "请求超时")
             var done = false
             val startedAt = System.currentTimeMillis()
             var cfSeenAt = 0L
-            val expectToken = if (startUrl.contains("jable", ignoreCase = true)) "jable" else "missav"
+            val expectToken = siteKey
             var pageStarted = false
             var finishedLoad = false
             var lastHttpError = 0
@@ -142,15 +243,17 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                 return h.contains(expectToken)
             }
 
-            fun finishOnUi(result: Result) {
+            fun finishOnUi(result: Result, keepOrigin: Boolean) {
                 if (done) return
                 done = true
                 activeCancel = null
                 pollTask?.let { main.removeCallbacks(it) }
-                setOverlayVisible(false, siteLabel)
-                runCatching {
-                    browser?.stopLoading()
-                    browser?.loadUrl("about:blank")
+                attachToOverlay(siteKey, false, siteLabel)
+                runCatching { siteViews[siteKey]?.stopLoading() }
+                if (keepOrigin && result.code == 200 && result.host.isNotEmpty()) {
+                    readyOrigins[siteKey] = "https://${result.host}"
+                } else if (!keepOrigin) {
+                    readyOrigins.remove(siteKey)
                 }
                 out = result
                 latch.countDown()
@@ -162,10 +265,10 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                     latch.countDown()
                     return@post
                 }
-                ensureViews()
-                val wv = browser!!
-                setOverlayVisible(false, siteLabel)
-                activeCancel = { finishOnUi(Result(403, "", currentHost, "$siteLabel 已取消验证")) }
+                val wv = getSiteWebView(siteKey)
+                attachToOverlay(siteKey, false, siteLabel)
+                readyOrigins.remove(siteKey)
+                activeCancel = { finishOnUi(Result(403, "", currentHost, "$siteLabel 已取消验证"), false) }
 
                 wv.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, r: WebResourceRequest): Boolean {
@@ -197,11 +300,8 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
 
                     override fun onReceivedError(view: WebView, r: WebResourceRequest, error: WebResourceError) {
                         if (!r.isForMainFrame || !hostMatches(r.url.toString())) return
-                        if (error.errorCode != ERROR_HOST_LOOKUP && error.errorCode != ERROR_CONNECT) {
-                            lastNetError = "网络错误(${error.errorCode})"
-                        } else {
-                            lastNetError = "无法连接服务器(${error.errorCode})"
-                        }
+                        lastNetError = if (error.errorCode != ERROR_HOST_LOOKUP && error.errorCode != ERROR_CONNECT)
+                            "网络错误(${error.errorCode})" else "无法连接服务器(${error.errorCode})"
                     }
                 }
 
@@ -212,7 +312,7 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                         ||/^(just a moment|attention required|please wait|请稍候|稍等)/i.test(t));
                     var html=document.documentElement?document.documentElement.outerHTML:'';
                     var fast=!cf&&(/\.m3u8|eval\(function\(p,a,c,k,e,[dr]\)/i.test(html)
-                        ||document.querySelectorAll('a[href*="/videos/"],.thumbnail,.video-img-box,a[href*="/genres/"],a[href*="/categories/"]').length>=3);
+                        ||document.querySelectorAll('a[href*="/videos/"],.thumbnail,.video-img-box,a[href*="/genres/"],a[href*="/categories/"],a[href*="/models/"],a[href*="/actresses/"],a[href*="/makers/"]').length>=3);
                     return JSON.stringify({ready:document.readyState||'',title:t,cf:cf,fast:fast,len:html.length,url:href});
                 })()"""
 
@@ -223,11 +323,11 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                         val limit = if (visible) 90_000L else 18_000L
                         if (elapsed > limit) {
                             val msg = if (visible) "$siteLabel Cloudflare 验证超时" else if (lastNetError.isNotEmpty()) "$siteLabel $lastNetError" else "$siteLabel 加载超时"
-                            finishOnUi(Result(if (lastHttpError > 0) lastHttpError else 0, "", currentHost, msg))
+                            finishOnUi(Result(if (lastHttpError > 0) lastHttpError else 0, "", currentHost, msg), false)
                             return
                         }
                         if (lastNetError.isNotEmpty() && !visible && elapsed > 3000L) {
-                            finishOnUi(Result(0, "", currentHost, "$siteLabel $lastNetError"))
+                            finishOnUi(Result(0, "", currentHost, "$siteLabel $lastNetError"), false)
                             return
                         }
                         wv.evaluateJavascript(probeJs) { raw ->
@@ -248,7 +348,7 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                                 if (matched && cf) {
                                     if (cfSeenAt == 0L) cfSeenAt = System.currentTimeMillis()
                                     if (!visible && System.currentTimeMillis() - cfSeenAt >= 2500L) {
-                                        setOverlayVisible(true, siteLabel)
+                                        attachToOverlay(siteKey, true, siteLabel)
                                     }
                                 } else if (matched && pageStarted && !cf && len > 2000 &&
                                     (ready == "complete" || (fast && len > 4000) || (ready == "interactive" && finishedLoad))) {
@@ -262,7 +362,7 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
                                                 if (!cookie.isNullOrBlank()) JavFeed.saveCookie(currentHost, cookie)
                                                 JavFeed.updateUserAgent(wv.settings.userAgentString)
                                             }
-                                            finishOnUi(Result(200, html, currentHost))
+                                            finishOnUi(Result(200, html, currentHost), true)
                                         }
                                     }
                                     return@evaluateJavascript
@@ -279,7 +379,7 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
             }
 
             if (!latch.await(95, TimeUnit.SECONDS)) {
-                main.post { finishOnUi(Result(0, "", currentHost, "$siteLabel 请求超时")) }
+                main.post { finishOnUi(Result(0, "", currentHost, "$siteLabel 请求超时"), false) }
             }
             return out
         } finally {
@@ -300,14 +400,22 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
     fun destroy() {
         destroyed = true
         activeCancel?.invoke()
+        pendingFetches.clear()
         main.post {
-            browser?.let {
-                it.stopLoading()
-                (panel?.parent as? FrameLayout)?.removeView(panel)
-                it.destroy()
+            for (wv in siteViews.values) {
+                runCatching {
+                    wv.stopLoading()
+                    (wv.parent as? FrameLayout)?.removeView(wv)
+                    wv.destroy()
+                }
             }
-            browser = null
-            panel = null
+            siteViews.clear()
+            readyOrigins.clear()
+            overlay?.let { (it.parent as? FrameLayout)?.removeView(it) }
+            hiddenBin?.let { (it.parent as? FrameLayout)?.removeView(it) }
+            overlay = null
+            hiddenBin = null
+            webSlot = null
         }
     }
 }
