@@ -65,6 +65,7 @@ async function hydratePortalMeta(site,r,serial){
   if(Array.isArray(meta.tags)&&meta.tags.length&&!(raw.tags&&raw.tags.length))raw.tags=meta.tags;
   const updated=preserveVideoPeople({...currentItem,title:raw.title||currentItem.title,raw},currentItem,true);
   currentItem=updated;
+  window.pgoJavMetaCache?.put?.(updated.uid,{performers:updated.raw?.performers,publish_date:updated.raw?.publish_date,tags:updated.raw?.tags});
   $('#title').textContent=$('#miniName').textContent=updated.title;
   $('#meta').textContent=[updated.duration||raw.duration,Number.isFinite(raw.views)?formatViews(raw.views)+' 次播放':'',raw.publish_date,raw.quality].filter(Boolean).join(' · ');
   $('#facets').replaceChildren();

@@ -18,9 +18,50 @@ static class JavFeed {
  static readonly object cookieGate=new object();
  static readonly Dictionary<string,string> hostCookies=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  static readonly Dictionary<string,Tuple<DateTime,string,string>> detailCache=new Dictionary<string,Tuple<DateTime,string,string>>(StringComparer.OrdinalIgnoreCase);
+ static readonly Dictionary<string,Tuple<DateTime,List<Uri>>> sourceCache=new Dictionary<string,Tuple<DateTime,List<Uri>>>(StringComparer.OrdinalIgnoreCase);
  static readonly HashSet<string> coverHosts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
- static volatile string activeMissavHost="missav.ws";
+ static readonly string hostFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PGo","missav.host");
+ static volatile string activeMissavHost=LoadMissavHost();
  static volatile string browserUa="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+ static string LoadMissavHost(){
+  try{
+   if(File.Exists(hostFile)){
+    var saved=(File.ReadAllText(hostFile)??"").Trim().ToLowerInvariant();
+    if(saved.Length>0&&saved.Contains("missav")&&Regex.IsMatch(saved,@"\A[a-z0-9-]+(?:\.[a-z0-9-]+)+\z"))return saved;
+   }
+  }catch{}
+  return "missav.ws";
+ }
+ static void RememberMissavHost(string host){
+  if(String.IsNullOrWhiteSpace(host))return;
+  var h=host.Trim().ToLowerInvariant();
+  if(!Regex.IsMatch(h,@"\A[a-z0-9-]+(?:\.[a-z0-9-]+)+\z"))return;
+  if(!String.Equals(activeMissavHost,h,StringComparison.OrdinalIgnoreCase)){
+   activeMissavHost=h;
+   try{
+    Directory.CreateDirectory(Path.GetDirectoryName(hostFile));
+    File.WriteAllText(hostFile,h);
+   }catch{}
+  }
+ }
+ static void CacheSources(string site,string id,List<Uri> list){
+  if(list==null||list.Count==0)return;
+  lock(cookieGate){
+   if(sourceCache.Count>24)sourceCache.Clear();
+   sourceCache[site+":"+id]=Tuple.Create(DateTime.UtcNow.AddMinutes(5),new List<Uri>(list));
+  }
+ }
+ static List<Uri> CachedSources(string site,string id){
+  lock(cookieGate){
+   Tuple<DateTime,List<Uri>> hit;
+   if(sourceCache.TryGetValue(site+":"+id,out hit)){
+    if(hit.Item1>DateTime.UtcNow)return new List<Uri>(hit.Item2);
+    sourceCache.Remove(site+":"+id);
+   }
+  }
+  return null;
+ }
 
  static void CacheDetail(string site,string id,string html,string host){
   lock(cookieGate){
@@ -130,6 +171,7 @@ static class JavFeed {
   switch(kind){
    case "home":case "newest":return "/cn/new"+(n>1?"?page="+n:"");
    case "hot":return "/cn/weekly-hot"+(n>1?"?page="+n:"");
+   case "filter":return (value=="chinese-subtitle"||value=="uncensored-leak")?"/cn/"+value+(n>1?"?page="+n:""):null;
    case "categories":return "/cn/genres";
    case "actresses":return "/cn/actresses"+(n>1?"?page="+n:"");
    case "makers":return "/cn/makers"+(n>1?"?page="+n:"");
@@ -223,7 +265,11 @@ static class JavFeed {
     if(LooksLikeCloudflare(code,html))return Json(new {error="Jable 触发 Cloudflare 验证（HTTP "+(int)code+"），请重试并在弹窗中完成验证"});
     if(code!=HttpStatusCode.OK)return Json(new {error="Jable HTTP "+(int)code});
     RegisterCoverHosts(html);
-    if(kind=="detail"&&ValidId("jable",value))CacheDetail("jable",value,html,finalUri.Host);
+    if(kind=="detail"&&ValidId("jable",value)){
+     CacheDetail("jable",value,html,finalUri.Host);
+     var list=ExtractM3u8("jable",html);
+     if(list.Count>0)CacheSources("jable",value,list);
+    }
     return Json(new {site="jable",html,host=finalUri.Host});
    }
    string mKind=args["kind"],mVal=(args["value"]??"").Trim();
@@ -245,9 +291,18 @@ static class JavFeed {
      }
      if(LooksLikeCloudflare(code,html)){lastError="MissAV ("+host+") 触发 Cloudflare 验证（HTTP "+(int)code+"）";continue;}
      if(code!=HttpStatusCode.OK){lastError="MissAV ("+host+") HTTP "+(int)code;continue;}
-     activeMissavHost=finalUri.Host;
+     RememberMissavHost(finalUri.Host);
      RegisterCoverHosts(html);
-     if(mKind=="detail"&&ValidId("missav",mVal))CacheDetail("missav",mVal,html,finalUri.Host);
+     if(mKind=="detail"&&ValidId("missav",mVal)){
+      CacheDetail("missav",mVal,html,finalUri.Host);
+      var unpacked=UnpackPacker(html);
+      var list=ExtractM3u8("missav",unpacked);
+      if(list.Count==0)list=ExtractM3u8("missav",html);
+      if(list.Count>0){
+       list.Sort((x,y)=>(y.AbsolutePath.EndsWith("playlist.m3u8",StringComparison.OrdinalIgnoreCase)?1:0)-(x.AbsolutePath.EndsWith("playlist.m3u8",StringComparison.OrdinalIgnoreCase)?1:0));
+       CacheSources("missav",mVal,list);
+      }
+     }
      return Json(new {site="missav",html,host=finalUri.Host});
     }catch(WebException ex){
      lastError="MissAV ("+host+") "+ex.Status;
@@ -298,6 +353,8 @@ static class JavFeed {
  }
  internal static List<Uri> ResolvePlaylists(string site,string id,CancellationToken stop){
   if(!ValidId(site,id))throw new InvalidDataException();
+  var hit=CachedSources(site,id);
+  if(hit!=null&&hit.Count>0)return hit;
   if(site=="jable"){
    HttpStatusCode code;Uri finalUri;string err;
    string html=FetchHtml(new Uri("https://jable.tv/videos/"+id+"/"),"https://jable.tv/","Jable",out code,out finalUri,out err,stop);
@@ -306,6 +363,7 @@ static class JavFeed {
    CacheDetail("jable",id,html,finalUri.Host);
    var list=ExtractM3u8("jable",html);
    if(list.Count==0)throw new InvalidDataException();
+   CacheSources("jable",id,list);
    return list;
   }
   if(site=="missav"){
@@ -316,7 +374,7 @@ static class JavFeed {
      string html=FetchHtml(new Uri("https://"+host+"/cn/"+id),"https://"+host+"/","MissAV",out code,out finalUri,out err,stop);
      if(!String.IsNullOrEmpty(err)&&err.Contains("取消"))throw new InvalidDataException();
      if(!String.IsNullOrEmpty(err)||code!=HttpStatusCode.OK||LooksLikeCloudflare(code,html))continue;
-     activeMissavHost=finalUri.Host;
+     RememberMissavHost(finalUri.Host);
      RegisterCoverHosts(html);
      CacheDetail("missav",id,html,finalUri.Host);
      var unpacked=UnpackPacker(html);
@@ -325,6 +383,7 @@ static class JavFeed {
      if(list.Count>0){
       list.Sort((x,y)=>(y.AbsolutePath.EndsWith("playlist.m3u8",StringComparison.OrdinalIgnoreCase)?1:0)-
        (x.AbsolutePath.EndsWith("playlist.m3u8",StringComparison.OrdinalIgnoreCase)?1:0));
+      CacheSources("missav",id,list);
       return list;
      }
     }catch(WebException){}

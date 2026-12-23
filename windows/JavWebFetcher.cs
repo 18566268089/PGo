@@ -89,10 +89,10 @@ static class JavWebFetcher {
   readonly IntPtr loaderProc;
   readonly ManualResetEventSlim initSignal;
   readonly JavaScriptSerializer serializer=new JavaScriptSerializer{MaxJsonLength=26*1024*1024};
-  readonly Panel topBar=new Panel{Dock=DockStyle.Top,Height=42,BackColor=Color.FromArgb(24,26,33)};
-  readonly Label hintLabel=new Label{Dock=DockStyle.Fill,ForeColor=Color.White,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(12,0,8,0),Text="Cloudflare 验证"};
-  readonly Button reloadBtn=new Button{Dock=DockStyle.Right,Width=68,Text="刷新",FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(45,49,62)};
-  readonly Button cancelBtn=new Button{Dock=DockStyle.Right,Width=68,Text="取消",FlatStyle=FlatStyle.Flat,ForeColor=Color.White,BackColor=Color.FromArgb(62,38,44)};
+  readonly Panel topBar=new Panel{Dock=DockStyle.Top,Height=48,BackColor=Color.FromArgb(20,22,30),Padding=new Padding(14,8,12,8)};
+  readonly Label hintLabel=new Label{Dock=DockStyle.Fill,ForeColor=Color.FromArgb(245,247,252),Font=new Font("Segoe UI",9.5f,FontStyle.Bold),TextAlign=ContentAlignment.MiddleLeft,Text="● Cloudflare 安全验证"};
+  readonly Button reloadBtn=new Button{Dock=DockStyle.Right,Width=72,Text="刷新",FlatStyle=FlatStyle.Flat,Font=new Font("Segoe UI",9f),ForeColor=Color.FromArgb(232,236,245),BackColor=Color.FromArgb(34,38,50),Cursor=Cursors.Hand};
+  readonly Button cancelBtn=new Button{Dock=DockStyle.Right,Width=72,Text="取消",FlatStyle=FlatStyle.Flat,Font=new Font("Segoe UI",9f),ForeColor=Color.FromArgb(255,146,132),BackColor=Color.FromArgb(46,28,34),Cursor=Cursors.Hand};
   readonly System.Windows.Forms.Timer pollTimer=new System.Windows.Forms.Timer{Interval=380};
   IntPtr controller,view;
   internal volatile bool WebReady;

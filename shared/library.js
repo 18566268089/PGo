@@ -220,6 +220,46 @@ function videoDedupKey(item){
  if(key.startsWith('jable:'))return 'jable:'+key.slice(6).replace(/(\d)-(?:c|u|ch|cn|uncensored|chinese-subtitle)$/i,'$1');
  return key;
 }
+if(typeof window!=='undefined'){
+ window.pgoJavMetaCache=(()=>{
+  const KEY='pgo_jav_meta_v1',MAX=600;
+  let store=null;
+  function load(){
+   if(store)return store;
+   store={};
+   try{
+    const raw=window.localStorage?.getItem(KEY);
+    if(raw){const parsed=JSON.parse(raw);if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))store=parsed}
+   }catch{}
+   return store;
+  }
+  function save(){
+   try{
+    const keys=Object.keys(store||{});
+    if(keys.length>MAX)for(const k of keys.slice(0,keys.length-MAX))delete store[k];
+    window.localStorage?.setItem(KEY,JSON.stringify(store));
+   }catch{}
+  }
+  return {
+   get(uid){
+    if(!uid||typeof prefs!=='undefined'&&prefs?.private)return null;
+    const hit=load()[uid];
+    return hit&&typeof hit==='object'?hit:null;
+   },
+   put(uid,meta){
+    if(!uid||!meta||typeof prefs!=='undefined'&&prefs?.private)return;
+    const p=Array.isArray(meta.performers)?meta.performers.slice(0,8).map(f=>({site:f.site,role:f.role||'performer',profile:f.profile,url:f.url,value:f.value})).filter(f=>f.profile&&f.value):[];
+    const d=typeof meta.publish_date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(meta.publish_date)?meta.publish_date.slice(0,10):'';
+    const t=Array.isArray(meta.tags)?meta.tags.filter(x=>typeof x==='string'&&x.trim()).slice(0,12):[];
+    if(!p.length&&!d&&!t.length)return;
+    const map=load();
+    delete map[uid];
+    map[uid]={...(p.length?{p}:{}),...(d?{d}:{}),...(t.length?{t}:{})};
+    save();
+   }
+  };
+ })();
+}
 function preserveVideoPeople(item,previous,merging=false){
  // A link, sparse listing or older backup can omit previously verified
  // metadata for this same video. Keep the adapter's own field shapes.

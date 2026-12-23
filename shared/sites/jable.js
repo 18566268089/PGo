@@ -51,10 +51,13 @@ function createJableSite(){
     const duration=String(row.duration||'').slice(0,30);
     const views=Number.isFinite(row.views)?row.views:undefined;
     const raw={...ref,title,url:ref.page,thumb,duration,views};
-    if(typeof row.publish_date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(row.publish_date))raw.publish_date=row.publish_date.slice(0,10);
-    if(Array.isArray(row.tags)&&row.tags.length)raw.tags=row.tags.slice(0,24);
+    const cached=typeof window!=='undefined'?window.pgoJavMetaCache?.get?.(ref.uid):null;
+    const pubDate=row.publish_date||cached?.d;
+    if(typeof pubDate==='string'&&/^\d{4}-\d{2}-\d{2}/.test(pubDate))raw.publish_date=pubDate.slice(0,10);
+    const rowTags=Array.isArray(row.tags)&&row.tags.length?row.tags:cached?.t;
+    if(Array.isArray(rowTags)&&rowTags.length)raw.tags=rowTags.slice(0,24);
     if(Array.isArray(row.categories)&&row.categories.length)raw.categories=row.categories.slice(0,12);
-    const cast=performers(row);
+    const cast=performers(row.performers?.length?row:{performers:cached?.p});
     if(cast.length)raw.performers=cast;
     items.push({...raw,raw,covers});
    }catch{}
@@ -262,7 +265,7 @@ function createJableSite(){
   return parseVideoMeta(data.html);
  }
  return Object.freeze({id,base,displayName:'Jable',shortName:'JB',hotTags:[],
-  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:false,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
+  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:true,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
   route,normalize,coverSources,searchUrl,videoKey:text=>route(text).siteId,
   getHome:list,search:list,getCategories:signal=>list({kind:'categories'},signal),
   categorySlug:label=>categoryRoutes.get(label.toLowerCase()),

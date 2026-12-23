@@ -203,26 +203,41 @@ function panel(id){
  const id=destinations[i];
  dock.append(button(label,i<2?click(id):()=>panel(id),['discover','browse','following','people'][i]));
 });
-const tabButtons=['为你推荐','推荐','热门','最新'].map((s,i)=>button(s,()=>{
- input.value='';
- const order=['weekly','featured','weekly','newest'][i];
- if(!window.pgoCustomTabs?.active()&&(i===0||sites.get().capabilities.localRanking)&&section===(i===0?'forYou':'discover')&&!query&&!activeFilter&&sort.value===order)return refreshCurrentList();
- if(i===0)load('',1,order,null,true);
- else portal.openOrdinaryHome(order);
-}));
+const tabKeys=['forYou','featured','weekly','newest'];
+const tabButtons=['为你推荐','推荐','热门','最新'].map((s,i)=>{
+ const b=button(s,()=>{
+  input.value='';
+  const order=['weekly','featured','weekly','newest'][i];
+  if(!window.pgoCustomTabs?.active()&&(i===0||sites.get().capabilities.localRanking)&&section===(i===0?'forYou':'discover')&&!query&&!activeFilter&&sort.value===order)return refreshCurrentList();
+  if(i===0)load('',1,order,null,true);
+  else portal.openOrdinaryHome(order);
+ });
+ b.dataset.builtin=tabKeys[i];
+ return b;
+});
+const tabByKey=Object.fromEntries(tabKeys.map((k,i)=>[k,tabButtons[i]]));
 const xvWeb=button('官网',()=>xvBrowse('home'));xvWeb.hidden=true;
 const tabAddBtn=button('',()=>window.pgoCustomTabs?.manage());
 tabAddBtn.id='mobileTabAdd';tabAddBtn.setAttribute('aria-label','添加或管理自定义标签');
 tabAddBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
 const customTabBtns=[];
 function syncMobileCustomTabs(){
+ const order=window.pgoCustomTabs?.builtinOrder?.()||tabKeys;
+ const hiddenSet=new Set(window.pgoCustomTabs?.builtinHidden?.()||[]);
+ for(const k of order){
+  const btn=tabByKey[k];
+  if(!btn)continue;
+  btn.hidden=(k==='forYou'?!sites.get().capabilities.personalized:false)||hiddenSet.has(k);
+  xvWeb.before(btn);
+ }
  for(const b of customTabBtns)b.remove();
  customTabBtns.length=0;
  const cur=window.pgoCustomTabs?.active()||'';
- for(const name of window.pgoCustomTabs?.list()||[]){
-  const b=button(name,()=>window.pgoCustomTabs.open(name));
-  b.className='customTabBtn';
-  b.classList.toggle('chosen',cur===name);
+ for(const entry of window.pgoCustomTabs?.list()||[]){
+  const text=entry.type==='person'?'★ '+entry.label:entry.label;
+  const b=button(text,()=>window.pgoCustomTabs.open(entry.id));
+  b.className='customTabBtn'+(entry.type==='person'?' isPersonTab':'');
+  b.classList.toggle('chosen',cur===entry.id);
   tabAddBtn.before(b);
   customTabBtns.push(b);
  }
@@ -449,7 +464,7 @@ dock.addEventListener('click',()=>{feedOrigin=null});
 function sync(){
  const suspended=!!window.pgoVideo?.isSuspended?.();
  const watch=playing&&!mini&&!suspended,own=['mine','following'].includes(section),catalogOpen=!$('#library').hidden&&!watch;
- const home=['discover','forYou'].includes(section)&&!query&&!activeFilter;
+ const home=(['discover','forYou'].includes(section)||activeFilter?.kind==='filter')&&!query&&(!activeFilter||activeFilter.kind==='filter');
  const personal=['queue','favorites','recent'].includes(section);
  if(!watch&&!catalogOpen&&!own&&!home&&!personal){
   if(wasCatalogOpen)feedOrigin={type:'library',tab:wasCategory,y:lastOriginY};
@@ -517,7 +532,7 @@ function sync(){
  categoryTabs.children[2].hidden=siteFollows.supported()?prefs.private:!sites.get().capabilities.profiles;
  followAddBtn.hidden||=prefs.private||(!sites.get().capabilities.profiles&&!siteFollows.supported());
  const curTopic=window.pgoCustomTabs?.active()||'';
- tabButtons.forEach((b,i)=>b.classList.toggle('chosen',!curTopic&&i===(personalized?0:sort.value==='newest'?3:sort.value==='featured'?1:2)));
+ tabButtons.forEach((b,i)=>b.classList.toggle('chosen',!curTopic&&activeFilter?.kind!=='filter'&&i===(personalized?0:sort.value==='newest'?3:sort.value==='featured'?1:2)));
  syncMobileCustomTabs();
  if(profileFeed){
   const isUp=activeFilter?.tab==='uploads';

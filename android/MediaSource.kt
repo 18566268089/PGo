@@ -25,7 +25,7 @@ class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
             try{
                 c.instanceFollowRedirects=false
                 c.connectTimeout=10000;c.readTimeout=15000
-                c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
+                c.setRequestProperty("User-Agent",if(site=="jable"||site=="missav")JavFeed.userAgent() else "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36")
                 if(!gzip||offset>0)c.setRequestProperty("Accept-Encoding","identity")
                 c.setRequestProperty("Referer",page)
                 if(offset>0){
@@ -59,7 +59,8 @@ class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
     private val hls=Hls { u->read(u,gzip=true){c->
         val lines=body(c).removePrefix("\uFEFF").trim().lines().map{it.trim()}.filter{it.isNotEmpty()}
         require(lines.firstOrNull()=="#EXTM3U"){"播放列表无效"}
-        require(lines.none{it.startsWith("#EXT-X-KEY:")&&it.substringAfter(":").split(",").none{field->field=="METHOD=NONE"}||it.startsWith("#EXT-X-SESSION-KEY")}){"不支持加密视频"}
+        val allowAes=site=="jable"||site=="missav"
+        require(lines.none{it.startsWith("#EXT-X-KEY:")&&it.substringAfter(":").split(",").none{field->field=="METHOD=NONE"||(allowAes&&field=="METHOD=AES-128")}||it.startsWith("#EXT-X-SESSION-KEY")}){"不支持加密视频"}
         require(lines.none{it.startsWith("#EXT-X-BYTERANGE")||it.startsWith("#EXT-X-I-FRAMES-ONLY")}){"不支持此分片格式"}
         Manifest(c.url,lines)
     }}
@@ -98,6 +99,12 @@ class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
         return choices.minByOrNull{if(it.height>0)it.height else Int.MAX_VALUE}?:choices.first()
     }
     fun sources():List<Source>{
+        if(site=="jable"||site=="missav"){
+            report("正在解析视频流…")
+            val list=JavFeed.resolveSources(site,id)
+            checkActive()
+            return hls.choices(list)
+        }
         require(MediaPolicy.native(site,id))
         report("正在读取可用清晰度…")
         val list=mutableListOf<Source>()
@@ -213,10 +220,21 @@ class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
         }finally{video.release();audio?.release()}
         return output
     }
+    private fun decryptAes128(raw:ByteArray,keyBytes:ByteArray,seg:HlsSegment):ByteArray{
+        val iv=seg.iv?:ByteArray(16).also{arr->
+            var v=seg.sequence
+            for(k in 15 downTo 8){arr[k]=(v and 0xFFL).toByte();v=v ushr 8}
+        }
+        val cipher=javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE,javax.crypto.spec.SecretKeySpec(keyBytes,"AES"),javax.crypto.spec.IvParameterSpec(iv))
+        return cipher.doFinal(raw)
+    }
     private fun fetchTrack(url:URL,part:File,state:File,prefix:String,base:Int,span:Int,label:String){
         val previous=if(state.exists())state.readText() else ""
-        val segments=hls.segments(url)
+        val segItems=hls.segmentItems(url)
+        val segments=segItems.map{it.url}
         require(segments.all(::allowed)){"分片来源无效"}
+        val keyCache=java.util.concurrent.ConcurrentHashMap<String,ByteArray>()
         val fingerprint=java.security.MessageDigest.getInstance("SHA-256")
         for(segment in segments)fingerprint.update((segment.host+segment.path+"\n").toByteArray())
         val key=prefix+segments.size+":"+java.util.Base64.getEncoder().encodeToString(fingerprint.digest())+":"
@@ -233,9 +251,19 @@ class Transfer(val id:String,val site:String="ph",val report:(String)->Unit){
                     val end=minOf(segments.size,i+3)
                     val futures=(i until end).map{idx->
                         pool.submit<ByteArray>{
+                            val seg=segItems[idx]
                             val buf=ByteArrayOutputStream()
-                            read(segments[idx]){c->copy(c,buf){}}
-                            buf.toByteArray()
+                            read(seg.url){c->copy(c,buf){}}
+                            val raw=buf.toByteArray()
+                            val ku=seg.keyUrl
+                            if(ku!=null){
+                                val kb=keyCache.computeIfAbsent(ku.toString()){
+                                    val kbuf=ByteArrayOutputStream()
+                                    read(ku){c->copy(c,kbuf){}}
+                                    kbuf.toByteArray().also{require(it.size==16){"无效的 AES 密钥"}}
+                                }
+                                decryptAes128(raw,kb,seg)
+                            }else raw
                         }
                     }
                     for((offset,f) in futures.withIndex()){

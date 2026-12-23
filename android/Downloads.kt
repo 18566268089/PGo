@@ -38,12 +38,13 @@ object Downloads {
     @Volatile var working=false
     private val executor=Executors.newFixedThreadPool(3)
     private var currentService:DownloadService?=null
-    private fun supports(site:String,id:String)=MediaPolicy.native(site,id)||YtTransfer.supports(site,id)
+    private fun supports(site:String,id:String)=MediaPolicy.native(site,id)||((site=="jable"||site=="missav")&&JavFeed.validId(site,id))||YtTransfer.supports(site,id)
     private fun enabled(job:JSONObject)=job.optString("site") in enabledSites
     private fun makeTransfer(c:Context,job:JSONObject,report:(String)->Unit):JobTransfer{
         val site=job.getString("site")
         val id=job.getString("id")
         return if(MediaPolicy.native(site,id))PhTransfer(id,report)
+               else if(site=="jable"||site=="missav")JavTransfer(site,id,report)
                else YtTransfer(c.applicationContext,site,id,report)
     }
     private fun validToken(value:String)=runCatching{UUID.fromString(value).toString()==value}.getOrDefault(false)
@@ -94,7 +95,7 @@ object Downloads {
         transfer=null;active=null;probing=false
     }
     private fun updateSites(value:String){
-        val next=value.split(',').filter{it=="ph"||it=="eporner"||it=="xv"}.toSet()
+        val next=value.split(',').filter{it=="ph"||it=="eporner"||it=="xv"||it=="jable"||it=="missav"}.toSet()
         if(next==enabledSites)return
         enabledSites=next
         if(active?.let{!enabled(it)}==true){cancelProbe();message="来源已停用，检测已停止"}
@@ -163,7 +164,7 @@ object Downloads {
                 val site=if(a.has("site"))a.optString("site") else "ph"
                 if(!supports(site,id))return failure("来源或视频编号不支持下载")
                 if(site !in enabledSites)return failure("来源已停用")
-                if(site!="ph"&&!ytDlp)return failure("当前设备无法使用 yt-dlp 下载引擎")
+                if(site!="ph"&&site!="jable"&&site!="missav"&&!ytDlp)return failure("当前设备无法使用 yt-dlp 下载引擎")
                 val limit=a.optString("quality","best")
                 if(!validLimit(limit))return failure("视频编号或清晰度无效")
                 val job=JSONObject().put("site",site).put("id",id).put("limit",limit).put("token",UUID.randomUUID().toString())

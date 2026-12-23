@@ -435,13 +435,15 @@ window.pgoRecs=(()=>{
   clearTimeout(saveSeenTimer);
   saveSeenTimer=setTimeout(()=>{if(typeof persist==='function')persist()},1500);
  }
- async function batch({order,n,personal,topic='',q,period='',action,previous,signal,trace=[]}){
+ async function batch({order,n,personal,topic='',personTab=null,q,period='',action,previous,signal,trace=[]}){
   const live=sites.capture(),site=sites.get(),local=!!site.capabilities?.localRanking;
   const jav=site.id==='jable'||site.id==='missav';
   const topicTerm=typeof topic==='string'?topic.trim():'';
+  const pinnedPerson=personTab&&personTab.profile&&(personTab.site||site.id)===site.id?personTab:null;
+  const customMode=!!(topicTerm||pinnedPerson);
   const wasRecording=recording,wasPrivate=prefs.private;
-  const key=JSON.stringify([site.id,topicTerm?'topic:'+topicTerm.toLowerCase():personal?'personal':order,prefs.mode,prefs.hideMM,prefs.hideFF,prefs.private,local?'':period,(personal||!!topicTerm)&&recording]);
-  if(signal.aborted||personal&&!topicTerm&&wasPrivate)throw new DOMException('已取消','AbortError');
+  const key=JSON.stringify([site.id,pinnedPerson?'person:'+pinnedPerson.profile:topicTerm?'topic:'+topicTerm.toLowerCase():personal?'personal':order,prefs.mode,prefs.hideMM,prefs.hideFF,prefs.private,local?'':period,(personal||customMode)&&recording]);
+  if(signal.aborted||personal&&!customMode&&wasPrivate)throw new DOMException('已取消','AbortError');
   let state=sessions.get(key);
   if(!state){
    if(sessions.size>=12)sessions.delete(sessions.keys().next().value);
@@ -453,15 +455,15 @@ window.pgoRecs=(()=>{
   const current=()=>live()&&!signal.aborted&&sessions.get(key)===state&&state.cursor===start&&prefs.private===wasPrivate&&
    (!personal||wasRecording===recording)&&(typeof sites.allowed!=='function'||sites.allowed(site.id));
   const blocked=new Set(state.history.flat());
-  const blockedKeys=wasPrivate||topicTerm?new Set():personal?new Set(seenRecs):priorSeen;
+  const blockedKeys=wasPrivate||customMode?new Set():personal?new Set(seenRecs):priorSeen;
   for(const i of previous?.all||[]){blocked.add(keyOf(i.page));blocked.add(dedupOf(i))}
   if(!wasPrivate)for(const id of mutedIds)blocked.add(id);
-  const ctx=personal&&!topicTerm?interests():null;
+  const ctx=personal&&!customMode?interests():null;
   let error,limited=false,received=false,advance=1,requests=0,filtered=0;
   const seenFallback=[],categoryKeywords=new Set();
   const deadline=Date.now()+(jav?90000:24000);
   async function fetchGroup(job){
-   if(!personal&&!topicTerm)return readGroup(job,signal);
+   if(!personal&&!customMode)return readGroup(job,signal);
    const ctrl=new AbortController(),abort=()=>ctrl.abort();
    if(!current()||limited||Date.now()>=deadline)return {...job,items:[]};
    personalRequests.add(ctrl);
@@ -496,7 +498,7 @@ window.pgoRecs=(()=>{
      if(!item?.page||!sites.belongs(item)||site.removed?.has(item.siteId))continue;
      if(job.accept&&!job.accept(item)||job.author&&!job.ref&&!matches(item.raw,job.author))continue;
      const id=keyOf(item.page),dk=dedupOf(item);
-     if(unique.has(id)||unique.has(dk)||blocked.has(id)||blocked.has(dk)||(!topicTerm&&ctx?.seen.has(id))){filtered++;continue}
+     if(unique.has(id)||unique.has(dk)||blocked.has(id)||blocked.has(dk)||(!customMode&&ctx?.seen.has(id))){filtered++;continue}
      unique.add(id);unique.add(dk);
      // Keep the ranked page intact. Duration, date and HD can change without a new request.
      if(hiddenByPreference(item.raw)||isBlocked(item))continue;
@@ -511,7 +513,33 @@ window.pgoRecs=(()=>{
   }
   let items=[];
   const p=period?{period}:{};
-  if(topicTerm){
+  if(pinnedPerson){
+   const pg=1+start%999;
+   const reason=(pinnedPerson.label||'关注')+' · '+pinnedPerson.value;
+   let group={items:[],reason};
+   if(site.id==='ph'){
+    group=await fetchGroup({ref:pinnedPerson,args:{site:site.id,page:pg},reason,quota:size});
+   }else if(site.id==='eporner'&&pinnedPerson.role==='performer'&&typeof site.performerPage==='function'){
+    try{
+     requests++;
+     const res=await site.performerPage(pinnedPerson,pg,signal,trace);
+     if(current()&&!signal.aborted){received=true;group.items=(res.items||[]).filter(i=>!blocked.has(keyOf(i.page))&&!blocked.has(dedupOf(i))&&!hiddenByPreference(i.raw)&&!isBlocked(i))}
+    }catch(e){error=e}
+   }else{
+    group=await fetchGroup({publisher:pinnedPerson,args:{site:site.id,page:pg},reason,quota:size});
+   }
+   if(!current())throw new DOMException('已取消','AbortError');
+   const seenDk=new Set();
+   items=[];
+   for(const it of group.items){
+    const dk=dedupOf(it);
+    if(seenDk.has(dk))continue;
+    seenDk.add(dk);
+    items.push({...it,reason});
+    if(items.length>=size)break;
+   }
+   trace.push('钉选主页「'+pinnedPerson.value+'」· 出选 '+items.length+' 条');
+  }else if(topicTerm){
    const slug=['xv','jable','missav'].includes(site.id)&&site.categorySlug?.(topicTerm);
    const phTag=site.id==='ph'&&/^[a-z0-9][a-z0-9 _-]{0,40}$/i.test(topicTerm);
    const topicSort=site.id==='eporner'||jav?'newest':'relevance';
@@ -579,8 +607,8 @@ window.pgoRecs=(()=>{
   }
   const freshKeys=[...new Set(items.flatMap(i=>[keyOf(i.page),dedupOf(i)]))];
   state.history.push(freshKeys);if(state.history.length>12)state.history.shift();
-  if(!topicTerm)rememberShown(typeof hiddenByAdvancedFilter==='function'?items.filter(i=>!hiddenByAdvancedFilter(i)):items);
-  const result={all:items,batch:true,personal,topic:topicTerm||'',n,order,hasMore:true,fallback:trace.includes('切换至最新发布')};
+  if(!customMode)rememberShown(typeof hiddenByAdvancedFilter==='function'?items.filter(i=>!hiddenByAdvancedFilter(i)):items);
+  const result={all:items,batch:true,personal,topic:topicTerm||'',personId:pinnedPerson?.profile||'',n,order,hasMore:true,fallback:trace.includes('切换至最新发布')};
   if(categoryKeywords.size)result.categoryKeywords=[...categoryKeywords];
   if(action==='refresh'||action==='open')for(const k of state.pages.keys())if(k>n)state.pages.delete(k);
   state.pages.set(n,result);

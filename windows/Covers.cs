@@ -36,7 +36,7 @@ static class Covers {
    req.Accept="image/webp,image/jpeg,image/png,image/*;q=0.8";
    req.Referer=referer;
    bool jav=referer=="https://jable.tv/"||referer=="https://missav.ws/";
-   req.UserAgent=jav?JavFeed.UserAgent():"PGo/0.60.5";
+   req.UserAgent=jav?JavFeed.UserAgent():"PGo/0.61.0";
    if(jav){string ck=JavFeed.CookieFor(url);if(!String.IsNullOrEmpty(ck))req.Headers["Cookie"]=ck;}
    using(var res=(HttpWebResponse)req.GetResponse()){
     if((int)res.StatusCode>=300&&(int)res.StatusCode<400){

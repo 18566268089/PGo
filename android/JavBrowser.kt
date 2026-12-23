@@ -65,33 +65,68 @@ internal class JavBrowser(private val activity: Activity, private val host: Fram
             isClickable = true
             isFocusable = true
         }
+        val dp = activity.resources.displayMetrics.density
+        fun px(n: Int) = (n * dp).toInt()
+        fun pillBg(fill: Int, stroke: Int) = android.graphics.drawable.GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = px(18).toFloat()
+            setStroke(px(1), stroke)
+        }
         val bar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.rgb(24, 26, 33))
-            setPadding(24, 14, 16, 14)
+            setBackgroundColor(Color.rgb(20, 22, 30))
+            setPadding(px(14), px(12), px(12), px(12))
+            setOnApplyWindowInsetsListener { v, insets ->
+                val top = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
+                } else {
+                    @Suppress("DEPRECATION") insets.systemWindowInsetTop
+                }
+                v.setPadding(px(14), maxOf(px(12), top + px(8)), px(12), px(12))
+                insets
+            }
+        }
+        val dot = View(activity).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.rgb(255, 173, 89))
+            }
         }
         val label = TextView(activity).apply {
             setTextColor(Color.WHITE)
-            textSize = 13f
+            textSize = 13.5f
+            setTypeface(null, android.graphics.Typeface.BOLD)
             text = "正在验证访问…"
+            setPadding(px(8), 0, px(8), 0)
         }
-        val reloadBtn = Button(activity).apply {
+        val reloadBtn = TextView(activity).apply {
             text = "刷新"
-            isAllCaps = false
+            setTextColor(Color.rgb(232, 236, 245))
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            background = pillBg(Color.rgb(34, 38, 50), Color.rgb(58, 63, 82))
+            setPadding(px(14), px(7), px(14), px(7))
             setOnClickListener { siteViews[activeSite]?.reload() }
         }
-        val cancelBtn = Button(activity).apply {
+        val cancelBtn = TextView(activity).apply {
             text = "取消"
-            isAllCaps = false
+            setTextColor(Color.rgb(255, 146, 132))
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            background = pillBg(Color.rgb(46, 28, 34), Color.rgb(92, 48, 56))
+            setPadding(px(14), px(7), px(14), px(7))
             setOnClickListener { activeCancel?.invoke() }
         }
+        bar.addView(dot, LinearLayout.LayoutParams(px(8), px(8)))
         bar.addView(label, LinearLayout.LayoutParams(0, LP.WRAP_CONTENT, 1f))
-        bar.addView(reloadBtn, LinearLayout.LayoutParams(LP.WRAP_CONTENT, LP.WRAP_CONTENT))
+        bar.addView(reloadBtn, LinearLayout.LayoutParams(LP.WRAP_CONTENT, LP.WRAP_CONTENT).apply { marginEnd = px(8) })
         bar.addView(cancelBtn, LinearLayout.LayoutParams(LP.WRAP_CONTENT, LP.WRAP_CONTENT))
+        val divider = View(activity).apply { setBackgroundColor(Color.rgb(38, 41, 54)) }
 
         val slot = FrameLayout(activity).apply { setBackgroundColor(Color.rgb(16, 17, 21)) }
         root.addView(bar, LinearLayout.LayoutParams(LP.MATCH_PARENT, LP.WRAP_CONTENT))
+        root.addView(divider, LinearLayout.LayoutParams(LP.MATCH_PARENT, px(1)))
         root.addView(slot, LinearLayout.LayoutParams(LP.MATCH_PARENT, 0, 1f))
         host.addView(root, FrameLayout.LayoutParams(LP.MATCH_PARENT, LP.MATCH_PARENT))
 

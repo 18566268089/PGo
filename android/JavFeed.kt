@@ -12,12 +12,42 @@ import javax.net.ssl.HttpsURLConnection
 internal object JavFeed {
     private val missavHosts = listOf("missav.ws", "missav.ai", "missav123.com", "missav.com")
     @Volatile private var activeMissavHost = "missav.ws"
+    @Volatile private var prefs: android.content.SharedPreferences? = null
     @Volatile private var browser: JavBrowser? = null
     @Volatile private var ua = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private val cookies = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val detailCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Pair<String, String>>>()
+    private val sourceCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Source>>>()
     private val coverHosts = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
     private val coverImgRx = Regex("""https://([a-z0-9-]+(?:\.[a-z0-9-]+)+)/[^\s'"<>]+\.(?:jpe?g|webp|png|avif)(?:\?[^\s'"<>]*)?""", RegexOption.IGNORE_CASE)
+
+    fun init(context: android.content.Context) {
+        val sp = context.applicationContext.getSharedPreferences("pgo_jav_prefs", android.content.Context.MODE_PRIVATE)
+        prefs = sp
+        val saved = sp.getString("missav_host", "")?.trim()?.lowercase().orEmpty()
+        if (saved.isNotEmpty() && hostPattern.matches(saved) && saved.contains("missav")) activeMissavHost = saved
+    }
+    private fun rememberMissavHost(host: String) {
+        val h = host.trim().lowercase()
+        if (h.isEmpty() || !hostPattern.matches(h)) return
+        if (activeMissavHost != h) {
+            activeMissavHost = h
+            runCatching { prefs?.edit()?.putString("missav_host", h)?.apply() }
+        }
+    }
+    private fun cacheSources(site: String, id: String, list: List<Source>) {
+        if (list.isEmpty()) return
+        if (sourceCache.size > 24) sourceCache.clear()
+        sourceCache["$site:$id"] = System.currentTimeMillis() to list
+    }
+    private fun cachedSources(site: String, id: String): List<Source>? {
+        val hit = sourceCache["$site:$id"] ?: return null
+        if (System.currentTimeMillis() - hit.first > 5 * 60_000L) {
+            sourceCache.remove("$site:$id")
+            return null
+        }
+        return hit.second
+    }
 
     private fun cacheDetail(site: String, id: String, html: String, host: String) {
         if (detailCache.size > 24) detailCache.clear()
@@ -124,6 +154,10 @@ internal object JavFeed {
         return when (kind) {
             "home", "newest" -> "/cn/new$p"
             "hot" -> "/cn/weekly-hot$p"
+            "filter" -> {
+                require(value in listOf("chinese-subtitle", "uncensored-leak"))
+                "/cn/$value$p"
+            }
             "categories" -> "/cn/genres"
             "actresses" -> "/cn/actresses$p"
             "makers" -> "/cn/makers$p"
@@ -232,7 +266,11 @@ internal object JavFeed {
                     return failure("Jable 触发 Cloudflare 验证（HTTP ${reply.code}），请重试并在弹窗中完成验证")
                 if (reply.code != 200) return failure("Jable HTTP ${reply.code}")
                 registerCoverHosts(reply.body)
-                if (kind == "detail" && validId("jable", value)) cacheDetail("jable", value, reply.body, reply.host)
+                if (kind == "detail" && validId("jable", value)) {
+                    cacheDetail("jable", value, reply.body, reply.host)
+                    val urls = extractM3u8("jable", reply.body)
+                    if (urls.isNotEmpty()) cacheSources("jable", value, urls.take(4).map { Source(it, 0, true) })
+                }
                 JSONObject().put("site", "jable").put("html", reply.body).put("host", reply.host)
             } catch (e: Exception) {
                 failure("Jable 请求失败 · ${e.message ?: "network"}")
@@ -264,9 +302,17 @@ internal object JavFeed {
                         lastError = "MissAV ($host) HTTP ${reply.code}"
                         continue
                     }
-                    activeMissavHost = reply.host
+                    rememberMissavHost(reply.host)
                     registerCoverHosts(reply.body)
-                    if (kind == "detail" && validId("missav", value)) cacheDetail("missav", value, reply.body, reply.host)
+                    if (kind == "detail" && validId("missav", value)) {
+                        cacheDetail("missav", value, reply.body, reply.host)
+                        val unpacked = unpackPacker(reply.body)
+                        val urls = extractM3u8("missav", unpacked).ifEmpty { extractM3u8("missav", reply.body) }
+                        if (urls.isNotEmpty()) {
+                            val sorted = urls.sortedByDescending { it.path.endsWith("playlist.m3u8", ignoreCase = true) }
+                            cacheSources("missav", value, sorted.take(4).map { Source(it, 0, true) })
+                        }
+                    }
                     return JSONObject().put("site", "missav").put("html", reply.body).put("host", reply.host)
                 } catch (e: Exception) {
                     lastError = "MissAV ($host) ${e.javaClass.simpleName}"
@@ -326,6 +372,7 @@ internal object JavFeed {
 
     fun resolveSources(site: String, id: String): List<Source> {
         require(validId(site, id)) { "视频编号无效" }
+        cachedSources(site, id)?.let { return it }
         if (site == "jable") {
             val reply = fetchHtml("https://jable.tv/videos/$id/", "https://jable.tv/", "Jable")
             if (reply.error.isNotEmpty() || reply.code != 200 || looksLikeCloudflare(reply.code, reply.body))
@@ -334,7 +381,7 @@ internal object JavFeed {
             cacheDetail("jable", id, reply.body, reply.host)
             val urls = extractM3u8("jable", reply.body)
             if (urls.isEmpty()) throw IOException("未找到 Jable 播放流")
-            return urls.take(4).map { Source(it, 0, true) }
+            return urls.take(4).map { Source(it, 0, true) }.also { cacheSources("jable", id, it) }
         }
         if (site == "missav") {
             for (host in orderedMissavHosts()) {
@@ -342,14 +389,14 @@ internal object JavFeed {
                     val reply = fetchHtml("https://$host/cn/$id", "https://$host/", "MissAV")
                     if (reply.error.contains("取消")) throw IOException(reply.error)
                     if (reply.error.isNotEmpty() || reply.code != 200 || looksLikeCloudflare(reply.code, reply.body)) continue
-                    activeMissavHost = reply.host
+                    rememberMissavHost(reply.host)
                     registerCoverHosts(reply.body)
                     cacheDetail("missav", id, reply.body, reply.host)
                     val unpacked = unpackPacker(reply.body)
                     val urls = extractM3u8("missav", unpacked).ifEmpty { extractM3u8("missav", reply.body) }
                     if (urls.isNotEmpty()) {
                         val sorted = urls.sortedByDescending { it.path.endsWith("playlist.m3u8", ignoreCase = true) }
-                        return sorted.take(4).map { Source(it, 0, true) }
+                        return sorted.take(4).map { Source(it, 0, true) }.also { cacheSources("missav", id, it) }
                     }
                 } catch (_: Exception) {}
             }

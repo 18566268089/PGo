@@ -16,7 +16,7 @@ function downloadRef(job){
  const source=sites.get(ref.site);
  if(!sites.allowed(ref.site))throw Error('来源已停用');
  if(!source.capabilities.download)throw Error('此来源不支持下载');
- const valid=ref.site==='ph'?/^[-\w]{4,100}$/:ref.site==='eporner'?/^[a-zA-Z0-9]{1,80}$/:/^[a-z0-9]{1,80}$/;
+ const valid=ref.site==='ph'?/^[-\w]{4,100}$/:ref.site==='eporner'?/^[a-zA-Z0-9]{1,80}$/:(ref.site==='jable'||ref.site==='missav')?/^[a-zA-Z0-9_-]{2,80}$/:/^[a-z0-9]{1,80}$/;
  if(typeof ref.siteId!=='string'||!valid.test(ref.siteId))throw Error('视频编号无效');
  if(source.removed?.has(ref.siteId))throw Error('视频已下架');
  return {site:ref.site,id:ref.siteId,uid:ref.site+':'+ref.siteId};

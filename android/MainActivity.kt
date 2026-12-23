@@ -223,6 +223,7 @@ class MainActivity: Activity() {
         }
         playback=Playback(this,frame,web)
         jav=JavBrowser(this,frame)
+        JavFeed.init(applicationContext)
         JavFeed.attachBrowser(jav)
         runCatching{connectivity.registerDefaultNetworkCallback(changes)}
         setContentView(frame)

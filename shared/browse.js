@@ -504,9 +504,14 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
  if(q.length>200){(stage.hidden||mini?note:msg).textContent='关键词请限制在 200 个字符以内';return}
  if(filter?.profile)return loadProfile(filter,n,false);
  const {id,capabilities}=sites.get(),ep=id==='eporner';
- const topicTab=!q&&!filter&&typeof customTab==='string'?customTab.trim():'';
- const wantPersonal=!!(personal&&capabilities.personalized&&!prefs.private&&!q&&!filter&&!topicTab);
- const batch=window.pgoRecs&&!q&&!filter&&(!!topicTab||capabilities.personalized&&(!capabilities.localRanking||wantPersonal));
+ const rawTab=!q&&!filter?customTab:'';
+ const customEntry=rawTab?window.pgoCustomTabs?.resolve?.(rawTab):null;
+ const topicTab=customEntry?(customEntry.type==='topic'?customEntry.query:''):(typeof rawTab==='string'?rawTab.trim():'');
+ const personTab=customEntry?.type==='person'?customEntry.person:null;
+ const customId=customEntry?.id||(topicTab?'topic:'+topicTab.toLowerCase():'');
+ const customLabel=customEntry?.label||topicTab;
+ const wantPersonal=!!(personal&&capabilities.personalized&&!prefs.private&&!q&&!filter&&!customId);
+ const batch=window.pgoRecs&&!q&&!filter&&(!!customId||capabilities.personalized&&(!capabilities.localRanking||wantPersonal));
  // Only normal portal feeds rotate raw source pages. Ranked batches own their own cursor.
  const sameHome=ep?homeCache?.epOrder===order:sites.get().id==='xv'&&savedHome?.cache===homeCache&&savedHome?.order===order;
  const previousHome=!batch&&!homeCache?.batch&&['rotate','next'].includes(action)&&!q&&!filter&&sameHome&&homeCache?.all.length
@@ -516,18 +521,18 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
  const prior=!rotate&&action==='next'&&page+1===n&&query===q&&activeFilter===filter?(homeCache||listCache):null;
  const lastHome=batch&&!query&&!activeFilter&&!homeNeedsReload&&!(prefs.private&&savedHome?.personal)&&['discover','forYou'].includes(section)
   ?savedHome:null;
- const previous=lastHome?.cache?.batch&&lastHome.order===order&&lastHome.personal===wantPersonal&&(lastHome.customTab||'')===topicTab?lastHome.cache:null;
+ const previous=lastHome?.cache?.batch&&lastHome.order===order&&lastHome.personal===wantPersonal&&(lastHome.customTab||'')===customId?lastHome.cache:null;
  window.desktopUI?.home([]);
  resetProfileUI();
  homeNeedsReload=false;homeCache=null;listCache=null;$('#homeMode').hidden=!!q||!!filter;
  window.pgoInfinite?.reset?.();
- const requestQ=!q&&!filter&&!topicTab&&!['xv','jable','missav'].includes(sites.get().id)&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:q;
+ const requestQ=!q&&!filter&&!customId&&!['xv','jable','missav'].includes(sites.get().id)&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:q;
  const periodArg=advFilter.time&&!filter?.author&&!localDiscovery()?{period:advFilter.time}:{};
  controller?.abort();const current=controller=new AbortController();
  section=filter?.author||filter?.kind==='stars[]'?'people':filter?'browse':'discover';
  personalized=wantPersonal;
- activeCustomTab=topicTab;
- if(personalized||topicTab)section='forYou';
+ activeCustomTab=customId;
+ if(personalized||customId)section='forYou';
  $('#authorTabs').hidden=true;activeFilter=filter;
  window.pgoCustomTabs?.sync?.();
  const isPerson=filter?.author||filter?.kind==='stars[]';
@@ -542,7 +547,7 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
  if(filter?.url){$('#profileLink').href=filter.url;$('#profileLink').hidden=false}
  query=q;page=n;sort.value=order;sort.options[0].hidden=sites.get().id==='eporner'||!q&&!filter;
  clear('discover');scrollTopNow();if(!rotate&&!previous)grid.replaceChildren();
- $('#heading').textContent=topicTab?topicTab:personalized?'为你推荐':isPerson?'作品列表':filter?filter.label+' · '+filter.value:q?'搜索 · '+q:'推荐';
+ $('#heading').textContent=customLabel?customLabel:personalized?'为你推荐':isPerson?'作品列表':filter?filter.label+' · '+filter.value:q?'搜索 · '+q:'推荐';
  $('#web').href=sites.get().searchUrl(q);
  $('#prev').disabled=n===1;$('#next').disabled=true;$('#page').textContent='第 '+n+' 页';
  listStarted=Date.now();listElapsed=null;
@@ -557,13 +562,13 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
  const timeout=setTimeout(()=>current.abort(),javSite?95000:batch?30000:20000);
  try{
   if(batch){
-   const result=await window.pgoRecs.batch({order,n,personal:wantPersonal,topic:topicTab,q:requestQ,period:advFilter.time,action,previous,signal:current.signal,trace});
+   const result=await window.pgoRecs.batch({order,n,personal:wantPersonal,topic:topicTab,personTab,q:requestQ,period:advFilter.time,action,previous,signal:current.signal,trace});
    if(!live()||current!==controller)return;
    if(current.signal.aborted)throw new DOMException('请求超时','AbortError');
    // Infinite scroll and vertical playback append locally. Keep the engine's page immutable.
    homeCache={...result,all:[...result.all]};
-   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:wantPersonal,customTab:topicTab,section};
-   if(!topicTab)portal.rememberRanked(savedHome);
+   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:wantPersonal,customTab:customId,section};
+   if(!customId)portal.rememberRanked(savedHome);
    refreshHome();scrollTopNow();window.requestAnimationFrame?.(toTop);return;
   }
   const request={q:requestQ,page:n,sort:order,...periodArg,...(filter?.kind?{kind:filter.kind,value:filter.value}:{})};
@@ -680,7 +685,7 @@ function restoreHome(){
   activeCustomTab=savedHome.customTab||'';
   section=savedHome.section||(personalized||activeCustomTab?'forYou':'discover');
   $('#homeMode').hidden=false;
-  $('#heading').textContent=activeCustomTab?activeCustomTab:personalized?'为你推荐':'推荐';
+  $('#heading').textContent=activeCustomTab?(window.pgoCustomTabs?.resolve?.(activeCustomTab)?.label||activeCustomTab):personalized?'为你推荐':'推荐';
   window.pgoCustomTabs?.sync?.();
   $('#page').textContent='第 '+page+' 页';
   $('#prev').disabled=page===1;
@@ -853,7 +858,8 @@ window.pgoInfinite=(()=>{
   try{
    let added=[];
    if(homeCache?.batch&&window.pgoRecs){
-    const result=await window.pgoRecs.batch({order:reqOrder,n:nextPage,personal:reqPersonal,topic:reqTopic,q:requestQ,period:advFilter.time,action:'next',previous:homeCache,signal:ctrl.signal,trace:listTrace});
+    const entry=reqTopic?window.pgoCustomTabs?.resolve?.(reqTopic):null;
+    const result=await window.pgoRecs.batch({order:reqOrder,n:nextPage,personal:reqPersonal,topic:entry?.type==='topic'?entry.query:(!entry?reqTopic:''),personTab:entry?.type==='person'?entry.person:null,q:requestQ,period:advFilter.time,action:'next',previous:homeCache,signal:ctrl.signal,trace:listTrace});
     if(!live()||moreCtrl!==ctrl||query!==reqQuery||activeFilter!==reqFilter||personalized!==reqPersonal||activeCustomTab!==reqTopic)return;
     if(ctrl.signal.aborted)throw new DOMException('请求超时','AbortError');
     added=acceptNew(result.all);
@@ -932,7 +938,13 @@ window.pgoCustomTabs=(()=>{
  const currentSite=()=>sites.get().id;
  function list(siteId=currentSite()){
   const arr=prefs.customTabs?.[siteId];
-  return Array.isArray(arr)?[...arr]:[];
+  return Array.isArray(arr)?arr.map(x=>normalizeCustomTabEntry(x,siteId)).filter(Boolean):[];
+ }
+ function resolve(idOrEntry,siteId=currentSite()){
+  if(!idOrEntry)return null;
+  if(typeof idOrEntry==='object'&&idOrEntry.id)return idOrEntry;
+  const key=String(idOrEntry);
+  return list(siteId).find(x=>x.id===key||x.query===key||x.label===key)||null;
  }
  function write(siteId,next){
   prefs.customTabs={...(prefs.customTabs||{}),[siteId]:next};
@@ -940,23 +952,89 @@ window.pgoCustomTabs=(()=>{
   savePrefs();
   sync();
  }
+ function layoutOf(siteId=currentSite()){
+  const cfg=prefs.tabLayout?.[siteId];
+  const order=[];
+  for(const k of Array.isArray(cfg?.order)?cfg.order:[])if(BUILTIN_TABS.includes(k)&&!order.includes(k))order.push(k);
+  for(const k of BUILTIN_TABS)if(!order.includes(k))order.push(k);
+  const hidden=[...new Set((Array.isArray(cfg?.hidden)?cfg.hidden:[]).filter(k=>BUILTIN_TABS.includes(k)))];
+  return {order,hidden};
+ }
+ function writeLayout(siteId,next){
+  prefs.tabLayout={...(prefs.tabLayout||{}),[siteId]:next};
+  savePrefs();
+  sync();
+ }
+ function toggleBuiltin(key,siteId=currentSite()){
+  if(!BUILTIN_TABS.includes(key))return false;
+  const cur=layoutOf(siteId);
+  const has=cur.hidden.includes(key);
+  if(!has&&cur.hidden.length>=BUILTIN_TABS.length-1)return false;
+  const hidden=has?cur.hidden.filter(k=>k!==key):[...cur.hidden,key];
+  writeLayout(siteId,{...cur,hidden});
+  return true;
+ }
+ function moveBuiltin(key,delta,siteId=currentSite()){
+  const cur=layoutOf(siteId),idx=cur.order.indexOf(key),target=idx+delta;
+  if(idx<0||target<0||target>=cur.order.length)return false;
+  const order=[...cur.order];
+  [order[idx],order[target]]=[order[target],order[idx]];
+  writeLayout(siteId,{...cur,order});
+  return true;
+ }
  function sync(){
   for(const fn of listeners)try{fn()}catch{}
  }
- function add(raw,siteId=currentSite()){
-  const s=String(raw||'').replace(/\s+/g,' ').trim().slice(0,24);
-  if(!s)return {ok:false,reason:'请输入主题关键词'};
-  const cur=list(siteId);
-  if(cur.some(x=>x.toLowerCase()===s.toLowerCase()))return {ok:false,reason:'该标签已存在'};
+ function add(raw,customLabel='',siteId=currentSite()){
+  const q=String(raw||'').replace(/\s+/g,' ').trim().slice(0,24);
+  if(!q)return {ok:false,reason:'请输入主题关键词'};
+  const cur=list(siteId),id='topic:'+q.toLowerCase();
+  if(cur.some(x=>x.id===id))return {ok:false,reason:'该标签已存在'};
   if(cur.length>=20)return {ok:false,reason:'当前站点最多添加 20 个自定义标签'};
-  write(siteId,[...cur,s]);
-  return {ok:true,value:s};
+  const label=String(customLabel||q).replace(/\s+/g,' ').trim().slice(0,24)||q;
+  const entry={id,type:'topic',label,query:q};
+  write(siteId,[...cur,entry]);
+  return {ok:true,entry};
  }
- function remove(name,siteId=currentSite()){
-  const cur=list(siteId),next=cur.filter(x=>x!==name);
+ function addPerson(person,siteId=currentSite()){
+  if(!person?.profile||!person?.value)return {ok:false,reason:'缺少主页信息'};
+  const pSite=person.site||siteId;
+  const cur=list(pSite),id='person:'+person.profile;
+  if(cur.some(x=>x.id===id))return {ok:false,reason:'已在顶部栏中'};
+  if(cur.length>=20)return {ok:false,reason:'当前站点最多添加 20 个自定义标签'};
+  const entry=normalizeCustomTabEntry({type:'person',label:person.value,person:{...person,site:pSite}},pSite);
+  if(!entry)return {ok:false,reason:'主页信息无效'};
+  write(pSite,[...cur,entry]);
+  return {ok:true,entry};
+ }
+ function isPinned(person){
+  if(!person?.profile)return false;
+  return list(person.site||currentSite()).some(x=>x.id==='person:'+person.profile);
+ }
+ function togglePerson(person){
+  if(!person?.profile)return false;
+  const s=person.site||currentSite(),id='person:'+person.profile;
+  if(isPinned(person)){remove(id,s);notify('已从顶部栏取消钉选');return false}
+  const r=addPerson(person,s);
+  if(r.ok){notify('已将「'+r.entry.label+'」钉选到顶部栏');return true}
+  notify(r.reason||'无法钉选');return false;
+ }
+ function rename(id,nextLabel,siteId=currentSite()){
+  const label=String(nextLabel||'').replace(/\s+/g,' ').trim().slice(0,24);
+  if(!label)return false;
+  const cur=list(siteId),idx=cur.findIndex(x=>x.id===id);
+  if(idx<0)return false;
+  const next=[...cur];
+  next[idx]={...next[idx],label};
+  write(siteId,next);
+  if(siteId===currentSite()&&activeCustomTab===id)$('#heading').textContent=label;
+  return true;
+ }
+ function remove(id,siteId=currentSite()){
+  const cur=list(siteId),next=cur.filter(x=>x.id!==id&&x.label!==id);
   if(next.length===cur.length)return false;
   write(siteId,next);
-  if(siteId===currentSite()&&activeCustomTab===name)portal.openDefaultHome();
+  if(siteId===currentSite()&&(activeCustomTab===id||!resolve(activeCustomTab,siteId)))portal.openDefaultHome();
   return true;
  }
  function move(index,delta,siteId=currentSite()){
@@ -967,12 +1045,19 @@ window.pgoCustomTabs=(()=>{
   write(siteId,next);
   return true;
  }
- function open(name){
-  const s=String(name||'').trim();
-  if(!s)return;
+ function open(idOrEntry){
+  const entry=resolve(idOrEntry);
+  const key=entry?.id||String(idOrEntry||'').trim();
+  if(!key)return;
   input.value='';
-  if(activeCustomTab===s&&!query&&!activeFilter&&['discover','forYou'].includes(section))return refreshCurrentList();
-  return load('',1,'weekly',null,false,'open',s);
+  if(activeCustomTab===key&&!query&&!activeFilter&&['discover','forYou'].includes(section))return refreshCurrentList();
+  return load('',1,'weekly',null,false,'open',key);
+ }
+ function builtinLabel(siteId,key){
+  if(key==='forYou')return '为你推荐';
+  if(key==='featured')return siteId==='xv'?'热门':siteId==='eporner'?'高分':'推荐';
+  if(key==='weekly')return siteId==='xv'?'首页':'热门';
+  return '最新';
  }
  function manage(){
   if(typeof document.createElement!=='function')return;
@@ -982,12 +1067,13 @@ window.pgoCustomTabs=(()=>{
    document.body.append(dlg);
   }
   const site=sites.get(),siteId=site.id;
+  let editingId='';
   function render(){
-   const cur=list(siteId);
+   const cur=list(siteId),layout=layoutOf(siteId);
    const box=node('div','sheetMenuBox customTabBox','');
    const head=node('div','customTabHead','');
    const titleWrap=node('div','','');
-   titleWrap.append(node('h3','',site.shortName+' · 管理推荐标签'),node('small','customTabSub','切换自定义标签后，仅推荐与该关键词相关的视频'));
+   titleWrap.append(node('h3','',site.shortName+' · 管理顶部标签'),node('small','customTabSub','自定义主题只推荐相关视频，也支持钉选关注女优/作者与调整内置栏'));
    const closeBtn=node('button','siteClose','关闭');closeBtn.type='button';closeBtn.onclick=()=>dlg.close();
    head.append(titleWrap,closeBtn);
    const form=document.createElement('form');form.className='customTabForm';
@@ -998,9 +1084,9 @@ window.pgoCustomTabs=(()=>{
    const tip=node('small','customTabTip','');
    form.onsubmit=e=>{
     e.preventDefault();
-    const res=add(inp.value,siteId);
+    const res=add(inp.value,'',siteId);
     if(!res.ok){tip.textContent=res.reason;inp.focus();return}
-    inp.value='';tip.textContent='已添加「'+res.value+'」，点击顶部标签即可专属推荐';
+    inp.value='';tip.textContent='已添加「'+res.entry.label+'」';
     render();
    };
    box.append(head,form,tip);
@@ -1008,42 +1094,114 @@ window.pgoCustomTabs=(()=>{
    const picks=[];
    for(const t of pool){
     const s=String(t||'').trim();
-    if(!s||s.length>18||cur.some(x=>x.toLowerCase()===s.toLowerCase())||picks.some(x=>x.toLowerCase()===s.toLowerCase()))continue;
+    if(!s||s.length>18||cur.some(x=>x.id==='topic:'+s.toLowerCase())||picks.some(x=>x.toLowerCase()===s.toLowerCase()))continue;
     picks.push(s);if(picks.length>=8)break;
    }
    if(picks.length){
-    const sugLabel=node('small','customTabLabel','快速添加');
+    box.append(node('small','customTabLabel','快速添加主题'));
     const sugRow=node('div','customTabSugs','');
     for(const term of picks){
      const chipBtn=node('button','customTabChip','＋ '+term);chipBtn.type='button';
-     chipBtn.onclick=()=>{const r=add(term,siteId);if(r.ok)render()};
+     chipBtn.onclick=()=>{const r=add(term,'',siteId);if(r.ok)render()};
      sugRow.append(chipBtn);
     }
-    box.append(sugLabel,sugRow);
+    box.append(sugRow);
    }
-   const listLabel=node('small','customTabLabel','已添加标签（'+cur.length+'/20 · 可调整顺序）');
+   const follows=!prefs.private?following.filter(f=>f?.profile&&f?.value&&(f.site||siteId)===siteId).slice(0,12):[];
+   if(follows.length){
+    box.append(node('small','customTabLabel','钉选关注到顶部栏'));
+    const pinRow=node('div','customTabSugs','');
+    for(const f of follows){
+     const pinned=isPinned(f);
+     const pb=node('button','customTabChip'+(pinned?' on':''),(pinned?'★ ':'＋ ')+f.value);pb.type='button';
+     pb.onclick=()=>{togglePerson(f);render()};
+     pinRow.append(pb);
+    }
+    box.append(pinRow);
+   }
+   box.append(node('small','customTabLabel','自定义标签（'+cur.length+'/20 · 支持改名与排序）'));
    const rows=node('div','customTabList','');
    if(!cur.length){
-    rows.append(node('p','customTabEmpty','还没有自定义标签。添加后将显示在顶部栏，支持按该主题专属推荐。'));
+    rows.append(node('p','customTabEmpty','还没有自定义标签。添加主题或钉选关注后将显示在顶部栏。'));
    }else{
-    cur.forEach((name,i)=>{
-     const row=node('div','customTabRow'+(activeCustomTab===name?' on':''),'');
-     const go=node('button','customTabName','# '+name);go.type='button';
-     go.onclick=()=>{dlg.close();open(name)};
-     const acts=node('span','customTabActs','');
-     const up=node('button','','↑');up.type='button';up.title='上移';up.disabled=i===0;up.onclick=()=>{if(move(i,-1,siteId))render()};
-     const dn=node('button','','↓');dn.type='button';dn.title='下移';dn.disabled=i===cur.length-1;dn.onclick=()=>{if(move(i,1,siteId))render()};
-     const del=node('button','danger','删除');del.type='button';del.onclick=()=>{if(remove(name,siteId))render()};
-     acts.append(up,dn,del);row.append(go,acts);rows.append(row);
+    cur.forEach((entry,i)=>{
+     const row=node('div','customTabRow'+(activeCustomTab===entry.id?' on':''),'');
+     if(editingId===entry.id){
+      const editInp=document.createElement('input');
+      editInp.type='text';editInp.maxLength=24;editInp.value=entry.label;editInp.className='customTabEditInp';
+      const saveBtn=node('button','primary','保存');saveBtn.type='button';
+      const commit=()=>{if(rename(entry.id,editInp.value,siteId)){editingId='';render()}};
+      saveBtn.onclick=commit;
+      editInp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit()}else if(e.key==='Escape'){editingId='';render()}};
+      const cancelBtn=node('button','','取消');cancelBtn.type='button';cancelBtn.onclick=()=>{editingId='';render()};
+      const acts=node('span','customTabActs','');acts.append(saveBtn,cancelBtn);
+      row.append(editInp,acts);
+      setTimeout(()=>{editInp.focus();editInp.select()},0);
+     }else{
+      const prefix=entry.type==='person'?'★ ':'# ';
+      const sub=entry.type==='topic'&&entry.label!==entry.query?' ('+entry.query+')':'';
+      const go=node('button','customTabName',prefix+entry.label+sub);go.type='button';
+      go.onclick=()=>{dlg.close();open(entry.id)};
+      const acts=node('span','customTabActs','');
+      const ren=node('button','','改名');ren.type='button';ren.onclick=()=>{editingId=entry.id;render()};
+      const up=node('button','','↑');up.type='button';up.title='上移';up.disabled=i===0;up.onclick=()=>{if(move(i,-1,siteId))render()};
+      const dn=node('button','','↓');dn.type='button';dn.title='下移';dn.disabled=i===cur.length-1;dn.onclick=()=>{if(move(i,1,siteId))render()};
+      const del=node('button','danger','删除');del.type='button';del.onclick=()=>{if(remove(entry.id,siteId))render()};
+      acts.append(ren,up,dn,del);row.append(go,acts);
+     }
+     rows.append(row);
     });
    }
-   box.append(listLabel,rows);
+   box.append(rows);
+   box.append(node('small','customTabLabel','内置标签显隐与排序'));
+   const builtList=node('div','customTabList','');
+   layout.order.forEach((k,i)=>{
+    if(k==='forYou'&&!site.capabilities.personalized)return;
+    const isHidden=layout.hidden.includes(k);
+    const row=node('div','customTabRow'+(isHidden?' dimmed':''),'');
+    const lbl=node('span','customTabBuiltName',builtinLabel(siteId,k)+(isHidden?'（已隐藏）':''));
+    const acts=node('span','customTabActs','');
+    const up=node('button','','↑');up.type='button';up.disabled=i===0;up.onclick=()=>{if(moveBuiltin(k,-1,siteId))render()};
+    const dn=node('button','','↓');dn.type='button';dn.disabled=i===layout.order.length-1;dn.onclick=()=>{if(moveBuiltin(k,1,siteId))render()};
+    const vis=node('button',isHidden?'':'accent',isHidden?'显示':'隐藏');vis.type='button';
+    vis.disabled=!isHidden&&layout.hidden.length>=BUILTIN_TABS.length-1;
+    vis.onclick=()=>{if(toggleBuiltin(k,siteId))render()};
+    acts.append(up,dn,vis);row.append(lbl,acts);builtList.append(row);
+   });
+   box.append(builtList);
    dlg.replaceChildren(box);
   }
   render();
   if(!dlg.open)dlg.showModal();
  }
- return {list,active:()=>activeCustomTab,add,remove,move,open,manage,sync,onChange:fn=>listeners.add(fn)};
+ return {list,resolve,active:()=>activeCustomTab,activeEntry:()=>resolve(activeCustomTab),add,addPerson,isPinned,togglePerson,rename,remove,move,open,manage,sync,
+  builtinOrder:siteId=>layoutOf(siteId).order,builtinHidden:siteId=>layoutOf(siteId).hidden,onChange:fn=>listeners.add(fn)};
+})();
+(()=>{
+ const tools=$('#feedTools');
+ if(!tools?.before||typeof document.createElement!=='function')return;
+ const bar=node('div','missavQuickBar','');bar.id='missavQuickBar';bar.hidden=true;
+ const choices=[['','全部'],['chinese-subtitle','中文字幕'],['uncensored-leak','无码流出']];
+ for(const [val,lbl] of choices){
+  const b=node('button','maQuickPill',lbl);b.type='button';b.dataset.val=val;
+  b.onclick=()=>{
+   input.value='';
+   if(!val)return portal.openDefaultHome();
+   load('',1,'newest',{kind:'filter',value:val,label:lbl});
+  };
+  bar.append(b);
+ }
+ tools.before(bar);
+ function syncMaQuick(){
+  const isMa=sites.get().id==='missav';
+  const show=isMa&&!query&&(['discover','forYou'].includes(section)||activeFilter?.kind==='filter');
+  bar.hidden=!show;
+  if(!show)return;
+  const cur=activeFilter?.kind==='filter'?activeFilter.value:'';
+  for(const b of bar.children)b.classList.toggle('on',b.dataset.val===cur);
+ }
+ window.pgoCustomTabs?.onChange(syncMaQuick);
+ syncMaQuick();
 })();
 function selectFilter(f){
  if(f.profile)return openProfile(sites.get().profileUrl(f.profile),f.label==='频道'?'channels':'model',f.tab);
@@ -1128,7 +1286,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.60.5',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.61.0',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

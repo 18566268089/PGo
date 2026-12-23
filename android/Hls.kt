@@ -4,6 +4,7 @@ import java.net.URL
 
 data class Source(val url:URL,val height:Int,val hls:Boolean,val audio:URL?=null,val bandwidth:Long=0)
 data class Manifest(val base:URL,val lines:List<String>)
+data class HlsSegment(val url:URL,val keyUrl:URL?=null,val iv:ByteArray?=null,val sequence:Long=0L)
 
 class Hls(private val fetch:(URL)->Manifest){
     private val attributes=Regex("""([A-Z0-9-]+)=("[^"]*"|[^,]*)""")
@@ -65,21 +66,47 @@ class Hls(private val fetch:(URL)->Manifest){
         }
         throw last?:IllegalArgumentException("没有符合清晰度上限的格式")
     }
-    fun segments(url:URL):List<URL>{
+    private fun parseHexIv(raw:String?):ByteArray?{
+        val s=raw?.trim()?.removePrefix("0x")?.removePrefix("0X")?:return null
+        if(s.isEmpty()||s.length>32||!s.all{it in '0'..'9'||it in 'a'..'f'||it in 'A'..'F'})return null
+        val padded=s.padStart(32,'0')
+        return ByteArray(16){i->padded.substring(i*2,i*2+2).toInt(16).toByte()}
+    }
+    fun segmentItems(url:URL):List<HlsSegment>{
         val m=load(url)
         val lines=m.lines
         require(lines.contains("#EXT-X-ENDLIST")||lines.contains("#EXT-X-PLAYLIST-TYPE:VOD")){
             "播放列表未标记为已结束的点播，暂不支持直播或更新中的视频"
         }
-        val segments=mutableListOf<URL>()
+        val segments=mutableListOf<HlsSegment>()
+        var mediaSeq=0L
+        var keyUrl:URL?=null
+        var keyIv:ByteArray?=null
         for(line in lines){
-            if(line.startsWith("#EXT-X-MAP:")){
+            if(line.startsWith("#EXT-X-MEDIA-SEQUENCE:")){
+                mediaSeq=line.substringAfter(':').trim().toLongOrNull()?:0L
+            }else if(line.startsWith("#EXT-X-KEY:")){
+                val info=fields(line)
+                when(info["METHOD"]?.uppercase()){
+                    "NONE"->{keyUrl=null;keyIv=null}
+                    "AES-128"->{
+                        val uri=info["URI"]?.takeIf{it.isNotBlank()}?:error("缺少加密密钥地址")
+                        keyUrl=URL(m.base,uri)
+                        keyIv=parseHexIv(info["IV"])
+                    }
+                    else->error("不支持的加密方式")
+                }
+            }else if(line.startsWith("#EXT-X-MAP:")){
                 val info=fields(line)
                 require("BYTERANGE" !in info){"不支持字节范围分片"}
-                segments.add(URL(m.base,info["URI"]?:error("初始化分片缺失")))
-            }else if(!line.startsWith("#"))segments.add(URL(m.base,line))
+                segments.add(HlsSegment(URL(m.base,info["URI"]?:error("初始化分片缺失")),null,null,mediaSeq))
+            }else if(!line.startsWith("#")){
+                segments.add(HlsSegment(URL(m.base,line),keyUrl,keyIv,mediaSeq))
+                mediaSeq++
+            }
         }
         require(segments.isNotEmpty()){"未找到分片"}
         return segments
     }
+    fun segments(url:URL):List<URL> = segmentItems(url).map{it.url}
 }

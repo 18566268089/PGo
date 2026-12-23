@@ -356,7 +356,87 @@ static class PortalMedia {
   stop.ThrowIfCancellationRequested();
   File.Delete(state);File.Move(part,final);parse("FILE:"+name);
  }
+ static void TransferJav(Downloads.Job job,bool probe,string folder,CancellationToken stop,Action<string> parse,Action<string,string> finish){
+  string error;
+  try{
+   var playlists=JavFeed.ResolvePlaylists(job.site,job.id,stop);
+   if(playlists==null||playlists.Count==0)throw new InvalidDataException();
+   var target=playlists[0];
+   string referer=job.site=="jable"?"https://jable.tv/":"https://missav.ws/";
+   string ua=JavFeed.UserAgent();
+   var variantHeights=new List<Tuple<int,Uri>>();
+   try{
+    var req=(HttpWebRequest)WebRequest.Create(target);
+    req.Timeout=12000;req.ReadWriteTimeout=15000;req.UserAgent=ua;req.Referer=referer;
+    using(stop.Register(req.Abort))
+    using(var res=(HttpWebResponse)req.GetResponse())
+    using(var sr=new StreamReader(res.GetResponseStream(),Encoding.UTF8)){
+     string text=sr.ReadToEnd();
+     var lines=text.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+     int pendingH=0;
+     foreach(var rawLine in lines){
+      var line=rawLine.Trim();
+      if(line.StartsWith("#EXT-X-STREAM-INF:",StringComparison.OrdinalIgnoreCase)){
+       var rm=Regex.Match(line,@"RESOLUTION=\d+x(\d+)",RegexOptions.IgnoreCase);
+       pendingH=rm.Success?Int32.Parse(rm.Groups[1].Value):0;
+      }else if(!line.StartsWith("#")){
+       Uri child;
+       if(pendingH>0&&Uri.TryCreate(target,line,out child)&&Allowed(job.site,child))variantHeights.Add(Tuple.Create(pendingH,child));
+       pendingH=0;
+      }
+     }
+    }
+   }catch{}
+   if(probe){
+    parse("FORMATS:"+String.Join(",",variantHeights.Select(v=>v.Item1).Distinct().OrderByDescending(h=>h)));
+    finish("probed","");return;
+   }
+   if(variantHeights.Count>0){
+    int cap=job.limit=="best"?Int32.MaxValue:Int32.Parse(job.limit);
+    var pick=variantHeights.OrderByDescending(v=>v.Item1).FirstOrDefault(v=>v.Item1<=cap)??variantHeights.OrderBy(v=>v.Item1).First();
+    target=pick.Item2;
+   }
+   string ff=WindowsDownloadEngine.Find("ffmpeg.exe");
+   if(String.IsNullOrEmpty(ff)){finish("error","请先安装 FFmpeg 再下载此站点视频");return;}
+   Directory.CreateDirectory(folder);
+   string name=Filename(job),final=Path.Combine(folder,name),part=final+".part.mp4";
+   CheckFile(final);CheckFile(part);
+   if(File.Exists(final))throw new IOException();
+   if(File.Exists(part))try{File.Delete(part);}catch{}
+   string args="-hide_banner -loglevel info -stats -y -user_agent \""+ua.Replace("\"","")+"\" -headers \"Referer: "+referer+"\\r\\n\" -protocol_whitelist \"file,http,https,tcp,tls,crypto\" -allowed_extensions ALL -i \""+target.AbsoluteUri+"\" -c copy -bsf:a aac_adtstoasc -movflags +faststart \""+part+"\"";
+   var start=new ProcessStartInfo(ff,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,RedirectStandardOutput=true,StandardErrorEncoding=Encoding.UTF8};
+   using(var p=new Process{StartInfo=start}){
+    double totalSec=0;
+    p.ErrorDataReceived+=(o,e)=>{
+     if(String.IsNullOrEmpty(e.Data))return;
+     var dm=Regex.Match(e.Data,@"Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)");
+     if(dm.Success)totalSec=Int32.Parse(dm.Groups[1].Value)*3600+Int32.Parse(dm.Groups[2].Value)*60+Double.Parse(dm.Groups[3].Value,System.Globalization.CultureInfo.InvariantCulture);
+     var tm=Regex.Match(e.Data,@"time=(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)");
+     if(tm.Success){
+      double cur=Int32.Parse(tm.Groups[1].Value)*3600+Int32.Parse(tm.Groups[2].Value)*60+Double.Parse(tm.Groups[3].Value,System.Globalization.CultureInfo.InvariantCulture);
+      if(totalSec>1)parse("PROGRESS:"+Math.Min(99,(int)(100.0*cur/totalSec))+"%");
+      else parse("PROGRESS:已下载 "+tm.Groups[1].Value+":"+tm.Groups[2].Value+":"+tm.Groups[3].Value.Split('.')[0]);
+     }
+    };
+    p.Start();
+    using(stop.Register(()=>WindowsDownloadEngine.StopTree(p))){
+     p.BeginErrorReadLine();
+     bool ok=p.WaitForExit(21600000);
+     if(!ok)WindowsDownloadEngine.StopTree(p);
+     p.WaitForExit();
+    }
+    if(stop.IsCancellationRequested){try{File.Delete(part);}catch{} finish("stopped","已停止");return;}
+    if(p.ExitCode!=0||!File.Exists(part)||new FileInfo(part).Length<1024){try{File.Delete(part);}catch{} finish("error","HLS 下载未完成，请检查网络或重试");return;}
+   }
+   File.Move(part,final);parse("FILE:"+name);
+   finish("complete","");return;
+  }catch(InvalidDataException){error="无法解析视频流，请先完成站点验证或稍后重试。";}
+  catch(IOException){error="写入未完成，请检查已有文件、磁盘空间和目录权限。";}
+  catch(Exception){error="媒体解析失败，请检查网络与 FFmpeg。";}
+  if(stop.IsCancellationRequested)finish("stopped","已停止");else finish("error",error);
+ }
  internal static void Transfer(Downloads.Job job,bool probe,string folder,CancellationToken stop,Action<string> parse,Action<string,string> finish){
+  if(job.site=="jable"||job.site=="missav"){TransferJav(job,probe,folder,stop,parse,finish);return;}
   string error;
   try{
    var formats=Resolve(job.site,job.id,stop);

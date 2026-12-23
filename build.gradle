@@ -8,8 +8,8 @@ android {
         manifestPlaceholders = [pgoLabel: project.hasProperty('pgoSiteTest') ? 'PGo S6' : 'PGo']
         minSdk 26
         targetSdk 35
-        versionCode 6045
-        versionName '0.60.5'
+        versionCode 6145
+        versionName '0.61.0'
         ndk { abiFilters 'arm64-v8a' }
     }
     sourceSets.main {

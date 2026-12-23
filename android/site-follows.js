@@ -505,6 +505,13 @@ window.pgoSiteFollows=(()=>{
   const actions=node('div','siteProfileActions','');
   actions.append(node('span','',hint));
   if(hasWorks(f))actions.append(button('刷新',()=>loadWorks(false),'siteRefresh'));
+  if(f.profile&&window.pgoCustomTabs){
+   const pinBtn=button(window.pgoCustomTabs.isPinned(f)?'已钉选顶部':'钉选到顶部',()=>{
+    window.pgoCustomTabs.togglePerson(f);
+    pinBtn.textContent=window.pgoCustomTabs.isPinned(f)?'已钉选顶部':'钉选到顶部';
+   },'siteRefresh');
+   actions.append(pinBtn);
+  }
   actions.append(external(f,'官网主页 ↗'));
   bar.append(row,actions);
   if(f.author&&f.profile&&!['jable','missav'].includes(f.site)){

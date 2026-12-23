@@ -151,7 +151,7 @@ static class Downloads {
   return j!=null&&ValidInput(j.site,j.id,j.limit)&&Regex.IsMatch(j.token??"",@"\A[a-f0-9]{32}\z");
  }
  public static volatile bool Busy;
- static readonly Regex Media=new Regex(@"\APGo-(?:[A-Za-z0-9_-]{4,100}|(?<site>eporner|xv)\.(?<hidden>private\.)?[a-zA-Z0-9]{1,80})-(best|[0-9]{2,5})\.(mp4|webm|mkv|mov)\z",RegexOptions.IgnoreCase);
+ static readonly Regex Media=new Regex(@"\APGo-(?:[A-Za-z0-9_-]{4,100}|(?<site>eporner|xv|jable|missav)\.(?<hidden>private\.)?[a-zA-Z0-9_-]{1,80})-(best|[0-9]{2,5})\.(mp4|webm|mkv|mov)\z",RegexOptions.IgnoreCase);
  static bool Valid(string name){
   if(String.IsNullOrEmpty(name)||!Media.IsMatch(name))return false;
   var f=new FileInfo(Path.Combine(folder,name));
@@ -216,7 +216,7 @@ static class Downloads {
     var op=command["op"];
     if((op=="sites"||op=="start"||op=="probe"||op=="resume")&&command["enabledSites"]!=null){
      var requested=new HashSet<string>(command["enabledSites"].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries));
-     if(requested.Any(s=>s!="ph"&&s!="eporner"&&s!="xv"))return Json(new{error="未知下载来源"});
+     if(requested.Any(s=>s!="ph"&&s!="eporner"&&s!="xv"&&s!="jable"&&s!="missav"))return Json(new{error="未知下载来源"});
      // Site shutdown must not depend on a writable queue or an available downloader.
      SetSites(requested);
      if(op=="sites"&&command["playbackSites"]!=null){

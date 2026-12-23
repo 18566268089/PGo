@@ -60,13 +60,16 @@ function createMissavSite(){
     const duration=String(row.duration||'').slice(0,30);
     const views=Number.isFinite(row.views)?row.views:undefined;
     const raw={...ref,title,url:ref.page,thumb,duration,views};
-    if(typeof row.publish_date==='string'&&/^\d{4}-\d{2}-\d{2}/.test(row.publish_date))raw.publish_date=row.publish_date.slice(0,10);
+    const cached=typeof window!=='undefined'?window.pgoJavMetaCache?.get?.(ref.uid):null;
+    const pubDate=row.publish_date||cached?.d;
+    if(typeof pubDate==='string'&&/^\d{4}-\d{2}-\d{2}/.test(pubDate))raw.publish_date=pubDate.slice(0,10);
     if(typeof row.quality==='string'&&row.quality)raw.quality=row.quality.slice(0,24);
-    if(Array.isArray(row.tags)&&row.tags.length)raw.tags=row.tags.slice(0,24);
+    const rowTags=Array.isArray(row.tags)&&row.tags.length?row.tags:cached?.t;
+    if(Array.isArray(rowTags)&&rowTags.length)raw.tags=rowTags.slice(0,24);
     if(Array.isArray(row.categories)&&row.categories.length)raw.categories=row.categories.slice(0,12);
     const maker=owner(row);
     if(maker)raw.author=maker;
-    const cast=performers(row);
+    const cast=performers(row.performers?.length?row:{performers:cached?.p});
     if(cast.length)raw.performers=cast;
     items.push({...raw,raw,covers});
    }catch{}
@@ -335,7 +338,7 @@ function createMissavSite(){
   return data;
  }
  async function list(a,signal,trace=[]){
-  const kind=a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'newest':a.sort==='featured'?'hot':'home';
+  const kind=a.kind==='filter'?'filter':a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'newest':a.sort==='featured'?'hot':'home';
   const page=a.page||1;
   const data=await feedCall(kind,page,a.value||a.q||'',signal,trace);
   return parse(data.html,kind,page,trace,data.host);
@@ -372,7 +375,7 @@ function createMissavSite(){
   return parseVideoMeta(data.html,data.host);
  }
  return Object.freeze({id,base,displayName:'MissAV',shortName:'MA',hotTags:[],
-  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:false,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
+  capabilities:{directEmbed:false,webBrowse:false,search:true,categories:true,embed:false,nativePlayback:true,download:true,profiles:false,verticalFeed:true,personalized:true,localRanking:true},
   route,normalize,coverSources,searchUrl,videoKey:text=>route(text).siteId,
   getHome:list,search:list,getCategories:signal=>list({kind:'categories'},signal),
   categorySlug:label=>categoryRoutes.get(label.toLowerCase()),

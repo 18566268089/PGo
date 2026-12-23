@@ -294,7 +294,11 @@ window.pgoVideo=(()=>{
   const video=document.createElement('video');video.preload='metadata';
   const next=prepared={key,video,timer:setTimeout(()=>warm(''),60000)};
   try{
-   if(adapter.lookup)await adapter.lookup(id);
+   if(site==='jable'||site==='missav'){
+   if(typeof adapter.getVideoMeta==='function')await adapter.getVideoMeta(id);
+   return;
+  }
+  if(adapter.lookup)await adapter.lookup(id);
    if(next!==prepared||!sites.allowed(site)||adapter.removed?.has(id)||prefs.private||document.hidden)return;
    video.src=base+'mp4/'+key;
   }catch{if(next===prepared)warm('')}

@@ -30,6 +30,14 @@ internal class PhTransfer(id:String,report:(String)->Unit):JobTransfer {
     override fun download(dir:File,limit:String)=task.download(dir,limit)
 }
 
+internal class JavTransfer(site:String,id:String,report:(String)->Unit):JobTransfer {
+    private val task=Transfer(id,site,report)
+    override fun stop()=task.stop()
+    override fun checkActive()=task.checkActive()
+    override fun heights(dir:File)=task.sources().map{it.height}.filter{it>0}.distinct().sortedDescending()
+    override fun download(dir:File,limit:String)=task.download(dir,limit)
+}
+
 internal class YtTransfer(
     private val context:Context,private val site:String,private val id:String,
     private val report:(String)->Unit

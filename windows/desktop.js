@@ -77,7 +77,7 @@ $('#discover').onclick=()=>{
  }
  return openHome();
 };
-$('nav .version').replaceChildren(node('b','','本地用户'),node('span','deskVerLine','Windows  ·  0.60.5'));
+$('nav .version').replaceChildren(node('b','','本地用户'),node('span','deskVerLine','Windows  ·  0.61.0'));
 const search=$('header form');search.prepend(icon('search'));input.placeholder='搜索视频、作者或粘贴链接';
 const keyHint=node('kbd','','Ctrl + K');search.append(keyHint);
 for(const [id,k] of [['pastSearch','history'],['retry','refresh'],['minimize','mini'],['playerReport','info'],['back','back'],['cinema','wide']]){
@@ -236,23 +236,32 @@ function selectPick(i){
 }
 const sorts=box('sortTabs');
 $('#heading').after(sorts);
+const deskSortMap={};
 for(const [key,label] of [['featured','精选'],['weekly','本周热门'],['newest','最新发布']]){
  const b=action(label,()=>{
   if(!personalized&&!window.pgoCustomTabs?.active()&&sort.value===key)return refreshCurrentList();
   portal.openOrdinaryHome(key);
- });b.dataset.key=key;sorts.append(b);
+ });b.dataset.key=key;deskSortMap[key]=b;sorts.append(b);
 }
 const deskTabAdd=action('添加或管理自定义标签',()=>window.pgoCustomTabs?.manage(),'plus',true);
 deskTabAdd.id='deskTabAdd';sorts.append(deskTabAdd);
 const deskCustomBtns=[];
 function syncDeskCustomTabs(){
+ const order=(window.pgoCustomTabs?.builtinOrder?.()||['featured','weekly','newest']).filter(k=>deskSortMap[k]);
+ const hiddenSet=new Set(window.pgoCustomTabs?.builtinHidden?.()||[]);
+ for(const k of order){
+  const btn=deskSortMap[k];
+  btn.hidden=hiddenSet.has(k);
+  deskTabAdd.before(btn);
+ }
  for(const b of deskCustomBtns)b.remove();
  deskCustomBtns.length=0;
  const cur=window.pgoCustomTabs?.active()||'';
- for(const name of window.pgoCustomTabs?.list()||[]){
-  const b=action(name,()=>window.pgoCustomTabs.open(name));
-  b.dataset.topic=name;b.className='deskCustomTab';
-  b.setAttribute('aria-pressed',String(cur===name));
+ for(const entry of window.pgoCustomTabs?.list()||[]){
+  const text=entry.type==='person'?'★ '+entry.label:entry.label;
+  const b=action(text,()=>window.pgoCustomTabs.open(entry.id));
+  b.dataset.topic=entry.id;b.className='deskCustomTab';
+  b.setAttribute('aria-pressed',String(cur===entry.id));
   deskTabAdd.before(b);
   deskCustomBtns.push(b);
  }
@@ -298,9 +307,9 @@ function renderHome(items){
  picks=items.slice(0,4);syncSort();
  hero.hidden=!picks.length||page!==1||!!query||!!activeFilter;
  if(!hero.hidden){
-  const curTopic=window.pgoCustomTabs?.active()||'';
-  const tagEl=hero.querySelector('.tag');if(tagEl)tagEl.textContent=curTopic?curTopic+' · 专属推荐':personalized?'为你精选':'今日精选';
-  selectPick(0);$('#heading').textContent=curTopic?curTopic:personalized?'为你推荐':'首页推荐';
+  const curEntry=window.pgoCustomTabs?.activeEntry?.();
+  const tagEl=hero.querySelector('.tag');if(tagEl)tagEl.textContent=curEntry?(curEntry.label+(curEntry.type==='person'?' · 钉选主页':' · 专属推荐')):personalized?'为你精选':'今日精选';
+  selectPick(0);$('#heading').textContent=curEntry?curEntry.label:personalized?'为你推荐':'首页推荐';
  }
  else{art.replaceChildren();picked=null}
  setTimeout(paintResumeBars,0);
