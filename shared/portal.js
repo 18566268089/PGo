@@ -116,7 +116,7 @@ const portal=(()=>{
  function showHome(next){
   const state=homes.get(next);
   savedHome=(sites.get().capabilities.localRanking?rankedHomes.get(next):state?.savedHome)||null;
-  Object.assign(advFilter,{time:'',duration:'',quality:''},state?.filters);
+  Object.assign(advFilter,{time:'',duration:'',quality:'',cast:''},state?.filters);
   $('#filterTime').value=advFilter.time;$('#filterDuration').value=advFilter.duration;$('#filterQuality').value=advFilter.quality;updateFilterBadge();
   $('#letter').value=state?.letter||'';
   $('#chips').replaceChildren();$('#catalogState').textContent='';$('#authorName').value=input.value='';

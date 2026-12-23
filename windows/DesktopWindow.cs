@@ -163,7 +163,7 @@ public sealed class DesktopWindow : Form,EnvReady,ControllerReady,Navigation,Pop
  public DesktopWindow(string url,bool test,bool inlineTest){
   address=url;smoke=test;inline=inlineTest;
   if(smoke)timer.Interval=60000;
-  Text="PGo 0.61.1 · Windows";BackColor=Color.FromArgb(15,16,20);
+  Text="PGo 0.61.2 · Windows";BackColor=Color.FromArgb(15,16,20);
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   FormBorderStyle=FormBorderStyle.None;
   var area=Screen.FromPoint(Cursor.Position).WorkingArea;

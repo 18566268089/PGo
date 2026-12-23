@@ -586,7 +586,9 @@ body[data-cols="5"] .cardInfo,body[data-cols="6"] .cardInfo{font-size:11.5px}
 .customTabActs button{padding:5px 9px!important;min-height:0!important;border-radius:9px!important;font-size:12px!important;border:1px solid var(--line)!important;background:var(--panel)!important;color:var(--text)!important}
 .customTabActs button:disabled{opacity:.35}
 .customTabActs button.danger{color:#ff8a7a!important;border-color:#ff7b6b44!important;background:#2c1d22!important}
-.missavQuickBar{display:flex;align-items:center;gap:8px;flex-basis:100%;margin:0 0 2px;flex-wrap:wrap}
+.missavQuickBar{display:flex;flex-direction:column;gap:7px;flex-basis:100%;margin:0 0 4px}
+.maQuickRow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.maQuickRow[hidden]{display:none!important}
 .missavQuickBar[hidden]{display:none!important}
 .maQuickPill{height:29px;min-height:29px!important;padding:0 12px!important;border-radius:15px!important;border:1px solid var(--line)!important;background:var(--panel)!important;color:var(--muted)!important;font-size:12px!important;font-weight:600}
 .maQuickPill.on{border-color:color-mix(in srgb,var(--accent) 55%,transparent)!important;background:color-mix(in srgb,var(--accent) 16%,var(--panel))!important;color:var(--accent)!important}

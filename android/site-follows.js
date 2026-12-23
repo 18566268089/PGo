@@ -505,6 +505,18 @@ window.pgoSiteFollows=(()=>{
   const actions=node('div','siteProfileActions','');
   actions.append(node('span','',hint));
   if(hasWorks(f))actions.append(button('刷新',()=>loadWorks(false),'siteRefresh'));
+  if(f.site==='missav'&&typeof advFilter!=='undefined'){
+   const castLabels={'':'人数：全部',individual:'单人作品',multiple:'多人作品'};
+   const castOrder=['','individual','multiple'];
+   const castBtn=button(castLabels[advFilter.cast||'']||'人数：全部',()=>{
+    const next=castOrder[(castOrder.indexOf(advFilter.cast||'')+1)%castOrder.length];
+    advFilter.cast=next;
+    castBtn.textContent=castLabels[next];
+    window.pgoCustomTabs?.sync?.();
+    loadWorks(false);
+   },'siteRefresh');
+   actions.append(castBtn);
+  }
   if(f.profile&&window.pgoCustomTabs){
    const pinBtn=button(window.pgoCustomTabs.isPinned(f)?'已钉选顶部':'钉选到顶部',()=>{
     window.pgoCustomTabs.togglePerson(f);

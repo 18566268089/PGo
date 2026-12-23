@@ -149,25 +149,30 @@ internal object JavFeed {
         val kind = args.optString("kind")
         val value = args.optString("value").trim()
         val page = args.optInt("page", 1)
+        val cast = args.optString("castFilter").trim()
         require(page in 1..999)
+        val qParts = ArrayList<String>(2)
+        if (cast == "individual" || cast == "multiple") qParts.add("filters=$cast")
+        if (page > 1) qParts.add("page=$page")
+        val q = if (qParts.isNotEmpty()) "?" + qParts.joinToString("&") else ""
         val p = if (page > 1) "?page=$page" else ""
         return when (kind) {
-            "home", "newest" -> "/cn/new$p"
-            "hot" -> "/cn/weekly-hot$p"
+            "home", "newest" -> "/cn/new$q"
+            "hot" -> "/cn/weekly-hot$q"
             "filter" -> {
                 require(value in listOf("chinese-subtitle", "uncensored-leak"))
-                "/cn/$value$p"
+                "/cn/$value$q"
             }
             "categories" -> "/cn/genres"
             "actresses" -> "/cn/actresses$p"
             "makers" -> "/cn/makers$p"
             "actress" -> {
                 require(value.isNotBlank() && value.length <= 120 && !value.contains('/') && !value.contains(".."))
-                "/cn/actresses/${URLEncoder.encode(value, "UTF-8")}$p"
+                "/cn/actresses/${URLEncoder.encode(value, "UTF-8")}$q"
             }
             "maker" -> {
                 require(value.isNotBlank() && value.length <= 120 && !value.contains('/') && !value.contains(".."))
-                "/cn/makers/${URLEncoder.encode(value, "UTF-8")}$p"
+                "/cn/makers/${URLEncoder.encode(value, "UTF-8")}$q"
             }
             "detail" -> {
                 require(validId("missav", value))
@@ -175,11 +180,11 @@ internal object JavFeed {
             }
             "category" -> {
                 require(value.isNotBlank() && value.length <= 80 && !value.contains('/') && !value.contains(".."))
-                "/cn/genres/${URLEncoder.encode(value, "UTF-8")}$p"
+                "/cn/genres/${URLEncoder.encode(value, "UTF-8")}$q"
             }
             "search" -> {
                 require(value.isNotBlank() && value.length <= 200)
-                "/cn/search/${URLEncoder.encode(value, "UTF-8")}$p"
+                "/cn/search/${URLEncoder.encode(value, "UTF-8")}$q"
             }
             else -> error("Unknown MissAV kind")
         }
