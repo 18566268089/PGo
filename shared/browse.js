@@ -343,8 +343,9 @@ function hiddenByAdvancedFilter(item){
  return false;
 }
 function updateFilterBadge(){
- const count=[advFilter.time,advFilter.duration,advFilter.quality].filter(Boolean).length;
- $('#filterToggle').textContent=count?'筛选 · '+count:'筛选';
+ const maFilter=sites.get().id==='missav'&&activeFilter?.kind==='filter'?activeFilter.label:'';
+ const count=[advFilter.time,advFilter.duration,advFilter.quality].filter(Boolean).length+(maFilter?1:0);
+ $('#filterToggle').textContent=count===1&&maFilter?'筛选 · '+maFilter:count?'筛选 · '+count:'筛选';
  $('#filterToggle').classList.toggle('activeFilter',count>0);
  $('#filterReset').disabled=!count;
 }
@@ -798,8 +799,10 @@ for(const key of ['time','duration','quality']){
 }
 $('#filterReset').onclick=()=>{
  const periodChanged=!!advFilter.time;
+ const hadMaFilter=sites.get().id==='missav'&&activeFilter?.kind==='filter';
  advFilter.time=advFilter.duration=advFilter.quality='';
  $('#filterTime').value=$('#filterDuration').value=$('#filterQuality').value='';
+ if(hadMaFilter){updateFilterBadge();return portal.openDefaultHome()}
  return applyAdvancedFilters(periodChanged);
 };
 updateFilterBadge();
@@ -1178,24 +1181,26 @@ window.pgoCustomTabs=(()=>{
   builtinOrder:siteId=>layoutOf(siteId).order,builtinHidden:siteId=>layoutOf(siteId).hidden,onChange:fn=>listeners.add(fn)};
 })();
 (()=>{
- const tools=$('#feedTools');
- if(!tools?.before||typeof document.createElement!=='function')return;
+ const adv=$('#advFilters');
+ if(!adv?.prepend||typeof document.createElement!=='function')return;
  const bar=node('div','missavQuickBar','');bar.id='missavQuickBar';bar.hidden=true;
  const choices=[['','全部'],['chinese-subtitle','中文字幕'],['uncensored-leak','无码流出']];
  for(const [val,lbl] of choices){
   const b=node('button','maQuickPill',lbl);b.type='button';b.dataset.val=val;
   b.onclick=()=>{
    input.value='';
+   adv.hidden=true;$('#filterToggle').setAttribute('aria-expanded','false');
    if(!val)return portal.openDefaultHome();
    load('',1,'newest',{kind:'filter',value:val,label:lbl});
   };
   bar.append(b);
  }
- tools.before(bar);
+ adv.prepend(bar);
  function syncMaQuick(){
   const isMa=sites.get().id==='missav';
   const show=isMa&&!query&&(['discover','forYou'].includes(section)||activeFilter?.kind==='filter');
   bar.hidden=!show;
+  updateFilterBadge();
   if(!show)return;
   const cur=activeFilter?.kind==='filter'?activeFilter.value:'';
   for(const b of bar.children)b.classList.toggle('on',b.dataset.val===cur);
@@ -1286,7 +1291,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.61.0',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.61.1',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);
