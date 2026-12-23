@@ -35,10 +35,28 @@ sourceSheet.onclick=e=>{if(e.target===sourceSheet){
  const box=sourceSheet.getBoundingClientRect();
  if(e.clientY<box.top||e.clientX<box.left||e.clientX>box.right)sourceSheet.close();
 }};
-function siteInfo(site){
- const box=node('span','sourceText',''),cap=site.capabilities;
- const desc=[cap.categories&&'分类',cap.localDemo&&'仅本地模拟',cap.search&&'搜索',(cap.profiles||cap.localRanking)&&'作者主页',cap.verticalFeed&&'竖屏',cap.nativePlayback?'原生播放':cap.embed?'官方播放器':'',cap.download&&'下载'].filter(Boolean);
- box.append(node('b','',site.displayName),node('small','',desc.join(' · ')),node('small','siteHealth',portal.status(site.id)));
+function healthClass(text,on){
+ if(!on)return 'off';
+ if(text.startsWith('正常')||text.includes('可用'))return 'ok';
+ if(text==='检测中…')return 'busy';
+ if(text==='检测失败')return 'err';
+ return 'idle';
+}
+function siteCaps(site){
+ const cap=site.capabilities,jav=site.id==='jable'||site.id==='missav';
+ return [cap.nativePlayback?'原生播放':cap.embed?'官方播放器':'',cap.verticalFeed&&'竖屏',jav?(site.id==='jable'?'女优目录':'女优与片商'):(cap.profiles||cap.localRanking)&&'作者主页',cap.categories&&'分类',cap.download&&'下载',cap.localDemo&&'仅本地模拟'].filter(Boolean);
+}
+function siteMark(site){
+ const m=node('span','sourceMark',site.shortName);
+ m.dataset.site=site.id;
+ return m;
+}
+function siteInfo(site,active=false){
+ const box=node('span','sourceText','');
+ const titleRow=node('span','sourceTitleRow','');
+ titleRow.append(node('b','',site.displayName));
+ if(active)titleRow.append(node('i','sourceActivePill','当前'));
+ box.append(titleRow,node('small','sourceCaps',siteCaps(site).join(' · ')));
  return box;
 }
 function renderSources(){
@@ -49,27 +67,59 @@ function renderSources(){
  const h=node('h2','','切换片源站点');h.id='sourceTitle';
  const close=button('×',()=>sourceSheet.close());close.setAttribute('aria-label','关闭');
  h.append(close);
- sourceSheet.replaceChildren(node('div','sheetGrip',''),h,node('small','siteHint','首页、分类与关注各站独立，收藏与历史共用。'));
- sourceSettings.replaceChildren(node('small','siteHint','停用后保留个人数据，至少启用一个站点。检测会请求一次首页列表。'));
+ sourceSheet.replaceChildren(node('div','sheetGrip',''),h,node('small','siteHint','首页、分类、关注与自定义标签各站独立，收藏与历史共用。'));
+ const summary=node('div','sourceSummaryBar','');
+ const summaryTxt=node('div','sourceSummaryText','');
+ summaryTxt.append(node('strong','','已启用 '+enabled.length+' / '+sites.ids.length+' 个站点'),node('small','','停用后保留本地数据，至少保留一个站点。'));
+ const checkAll=button('全部检测',()=>{for(const id of enabled)portal.check(id)});
+ checkAll.className='sourceCheckAll';
+ checkAll.disabled=enabled.every(id=>portal.status(id)==='检测中…');
+ summary.append(summaryTxt,checkAll);
+ const cardList=node('div','sourceCardList','');
+ sourceSettings.replaceChildren(summary,cardList);
  for(const id of sites.ids){
   const site=sites.get(id),active=site===current,on=enabled.includes(id);
+  const health=on?portal.status(id):'已停用',hCls=healthClass(health,on);
   if(on){
    const b=button('',()=>{sourceSheet.close();
     if(!active)portal.switchSite(id)});
    b.className='sourceOption';b.dataset.site=id;b.setAttribute('aria-pressed',String(active));
-   b.append(node('span','sourceMark',site.shortName),siteInfo(site),node('span','siteCheck',active?'✓':'›'));
+   const info=siteInfo(site,active);
+   const hEl=node('small','sourceHealthBadge '+hCls,'');
+   hEl.append(node('i','healthDot',''),node('span','',health));
+   info.append(hEl);
+   b.append(siteMark(site),info,node('span','siteCheck',active?'✓':'›'));
    sourceSheet.append(b);
   }
-  const row=node('div','prefSectionCard sourceRow',''),toggle=document.createElement('input');
+  const card=node('div','sourceCard'+(active?' active':'')+(on?'':' disabled'),'');
+  card.dataset.site=id;
+  const topRow=node('div','sourceCardTop','');
+  const toggle=document.createElement('input');
   toggle.type='checkbox';toggle.checked=on;toggle.disabled=on&&enabled.length===1;
   toggle.setAttribute('aria-label','启用 '+site.displayName);
   toggle.onchange=()=>{if(!portal.setEnabled(id,toggle.checked))toggle.checked=true};
-  const health=portal.status(id);
-  const check=button(health==='检测失败'?'重试':'检测',()=>portal.check(id));
+  topRow.append(siteMark(site),siteInfo(site,active),toggle);
+  const footRow=node('div','sourceCardFoot','');
+  const statusEl=node('span','sourceHealthBadge '+hCls,'');
+  statusEl.append(node('i','healthDot',''),node('span','',health));
+  const acts=node('div','sourceCardActs','');
+  if(on&&!active){
+   const go=button('切换',()=>{
+    if($('#preferences')?.open)$('#preferences').close();
+    portal.switchSite(id);
+   });
+   go.className='sourceActBtn accent';
+   acts.append(go);
+  }
+  const check=button(health==='检测失败'?'重试':health==='检测中…'?'检测中':'检测',()=>portal.check(id));
+  check.className='sourceActBtn';
   check.disabled=!on||health==='检测中…';
-  row.append(siteInfo(site),check,toggle);sourceSettings.append(row);
+  acts.append(check);
+  footRow.append(statusEl,acts);
+  card.append(topRow,footRow);
+  cardList.append(card);
  }
- const manage=button('管理站点与检测连接',()=>{
+ const manage=button('管理站点与连接检测',()=>{
   sourceSheet.close();$('#settings').click();window.mobilePrefUI.openPage('sources');
  });
  manage.className='sourceManage';sourceSheet.append(manage);

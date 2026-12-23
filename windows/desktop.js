@@ -77,7 +77,7 @@ $('#discover').onclick=()=>{
  }
  return openHome();
 };
-$('nav .version').replaceChildren(node('b','','本地用户'),node('span','deskVerLine','Windows  ·  0.60.4'));
+$('nav .version').replaceChildren(node('b','','本地用户'),node('span','deskVerLine','Windows  ·  0.60.5'));
 const search=$('header form');search.prepend(icon('search'));input.placeholder='搜索视频、作者或粘贴链接';
 const keyHint=node('kbd','','Ctrl + K');search.append(keyHint);
 for(const [id,k] of [['pastSearch','history'],['retry','refresh'],['minimize','mini'],['playerReport','info'],['back','back'],['cinema','wide']]){
@@ -449,7 +449,8 @@ function renderSources(){
  sourceRows.replaceChildren();
  for(const id of sites.ids){
   const site=sites.get(id),on=enabled.includes(id),selected=current===site;
-  const info=()=>box('deskSourceInfo',node('b','deskSourceMark',site.shortName),node('span','',site.displayName));
+  const mark=()=>{const b=node('b','deskSourceMark',site.shortName);b.dataset.site=id;return b};
+  const info=()=>box('deskSourceInfo',mark(),node('span','',site.displayName));
   if(on){
    const pick=action(site.displayName,()=>{
     sourceMenu.close();if(selected)return;
@@ -465,7 +466,9 @@ function renderSources(){
   const status=portal.status(id);
   const test=action(status==='检测失败'?'重试':'检测',()=>portal.check(id));
   test.disabled=!on||status==='检测中…';
-  const row=box('deskSourceRow',info(),node('small','',on?status:'已停用'),test,toggle);
+  const statCls=!on?'off':status.startsWith('正常')||status.includes('可用')?'ok':status==='检测中…'?'busy':status==='检测失败'?'err':'idle';
+  const statEl=node('small','deskSourceStat '+statCls,on?status:'已停用');
+  const row=box('deskSourceRow'+(selected?' active':'')+(on?'':' disabled'),info(),statEl,test,toggle);
   row.dataset.site=id;sourceRows.append(row);
  }
  const manage=action('站点管理',()=>{sourceMenu.close();openSettings(panes.indexOf(sourcePane))},'set');
@@ -478,7 +481,7 @@ function syncSite(changed=false){
  $('#officialSite').href=site.base;
  $('#tags').textContent=site.capabilities.localRanking?'本站关键词':'按首字母查标签';
  const sortLabels=xv?['热门','首页','最新发布']:ep?['评分最高','本周热门','最新发布']:['精选','本周热门','最新发布'];
- [...sorts.children].forEach((btn,i)=>{
+ [...sorts.children].filter(b=>b.dataset.key).forEach((btn,i)=>{
   btn.textContent=btn.title=sortLabels[i];btn.setAttribute('aria-label',btn.title);
  });
  if(changed){

@@ -34,7 +34,18 @@ dialog.deskSourceMenu{position:fixed;inset:62px auto auto 14px;margin:0;width:mi
 body .deskSourceMenu .deskSourcePick{margin:4px 0;padding:13px 12px;background:transparent;border:0}
 body .deskSourceMenu .deskSourcePick[aria-pressed=true]{background:var(--tint);color:var(--accent)}
 body #deskSourceManage{width:100%;margin-top:10px}
-.deskSourceRow{display:grid;grid-template-columns:1fr auto auto auto;gap:18px;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}
+.deskSourceRows{display:flex;flex-direction:column;gap:10px}
+.deskSourceRow{display:grid;grid-template-columns:1fr auto auto auto;gap:16px;align-items:center;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--bg)}
+.deskSourceRow.active{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 6%,var(--bg))}
+.deskSourceRow.disabled{opacity:.6}
+.deskSourceStat.ok{color:#5eead4}
+.deskSourceStat.busy{color:var(--accent)}
+.deskSourceStat.err{color:#fca5a5}
+.deskSourceMark[data-site="ph"]{background:color-mix(in srgb,#ffad59 18%,transparent);color:#ffad59}
+.deskSourceMark[data-site="eporner"]{background:color-mix(in srgb,#60b8ff 18%,transparent);color:#60b8ff}
+.deskSourceMark[data-site="xv"]{background:color-mix(in srgb,#ff7070 18%,transparent);color:#ff7070}
+.deskSourceMark[data-site="jable"]{background:color-mix(in srgb,#b695ff 18%,transparent);color:#b695ff}
+.deskSourceMark[data-site="missav"]{background:color-mix(in srgb,#f472b6 18%,transparent);color:#f472b6}
 .deskSourceRow input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
 .deskSourceRow small{color:var(--muted)}
 .deskFileSearch input{width:min(480px,100%);margin:0 0 10px}
