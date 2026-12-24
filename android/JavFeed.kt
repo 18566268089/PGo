@@ -150,29 +150,39 @@ internal object JavFeed {
         val value = args.optString("value").trim()
         val page = args.optInt("page", 1)
         val cast = args.optString("castFilter").trim()
+        val version = args.optString("versionFilter").trim()
         require(page in 1..999)
-        val qParts = ArrayList<String>(2)
-        if (cast == "individual" || cast == "multiple") qParts.add("filters=$cast")
-        if (page > 1) qParts.add("page=$page")
-        val q = if (qParts.isNotEmpty()) "?" + qParts.joinToString("&") else ""
+        fun buildQuery(filterVal: String = "", sortVal: String = ""): String {
+            val qParts = ArrayList<String>(3)
+            if (filterVal.isNotEmpty()) qParts.add("filters=$filterVal")
+            if (sortVal.isNotEmpty()) qParts.add("sort=$sortVal")
+            if (page > 1) qParts.add("page=$page")
+            return if (qParts.isNotEmpty()) "?" + qParts.joinToString("&") else ""
+        }
+        val castVal = if (cast == "individual" || cast == "multiple") cast else ""
+        val verVal = if (version == "chinese-subtitle" || version == "uncensored-leak") version else ""
+        val listFilter = castVal.ifEmpty { if (verVal == "chinese-subtitle") "chinese-subtitle" else "" }
+        val qCast = buildQuery(castVal)
+        val qList = buildQuery(listFilter)
         val p = if (page > 1) "?page=$page" else ""
         return when (kind) {
-            "home", "newest" -> "/cn/new$q"
-            "hot" -> "/cn/weekly-hot$q"
+            "home" -> if (verVal.isNotEmpty()) "/cn/$verVal${buildQuery(castVal, "today_views")}" else "/cn/new$qCast"
+            "newest" -> if (verVal.isNotEmpty()) "/cn/$verVal$qCast" else "/cn/new$qCast"
+            "hot" -> if (verVal.isNotEmpty()) "/cn/$verVal${buildQuery(castVal, "weekly_views")}" else "/cn/weekly-hot$qCast"
             "filter" -> {
                 require(value in listOf("chinese-subtitle", "uncensored-leak"))
-                "/cn/$value$q"
+                "/cn/$value$qCast"
             }
             "categories" -> "/cn/genres"
             "actresses" -> "/cn/actresses$p"
             "makers" -> "/cn/makers$p"
             "actress" -> {
                 require(value.isNotBlank() && value.length <= 120 && !value.contains('/') && !value.contains(".."))
-                "/cn/actresses/${URLEncoder.encode(value, "UTF-8")}$q"
+                "/cn/actresses/${URLEncoder.encode(value, "UTF-8")}$qList"
             }
             "maker" -> {
                 require(value.isNotBlank() && value.length <= 120 && !value.contains('/') && !value.contains(".."))
-                "/cn/makers/${URLEncoder.encode(value, "UTF-8")}$q"
+                "/cn/makers/${URLEncoder.encode(value, "UTF-8")}$qList"
             }
             "detail" -> {
                 require(validId("missav", value))
@@ -180,11 +190,11 @@ internal object JavFeed {
             }
             "category" -> {
                 require(value.isNotBlank() && value.length <= 80 && !value.contains('/') && !value.contains(".."))
-                "/cn/genres/${URLEncoder.encode(value, "UTF-8")}$q"
+                "/cn/genres/${URLEncoder.encode(value, "UTF-8")}$qList"
             }
             "search" -> {
                 require(value.isNotBlank() && value.length <= 200)
-                "/cn/search/${URLEncoder.encode(value, "UTF-8")}$q"
+                "/cn/search/${URLEncoder.encode(value, "UTF-8")}$qList"
             }
             else -> error("Unknown MissAV kind")
         }

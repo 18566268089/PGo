@@ -326,8 +326,9 @@ function createMissavSite(){
  async function feedCall(kind,page,value,signal,trace=[]){
   if(!sites.allowed(id)||signal?.aborted)throw Error('MissAV 已停用或请求已取消');
   const params=new URLSearchParams({site:id,kind,page:page||1,value:value||''});
-  if(!['detail','categories','actresses','makers'].includes(kind)&&typeof advFilter!=='undefined'&&(advFilter.cast==='individual'||advFilter.cast==='multiple')){
-   params.set('castFilter',advFilter.cast);
+  if(!['detail','categories','actresses','makers'].includes(kind)&&typeof advFilter!=='undefined'){
+   if(advFilter.cast==='individual'||advFilter.cast==='multiple')params.set('castFilter',advFilter.cast);
+   if(advFilter.version==='chinese-subtitle'||advFilter.version==='uncensored-leak')params.set('versionFilter',advFilter.version);
   }
   const data=await platform.feed(params,signal);
   if(!sites.allowed(id)||signal?.aborted)throw new DOMException('已取消','AbortError');

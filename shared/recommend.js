@@ -442,8 +442,8 @@ window.pgoRecs=(()=>{
   const pinnedPerson=personTab&&personTab.profile&&(personTab.site||site.id)===site.id?personTab:null;
   const customMode=!!(topicTerm||pinnedPerson);
   const wasRecording=recording,wasPrivate=prefs.private;
-  const maCast=site.id==='missav'&&typeof advFilter!=='undefined'?(advFilter.cast||''):'';
-  const key=JSON.stringify([site.id,pinnedPerson?'person:'+pinnedPerson.profile:topicTerm?'topic:'+topicTerm.toLowerCase():personal?'personal':order,prefs.mode,prefs.hideMM,prefs.hideFF,prefs.private,local?'':period,maCast,(personal||customMode)&&recording]);
+  const maFilter=site.id==='missav'&&typeof advFilter!=='undefined'?((advFilter.version||'')+'|'+(advFilter.cast||'')):'';
+  const key=JSON.stringify([site.id,pinnedPerson?'person:'+pinnedPerson.profile:topicTerm?'topic:'+topicTerm.toLowerCase():personal?'personal':order,prefs.mode,prefs.hideMM,prefs.hideFF,prefs.private,local?'':period,maFilter,(personal||customMode)&&recording]);
   if(signal.aborted||personal&&!customMode&&wasPrivate)throw new DOMException('已取消','AbortError');
   let state=sessions.get(key);
   if(!state){

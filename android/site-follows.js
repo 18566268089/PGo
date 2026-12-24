@@ -512,6 +512,7 @@ window.pgoSiteFollows=(()=>{
     const next=castOrder[(castOrder.indexOf(advFilter.cast||'')+1)%castOrder.length];
     advFilter.cast=next;
     castBtn.textContent=castLabels[next];
+    window.pgoSyncMaQuick?.();
     window.pgoCustomTabs?.sync?.();
     loadWorks(false);
    },'siteRefresh');

@@ -1,4 +1,4 @@
-$('#hostInfo').textContent='PGo '+'0.61.2'+' · '+platform.name;
+$('#hostInfo').textContent='PGo '+'0.61.3'+' · '+platform.name;
 const themes=[
  ['琥珀','#ffad59','#101115','#191b22'],
  ['海盐','#7dcaff','#0b1521','#152639'],

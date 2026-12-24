@@ -164,27 +164,36 @@ static class JavFeed {
    default:return null;
   }
  }
+ static string MissavQuery(string filterVal,string sortVal,int n){
+  var qp=new List<string>();
+  if(!String.IsNullOrEmpty(filterVal))qp.Add("filters="+filterVal);
+  if(!String.IsNullOrEmpty(sortVal))qp.Add("sort="+sortVal);
+  if(n>1)qp.Add("page="+n);
+  return qp.Count>0?"?"+String.Join("&",qp):"";
+ }
  static string MissavPath(NameValueCollection args){
-  string kind=args["kind"],value=(args["value"]??"").Trim(),cast=(args["castFilter"]??"").Trim();
+  string kind=args["kind"],value=(args["value"]??"").Trim(),cast=(args["castFilter"]??"").Trim(),ver=(args["versionFilter"]??"").Trim();
   int n=Number(args["page"],999);
   if(n==0)return null;
-  var qp=new List<string>();
-  if(cast=="individual"||cast=="multiple")qp.Add("filters="+cast);
-  if(n>1)qp.Add("page="+n);
-  string q=qp.Count>0?"?"+String.Join("&",qp):"";
+  string castVal=(cast=="individual"||cast=="multiple")?cast:"";
+  string verVal=(ver=="chinese-subtitle"||ver=="uncensored-leak")?ver:"";
+  string listFilter=!String.IsNullOrEmpty(castVal)?castVal:(verVal=="chinese-subtitle"?"chinese-subtitle":"");
+  string qCast=MissavQuery(castVal,"",n);
+  string qList=MissavQuery(listFilter,"",n);
   string p=n>1?"?page="+n:"";
   switch(kind){
-   case "home":case "newest":return "/cn/new"+q;
-   case "hot":return "/cn/weekly-hot"+q;
-   case "filter":return (value=="chinese-subtitle"||value=="uncensored-leak")?"/cn/"+value+q:null;
+   case "home":return !String.IsNullOrEmpty(verVal)?"/cn/"+verVal+MissavQuery(castVal,"today_views",n):"/cn/new"+qCast;
+   case "newest":return !String.IsNullOrEmpty(verVal)?"/cn/"+verVal+qCast:"/cn/new"+qCast;
+   case "hot":return !String.IsNullOrEmpty(verVal)?"/cn/"+verVal+MissavQuery(castVal,"weekly_views",n):"/cn/weekly-hot"+qCast;
+   case "filter":return (value=="chinese-subtitle"||value=="uncensored-leak")?"/cn/"+value+qCast:null;
    case "categories":return "/cn/genres";
    case "actresses":return "/cn/actresses"+p;
    case "makers":return "/cn/makers"+p;
-   case "actress":return Text(value,120)&&!value.Contains("/")&&!value.Contains("..")?"/cn/actresses/"+Uri.EscapeDataString(value)+q:null;
-   case "maker":return Text(value,120)&&!value.Contains("/")&&!value.Contains("..")?"/cn/makers/"+Uri.EscapeDataString(value)+q:null;
+   case "actress":return Text(value,120)&&!value.Contains("/")&&!value.Contains("..")?"/cn/actresses/"+Uri.EscapeDataString(value)+qList:null;
+   case "maker":return Text(value,120)&&!value.Contains("/")&&!value.Contains("..")?"/cn/makers/"+Uri.EscapeDataString(value)+qList:null;
    case "detail":return ValidId("missav",value)?"/cn/"+value:null;
-   case "category":return Text(value,80)&&!value.Contains("/")&&!value.Contains("..")?"/cn/genres/"+Uri.EscapeDataString(value)+q:null;
-   case "search":return Text(value,200)?"/cn/search/"+Uri.EscapeDataString(value)+q:null;
+   case "category":return Text(value,80)&&!value.Contains("/")&&!value.Contains("..")?"/cn/genres/"+Uri.EscapeDataString(value)+qList:null;
+   case "search":return Text(value,200)?"/cn/search/"+Uri.EscapeDataString(value)+qList:null;
    default:return null;
   }
  }

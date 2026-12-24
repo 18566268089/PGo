@@ -464,7 +464,7 @@ dock.addEventListener('click',()=>{feedOrigin=null});
 function sync(){
  const suspended=!!window.pgoVideo?.isSuspended?.();
  const watch=playing&&!mini&&!suspended,own=['mine','following'].includes(section),catalogOpen=!$('#library').hidden&&!watch;
- const home=(['discover','forYou'].includes(section)||activeFilter?.kind==='filter')&&!query&&(!activeFilter||activeFilter.kind==='filter');
+ const home=(['discover','forYou'].includes(section))&&!query&&!activeFilter;
  const personal=['queue','favorites','recent'].includes(section);
  if(!watch&&!catalogOpen&&!own&&!home&&!personal){
   if(wasCatalogOpen)feedOrigin={type:'library',tab:wasCategory,y:lastOriginY};
@@ -532,7 +532,7 @@ function sync(){
  categoryTabs.children[2].hidden=siteFollows.supported()?prefs.private:!sites.get().capabilities.profiles;
  followAddBtn.hidden||=prefs.private||(!sites.get().capabilities.profiles&&!siteFollows.supported());
  const curTopic=window.pgoCustomTabs?.active()||'';
- tabButtons.forEach((b,i)=>b.classList.toggle('chosen',!curTopic&&activeFilter?.kind!=='filter'&&i===(personalized?0:sort.value==='newest'?3:sort.value==='featured'?1:2)));
+ tabButtons.forEach((b,i)=>b.classList.toggle('chosen',!curTopic&&i===(personalized?0:sort.value==='newest'?3:sort.value==='featured'?1:2)));
  syncMobileCustomTabs();
  if(profileFeed){
   const isUp=activeFilter?.tab==='uploads';

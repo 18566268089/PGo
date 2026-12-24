@@ -231,7 +231,7 @@ if(backTopBtn&&typeof window.addEventListener==='function'){
  backTopBtn.onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
 }
 let listTrace=[],homeCache=null,savedHome=null,homeNeedsReload=false,listCache=null;
-const advFilter={time:'',duration:'',quality:'',cast:''};
+const advFilter={time:'',duration:'',quality:'',version:'',cast:''};
 const localDiscovery=()=>['eporner','xv','jable','missav'].includes(sites.get().id);
 const localFilters=()=>localDiscovery()||!!activeFilter?.profile||!!activeFilter?.author||section==='followingFeed';
 const xvResults=()=>sites.get().id==='xv'&&!!(query||activeFilter?.kind);
@@ -344,11 +344,12 @@ function hiddenByAdvancedFilter(item){
 }
 function updateFilterBadge(){
  const isMa=sites.get().id==='missav';
- const maFilter=isMa&&activeFilter?.kind==='filter'?activeFilter.label:'';
+ const maVer=isMa&&advFilter.version?(advFilter.version==='chinese-subtitle'?'中文字幕':'无码流出'):'';
  const maCast=isMa&&advFilter.cast?(advFilter.cast==='individual'?'单人作品':'多人作品'):'';
- const count=[advFilter.time,advFilter.duration,advFilter.quality].filter(Boolean).length+(maFilter?1:0)+(maCast?1:0);
- const singleLabel=maCast||maFilter;
- $('#filterToggle').textContent=count===1&&singleLabel?'筛选 · '+singleLabel:count?'筛选 · '+count:'筛选';
+ const count=[advFilter.time,advFilter.duration,advFilter.quality].filter(Boolean).length+(maVer?1:0)+(maCast?1:0);
+ const combo=count===2&&maVer&&maCast?(maVer.slice(0,2)+'/'+maCast.slice(0,2)):'';
+ const singleLabel=maCast||maVer;
+ $('#filterToggle').textContent=combo?'筛选 · '+combo:count===1&&singleLabel?'筛选 · '+singleLabel:count?'筛选 · '+count:'筛选';
  $('#filterToggle').classList.toggle('activeFilter',count>0);
  $('#filterReset').disabled=!count;
 }
@@ -525,7 +526,8 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
  const prior=!rotate&&action==='next'&&page+1===n&&query===q&&activeFilter===filter?(homeCache||listCache):null;
  const lastHome=batch&&!query&&!activeFilter&&!homeNeedsReload&&!(prefs.private&&savedHome?.personal)&&['discover','forYou'].includes(section)
   ?savedHome:null;
- const previous=lastHome?.cache?.batch&&lastHome.order===order&&lastHome.personal===wantPersonal&&(lastHome.customTab||'')===customId?lastHome.cache:null;
+ const curMaFilter=id==='missav'?((advFilter.version||'')+'|'+(advFilter.cast||'')):'';
+ const previous=lastHome?.cache?.batch&&lastHome.order===order&&lastHome.personal===wantPersonal&&(lastHome.customTab||'')===customId&&(lastHome.maFilter||'')===curMaFilter?lastHome.cache:null;
  window.desktopUI?.home([]);
  resetProfileUI();
  homeNeedsReload=false;homeCache=null;listCache=null;$('#homeMode').hidden=!!q||!!filter;
@@ -571,7 +573,7 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
    if(current.signal.aborted)throw new DOMException('请求超时','AbortError');
    // Infinite scroll and vertical playback append locally. Keep the engine's page immutable.
    homeCache={...result,all:[...result.all]};
-   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:wantPersonal,customTab:customId,section};
+   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:wantPersonal,customTab:customId,maFilter:curMaFilter,section};
    if(!customId)portal.rememberRanked(savedHome);
    refreshHome();scrollTopNow();window.requestAnimationFrame?.(toTop);return;
   }
@@ -637,7 +639,7 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
    if(ep)homeCache.epOrder=order;
    if(data.categoryKeywords)homeCache.categoryKeywords=data.categoryKeywords;
    if(turn)homeCache.pullSeen=turn.seen;
-   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:personalized,section};refreshHome();scrollTopNow();window.requestAnimationFrame?.(toTop);return
+   savedHome={cache:homeCache,page,order:sort.value||'weekly',personal:personalized,maFilter:curMaFilter,section};refreshHome();scrollTopNow();window.requestAnimationFrame?.(toTop);return
   }
   listCache={all:items,simple:data.simple,categoryKeywords:data.categoryKeywords};
   orderXvResults();
@@ -780,6 +782,7 @@ sort.onchange=()=>{
 $('#filterToggle').onclick=()=>{
  const box=$('#advFilters');box.hidden=!box.hidden;
  $('#filterToggle').setAttribute('aria-expanded',String(!box.hidden));
+ if(!box.hidden)window.pgoSyncMaQuick?.();
 };
 function applyAdvancedFilters(periodChanged){
  updateFilterBadge();
@@ -803,12 +806,15 @@ for(const key of ['time','duration','quality']){
 $('#filterReset').onclick=()=>{
  const periodChanged=!!advFilter.time;
  const isMa=sites.get().id==='missav';
- const hadMaFilter=isMa&&activeFilter?.kind==='filter';
- const hadMaCast=isMa&&!!advFilter.cast;
- advFilter.time=advFilter.duration=advFilter.quality=advFilter.cast='';
+ const hadMa=isMa&&(!!advFilter.version||!!advFilter.cast);
+ advFilter.time=advFilter.duration=advFilter.quality=advFilter.version=advFilter.cast='';
  $('#filterTime').value=$('#filterDuration').value=$('#filterQuality').value='';
- if(hadMaFilter){updateFilterBadge();return portal.openDefaultHome()}
- if(hadMaCast){updateFilterBadge();return load(query,1,sort.value,activeFilter,personalized,'refresh',activeCustomTab)}
+ window.pgoSyncMaQuick?.();
+ if(hadMa){
+  updateFilterBadge();
+  if(window.pgoSiteFollows?.active?.())return window.pgoSiteFollows.refresh();
+  return load(query,1,sort.value||'weekly',activeFilter,personalized,'refresh',activeCustomTab);
+ }
  return applyAdvancedFilters(periodChanged);
 };
 updateFilterBadge();
@@ -1191,22 +1197,25 @@ window.pgoCustomTabs=(()=>{
  if(!adv?.prepend||typeof document.createElement!=='function')return;
  const bar=node('div','missavQuickBar','');bar.id='missavQuickBar';bar.hidden=true;
  const verRow=node('div','maQuickRow','');
- for(const [val,lbl] of [['','全部版本'],['chinese-subtitle','中文字幕'],['uncensored-leak','无码流出']]){
-  const b=node('button','maQuickPill',lbl);b.type='button';b.dataset.val=val;
+ verRow.append(node('span','maQuickLbl','版本'));
+ for(const [val,lbl] of [['','全部'],['chinese-subtitle','中文字幕'],['uncensored-leak','无码流出']]){
+  const b=node('button','maQuickPill',lbl);b.type='button';b.dataset.ver=val;
   b.onclick=()=>{
-   input.value='';
-   adv.hidden=true;$('#filterToggle').setAttribute('aria-expanded','false');
-   if(!val)return portal.openDefaultHome();
-   load('',1,'newest',{kind:'filter',value:val,label:lbl});
+   if((advFilter.version||'')===val)return;
+   advFilter.version=val;
+   syncMaQuick();
+   if(window.pgoSiteFollows?.active?.())return window.pgoSiteFollows.refresh();
+   load(query,1,sort.value||'weekly',activeFilter,personalized,'refresh',activeCustomTab);
   };
   verRow.append(b);
  }
  const castRow=node('div','maQuickRow','');
- for(const [val,lbl] of [['','全部人数'],['individual','单人作品'],['multiple','多人作品']]){
+ castRow.append(node('span','maQuickLbl','人数'));
+ for(const [val,lbl] of [['','全部'],['individual','单人作品'],['multiple','多人作品']]){
   const b=node('button','maQuickPill',lbl);b.type='button';b.dataset.cast=val;
   b.onclick=()=>{
+   if((advFilter.cast||'')===val)return;
    advFilter.cast=val;
-   adv.hidden=true;$('#filterToggle').setAttribute('aria-expanded','false');
    syncMaQuick();
    if(window.pgoSiteFollows?.active?.())return window.pgoSiteFollows.refresh();
    load(query,1,sort.value||'weekly',activeFilter,personalized,'refresh',activeCustomTab);
@@ -1217,17 +1226,15 @@ window.pgoCustomTabs=(()=>{
  adv.prepend(bar);
  function syncMaQuick(){
   const isMa=sites.get().id==='missav';
-  const show=isMa;
-  bar.hidden=!show;
+  bar.hidden=!isMa;
   updateFilterBadge();
-  if(!show)return;
-  const curVer=activeFilter?.kind==='filter'?activeFilter.value:'';
-  const showVer=!query&&(['discover','forYou'].includes(section)||activeFilter?.kind==='filter');
-  verRow.hidden=!showVer;
-  for(const b of verRow.children)b.classList.toggle('on',b.dataset.val===curVer);
+  if(!isMa)return;
+  const curVer=advFilter.version||'';
+  for(const b of verRow.querySelectorAll('.maQuickPill'))b.classList.toggle('on',b.dataset.ver===curVer);
   const curCast=advFilter.cast||'';
-  for(const b of castRow.children)b.classList.toggle('on',b.dataset.cast===curCast);
+  for(const b of castRow.querySelectorAll('.maQuickPill'))b.classList.toggle('on',b.dataset.cast===curCast);
  }
+ window.pgoSyncMaQuick=syncMaQuick;
  window.pgoCustomTabs?.onChange(syncMaQuick);
  syncMaQuick();
 })();
@@ -1314,7 +1321,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.61.2',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.61.3',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

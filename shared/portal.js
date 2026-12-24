@@ -39,7 +39,7 @@ const portal=(()=>{
   sites.select(prefs.activeSite||'ph');
   buckets=unpackBuckets(data);activate();
   syncDownloadSites();
-  window.siteUI?.sync();
+  window.siteUI?.sync();window.pgoCustomTabs?.sync?.();
  }
  function merge(data,combine){
   saveBucket();
@@ -73,7 +73,8 @@ const portal=(()=>{
   // Returning to EP/XV opens For You. The previously active ordinary tab
   // can still resume its own page, deduplication cursor and scroll position.
   const site=sites.get(),state=homes.get(site.id),ordinary=state?.savedHome;
-  if(site.capabilities.localRanking&&personalized&&!prefs.private&&ordinary?.cache&&!ordinary.personal){
+  const curMa=site.id==='missav'&&typeof advFilter!=='undefined'?((advFilter.version||'')+'|'+(advFilter.cast||'')):'';
+  if(site.capabilities.localRanking&&personalized&&!prefs.private&&ordinary?.cache&&!ordinary.personal&&(ordinary.maFilter||'')===curMa){
    state.savedHome=null;
    if(!order||ordinary.order===order){
     rememberPosition();savedHome=ordinary;
@@ -116,8 +117,8 @@ const portal=(()=>{
  function showHome(next){
   const state=homes.get(next);
   savedHome=(sites.get().capabilities.localRanking?rankedHomes.get(next):state?.savedHome)||null;
-  Object.assign(advFilter,{time:'',duration:'',quality:'',cast:''},state?.filters);
-  $('#filterTime').value=advFilter.time;$('#filterDuration').value=advFilter.duration;$('#filterQuality').value=advFilter.quality;updateFilterBadge();
+  Object.assign(advFilter,{time:'',duration:'',quality:'',version:'',cast:''},state?.filters);
+  $('#filterTime').value=advFilter.time;$('#filterDuration').value=advFilter.duration;$('#filterQuality').value=advFilter.quality;updateFilterBadge();window.pgoSyncMaQuick?.();
   $('#letter').value=state?.letter||'';
   $('#chips').replaceChildren();$('#catalogState').textContent='';$('#authorName').value=input.value='';
   $('#advFilters').hidden=true;$('#filterToggle').setAttribute('aria-expanded','false');
