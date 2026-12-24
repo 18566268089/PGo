@@ -324,8 +324,35 @@ function syncDiscoveryControls(){
   (unavailable.length?'当前列表无可用的'+unavailable.join('、')+'标注。':''));
 }
 if(platform.mobile&&window.MutationObserver)new MutationObserver(syncDiscoveryControls).observe(grid,{childList:true});
+function matchesMissavVersion(item,ver){
+ if(!ver||item?.site!=='missav')return true;
+ const raw=item.raw||item,sid=String(item.siteId||raw.siteId||'');
+ if(raw.maVerifiedVersion===ver)return true;
+ const tags=Array.isArray(raw.tags)?raw.tags:[];
+ const title=String(item.title||raw.title||'');
+ if(ver==='uncensored-leak'){
+  if(/-uncensored(?:-leak)?$/i.test(sid))return true;
+  if(/^(?:fc2(?:-ppv)?-|1pondo[-_]|carib|10musume[-_]|pacopacomama[-_]|heyzo[-_]|tokyo-hot[-_]|kin8|smbd[-_]|cwpbd[-_]|lafbd[-_]|mkbd[-_]|gachi[-_]|mydv[-_]|rhj[-_]|sky[-_]|cw3d|s2mbd|laforgirl|mesubuta|nyoshin|unkotare)/i.test(sid))return true;
+  if(/^\d{6}[-_]\d{2,3}(?:[-_]|$)/.test(sid)||/^[nk]\d{4}(?:$|[-_])/i.test(sid))return true;
+  if(tags.some(t=>/无码|無碼|无修正|無修正|马赛克破坏|馬賽克破壞|uncensored|leak|破解/i.test(t)))return true;
+  if(/无码|無碼|无修正|無修正|马赛克破坏|馬賽克破壞|uncensored|流出|破解/i.test(title))return true;
+  return false;
+ }
+ if(ver==='chinese-subtitle'){
+  if(/-chinese-subtitle$/i.test(sid))return true;
+  if(tags.some(t=>/中文字幕|中文/i.test(t)))return true;
+  if(/中文字幕/i.test(title))return true;
+  return false;
+ }
+ return true;
+}
+function hiddenByMissavVersion(item){
+ if(item?.site!=='missav'||!advFilter.version)return false;
+ return !matchesMissavVersion(item,advFilter.version);
+}
 function hiddenByAdvancedFilter(item){
  if(window.pgoRecs?.isBlocked?.(item)&&!activeFilter?.profile)return true;
+ if(hiddenByMissavVersion(item))return true;
  if(advFilter.duration){
   const sec=parseDurationSec(item.duration);
   if(sec==null)return true;
@@ -602,6 +629,28 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
    if(data.videos.length)sort.value=order='newest';
   }
   let items=turn?.items||normalizePage(data);
+  if(!turn&&sites.get().id==='missav'&&advFilter.version&&items.length&&data.hasMore!==false){
+   const seenTop=new Set(items.map(assetKey));
+   const countMatched=arr=>arr.filter(i=>!hiddenByPreference(i.raw)&&!hiddenByAdvancedFilter(i)).length;
+   let matchedNow=countMatched(items);
+   for(let extra=1;extra<=2&&matchedNow<6&&data.hasMore!==false&&n+extra<=999&&!current.signal.aborted;extra++){
+    try{
+     const moreData=await readList({...request,page:n+extra},current.signal,trace);
+     if(!live()||current!==controller)return;
+     data={...moreData,videos:data.videos};
+     const moreItems=normalizePage(moreData);
+     let addedAny=false;
+     for(const it of moreItems){
+      const ak=assetKey(it);
+      if(seenTop.has(ak))continue;
+      seenTop.add(ak);items.push(it);addedAny=true;
+     }
+     page=n+extra;$('#page').textContent='第 '+page+' 页';$('#prev').disabled=page===1;
+     matchedNow=countMatched(items);
+     if(!addedAny)break;
+    }catch{break}
+   }
+  }
   if(prior&&items.length){
    const seen=new Set(prior.all.map(assetKey));
    if(items.every(item=>seen.has(assetKey(item)))){
@@ -1321,7 +1370,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.61.3',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.61.4',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

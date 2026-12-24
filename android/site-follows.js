@@ -29,7 +29,7 @@ window.pgoSiteFollows=(()=>{
    ...folders.flatMap(folder=>folder.items),...(currentItem?[currentItem]:[])].filter(item=>item.site===id);
  }
  function visibleWork(item){
-  return !sites.get().removed?.has(item.siteId)&&!hiddenByPreference(item.raw)&&!window.pgoRecs?.isBlocked?.(item);
+  return !sites.get().removed?.has(item.siteId)&&!hiddenByPreference(item.raw)&&!window.pgoRecs?.isBlocked?.(item)&&!(typeof hiddenByMissavVersion==='function'&&hiddenByMissavVersion(item));
  }
  function changed(message){
   if(currentItem&&sites.belongs(currentItem))renderCreators(currentItem);

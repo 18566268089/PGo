@@ -64,6 +64,7 @@ function createMissavSite(){
     const pubDate=row.publish_date||cached?.d;
     if(typeof pubDate==='string'&&/^\d{4}-\d{2}-\d{2}/.test(pubDate))raw.publish_date=pubDate.slice(0,10);
     if(typeof row.quality==='string'&&row.quality)raw.quality=row.quality.slice(0,24);
+    if(typeof row.maVerifiedVersion==='string'&&row.maVerifiedVersion)raw.maVerifiedVersion=row.maVerifiedVersion;
     const rowTags=Array.isArray(row.tags)&&row.tags.length?row.tags:cached?.t;
     if(Array.isArray(rowTags)&&rowTags.length)raw.tags=rowTags.slice(0,24);
     if(Array.isArray(row.categories)&&row.categories.length)raw.categories=row.categories.slice(0,12);
@@ -141,7 +142,7 @@ function createMissavSite(){
    return {site:id,categories:[...categories.keys()],labels:Object.fromEntries(categories)};
   }
   const durationRx=/^\d{1,2}:\d{2}(?::\d{2})?$/;
-  const badgeRx=/^(?:HD|4K|VR|中文字幕|中文|無碼|无码|無碼流出|无码流出|獨家|独家|馬賽克破壞|马赛克破坏|英文字幕|SUB|UNCENSORED|LEAK)$/i;
+  const badgeRx=/^(?:HD|4K|VR|中文字幕|中文|無碼|无码|無碼流出|无码流出|無修正|无修正|獨家|独家|馬賽克破壞|马赛克破坏|英文字幕|SUB|UNCENSORED|LEAK|破解)$/i;
   const isUsefulTitle=s=>!!s&&s.length>=3&&!durationRx.test(s)&&!badgeRx.test(s);
   const entries=new Map();
   const findCard=el=>{
@@ -190,7 +191,13 @@ function createMissavSite(){
    }
   }
   const byCode=new Map();
-  const variantRank=sid=>/-chinese-subtitle$/i.test(sid)?3:/-uncensored-leak$/i.test(sid)?2:/-english-subtitle$/i.test(sid)?0:1;
+  const wantVer=typeof advFilter!=='undefined'?(advFilter.version||''):'';
+  const wantCast=typeof advFilter!=='undefined'?(advFilter.cast||''):'';
+  const dedicatedVer=!wantCast&&['home','newest','hot','filter'].includes(kind)&&wantVer?wantVer:'';
+  const variantRank=sid=>{
+   if(wantVer==='uncensored-leak')return /-uncensored(?:-leak)?$/i.test(sid)?4:/-chinese-subtitle$/i.test(sid)?2:/-english-subtitle$/i.test(sid)?0:1;
+   return /-chinese-subtitle$/i.test(sid)?3:/-uncensored(?:-leak)?$/i.test(sid)?2:/-english-subtitle$/i.test(sid)?0:1;
+  };
   let withThumb=0,withTitle=0;
   for(const row of entries.values()){
    for(const card of row.cards){
@@ -216,10 +223,14 @@ function createMissavSite(){
      const v=parseViews(cardText);
      if(Number.isFinite(v))row.views=v;
     }
-    for(const el of card.querySelectorAll('span,a')){
-     if(el.children.length)continue;
+    for(const el of card.querySelectorAll('span,a,div')){
+     if(el.querySelector('img'))continue;
+     if(el.tagName!=='A'&&el.querySelector('a'))continue;
+     const href=el.tagName==='A'?(el.getAttribute('href')||''):'';
+     if(/\/uncensored-leak(?:[/?#]|$)/i.test(href))row.tags.add('无码流出');
+     if(/\/chinese-subtitle(?:[/?#]|$)/i.test(href))row.tags.add('中文字幕');
      const t=clean(el.textContent);
-     if(badgeRx.test(t)){row.tags.add(t);if(/^(?:4K|HD)$/i.test(t))row.quality=t.toUpperCase()}
+     if(t&&t.length<=16&&badgeRx.test(t)){row.tags.add(t);if(/^(?:4K|HD)$/i.test(t))row.quality=t.toUpperCase()}
     }
    }
    if(!row.hasRealThumb&&!row.duration)continue;
@@ -239,7 +250,8 @@ function createMissavSite(){
     duration:row.duration,views:row.views,
     publish_date:row.publish_date||undefined,
     quality:row.quality||undefined,
-    tags:tags.length?tags:undefined
+    tags:tags.length?tags:undefined,
+    maVerifiedVersion:dedicatedVer||undefined
    };
    const prev=byCode.get(code);
    if(!prev){byCode.set(code,candidate);continue}
@@ -338,7 +350,7 @@ function createMissavSite(){
    throw Object.assign(Error(data.error),{retryAfter:data.retryAfter});
   }
   if(data.site!==id)throw Error('MissAV 响应来源不一致');
-  trace.push('MissAV '+kind+' HTML '+(data.html?.length||0)+' 字符'+(data.cached?' (缓存)':''));
+  trace.push('MissAV '+kind+(data.path?' '+data.path:'')+' HTML '+(data.html?.length||0)+' 字符'+(data.cached?' (缓存)':''));
   return data;
  }
  async function list(a,signal,trace=[]){

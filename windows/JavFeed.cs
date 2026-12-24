@@ -317,7 +317,7 @@ static class JavFeed {
        CacheSources("missav",mVal,list);
       }
      }
-     return Json(new {site="missav",html,host=finalUri.Host});
+     return Json(new {site="missav",html,host=finalUri.Host,path});
     }catch(WebException ex){
      lastError="MissAV ("+host+") "+ex.Status;
     }

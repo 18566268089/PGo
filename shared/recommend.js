@@ -502,7 +502,7 @@ window.pgoRecs=(()=>{
      if(unique.has(id)||unique.has(dk)||blocked.has(id)||blocked.has(dk)||(!customMode&&ctx?.seen.has(id))){filtered++;continue}
      unique.add(id);unique.add(dk);
      // Keep the ranked page intact. Duration, date and HD can change without a new request.
-     if(hiddenByPreference(item.raw)||isBlocked(item))continue;
+     if(hiddenByPreference(item.raw)||isBlocked(item)||(typeof hiddenByMissavVersion==='function'&&hiddenByMissavVersion(item)))continue;
      if(blockedKeys.has(id)){
       filtered++;
       // Normal PH browsing may revisit older pages. Personal recommendations never pad with them.

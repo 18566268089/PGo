@@ -110,7 +110,8 @@ function planPortalCandidates({site,ctx={},index=0,exploreStep,weights,following
 }
 
 function portalFallback({site,index=0,exploreStep,jobs,weights}){
- if(jobs.length>=3||site.id!=='eporner'&&site.id!=='xv')return null;
+ const maVer=site.id==='missav'&&typeof advFilter!=='undefined'&&!!advFilter.version;
+ if(jobs.length>=3||(site.id!=='eporner'&&site.id!=='xv'&&!maVer))return null;
  if(weights?.explore===0&&jobs.some(job=>!job.explore))return null;
  const used=jobs.filter(job=>job.explore);
  const step=exploreStep??index*Math.max(1,used.length);

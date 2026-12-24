@@ -328,7 +328,7 @@ internal object JavFeed {
                             cacheSources("missav", value, sorted.take(4).map { Source(it, 0, true) })
                         }
                     }
-                    return JSONObject().put("site", "missav").put("html", reply.body).put("host", reply.host)
+                    return JSONObject().put("site", "missav").put("html", reply.body).put("host", reply.host).put("path", path)
                 } catch (e: Exception) {
                     lastError = "MissAV ($host) ${e.javaClass.simpleName}"
                 }
