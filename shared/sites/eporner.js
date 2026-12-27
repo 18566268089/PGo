@@ -138,9 +138,18 @@ function createEpSite(){
  }
  async function readDetail(key,signal){
   const data=await call('detail',{value:key},signal);
+  return verifiedDetail(data,key);
+ }
+ function verifiedDetail(data,key){
   const item=normalize({videos:[data]})[0];
   if(!item||item.siteId!==key||data.embed!==route(item.page).url)throw Error('EP 未提供有效的官方播放器');
   return item;
+ }
+ // Never copy EP details into a longer-lived cache or override a no-store response.
+ function cachedTopicMeta(key){
+  if(prefs.private||removed.has(key)||!sites.allowed(id))return;
+  const hit=cache.get(new URLSearchParams({value:key,site:id,kind:'detail'}).toString());
+  if(hit&&hit.expires>Date.now())return verifiedDetail(hit.data,key).raw;
  }
  function followRequest(signal){
   const live=sites.capture?.();
@@ -332,7 +341,7 @@ function createEpSite(){
  return Object.freeze({id,base,displayName:'Eporner',shortName:'EP',hotTags:[],
   capabilities:{search:true,categories:true,embed:true,nativePlayback:true,download:true,profiles:false,performers:true,verticalFeed:true,personalized:true,localRanking:true},
   route,searchUrl:q=>q?base+'search/'+encodeURIComponent(q)+'/':base,normalize,names,coverSources,lookup,call,removed,
-  performerPage,performerDirectory,publisherPage,publisherDirectory,clearCache,
+  performerPage,performerDirectory,publisherPage,publisherDirectory,clearCache,cachedTopicMeta,
   videoKey:s=>route(s).siteId,profileRef:()=>null,owner,previewVideoUrl:()=>'',
   getHome:list,search:list,getCategories:signal=>call('categories',{},signal),
   getDetail:async(key,signal)=>({site:id,video:(await lookup(key,signal)).raw}),

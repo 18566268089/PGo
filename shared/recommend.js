@@ -347,11 +347,11 @@ window.pgoRecs=(()=>{
    score+=ctx.weights.follow*2;
    reason='已关注 · '+followed.value;
   }
-  const negative=score<0;
+  const affinity=score,negative=score<0;
   const age=(now-Date.parse(String(raw.publish_date||'').replace(' ','T')))/86400000;
   if(age>=0&&age<=730)score+=age<=365?2.5:1;
   if(Number(raw.rating)>=85)score+=1.5;
-  return {item,id:keyOf(item.page),dk:dedupOf(item),author,primaryTag,score,negative,reason:negative?'':reason};
+  return {item,id:keyOf(item.page),dk:dedupOf(item),author,primaryTag,score,affinity,negative,reason:negative?'':reason};
  }
  function mix(groups,ctx){
   const used=new Set(),out=[],authors=new Map(),tagCounts=new Map();
@@ -387,45 +387,37 @@ window.pgoRecs=(()=>{
   }
   return out;
  }
- function rankTopicItems(rawItems,topicTerm){
-  const needle=canonical(topicTerm);
-  const tokens=needle.split(/\s+/).filter(t=>t.length>=2);
+ // A listing is already scoped to the requested category, tag or search.
+ // Sparse card metadata is a reason to look up details, never to drop a result.
+ const topicWeights={tag:14,partial:9,title:10,token:3,interestCap:6};
+ function rankTopicItems(rawItems,topic,ctx){
   const now=Date.now();
-  const scored=rawItems.map((item,idx)=>{
+  const w=topicWeights;
+  const pool=rawItems.map((item,idx)=>{
    const raw=item.raw||{};
-   const title=canonical(item.title||'');
-   const tagList=[...names(raw,'tags[]'),...names(raw,'categories[]')].map(canonical).filter(Boolean);
-   const exactTag=tagList.some(t=>t===needle);
-   const partTag=!exactTag&&tagList.some(t=>t.includes(needle)||needle.includes(t));
-   const fullTitle=title.includes(needle);
-   const tokenHits=tokens.length>1?tokens.filter(tk=>title.includes(tk)||tagList.some(t=>t.includes(tk))).length:0;
-   const strict=exactTag||partTag||fullTitle||(tokens.length>1&&tokenHits===tokens.length);
-   let score=0;
-   if(exactTag)score+=14;
-   else if(partTag)score+=9;
-   if(fullTitle)score+=10;
-   if(tokenHits)score+=tokenHits*3;
+   const match=topic.match(item.title,[...names(raw,'tags[]'),...names(raw,'categories[]')]);
+   let score=(match.exact?w.tag:match.partial?w.partial:0)+(match.inTitle?w.title:0)+match.hits*w.token;
+   if(ctx){
+    const {affinity}=scoreItem(item,ctx,now);
+    score+=w.interestCap*affinity/(w.interestCap+Math.abs(affinity));
+   }
    const age=(now-Date.parse(String(raw.publish_date||'').replace(' ','T')))/86400000;
    if(age>=0&&age<=730)score+=age<=180?2:age<=365?1.2:0.5;
    if(Number(raw.rating)>=85)score+=1.2;
    if(Number.isFinite(item.views)&&item.views>0)score+=Math.min(1.5,Math.log10(item.views+1)*0.25);
    const author=canonical(owner(raw)?.value||'');
-   return {item,strict,score,idx,author};
+   return {item,score,idx,author};
   });
-  const strictOnly=scored.filter(x=>x.strict);
-  const pool=(strictOnly.length>=Math.min(4,scored.length)?strictOnly:scored)
-   .sort((a,b)=>b.score-a.score||a.idx-b.idx);
-  const out=[],used=new Set(),seenKeys=new Set();
+  pool.sort((a,b)=>b.score-a.score||a.idx-b.idx);
+  const out=[];
   let lastAuthor='';
-  while(out.length<size&&used.size<pool.length){
-   let pick=pool.find(c=>!used.has(c)&&!seenKeys.has(dedupOf(c.item))&&(!c.author||c.author!==lastAuthor));
-   if(!pick)pick=pool.find(c=>!used.has(c)&&!seenKeys.has(dedupOf(c.item)));
-   if(!pick)break;
-   used.add(pick);seenKeys.add(dedupOf(pick.item));
+  while(pool.length&&out.length<size){
+   const idx=pool.findIndex(c=>!c.author||c.author!==lastAuthor);
+   const [pick]=pool.splice(Math.max(idx,0),1);
    lastAuthor=pick.author;
-   out.push({...pick.item,reason:'主题 · '+topicTerm});
+   out.push(pick.item);
   }
-  return out;
+  return {selected:out,pending:pool.map(c=>c.item)};
  }
  function rememberShown(items){
   if(prefs.private)return;
@@ -435,7 +427,7 @@ window.pgoRecs=(()=>{
   clearTimeout(saveSeenTimer);
   saveSeenTimer=setTimeout(()=>{if(typeof persist==='function')persist()},1500);
  }
- async function batch({order,n,personal,topic='',personTab=null,q,period='',action,previous,signal,trace=[]}){
+ async function batch({order,n,personal,topic='',personTab=null,q,period='',action,previous,signal,trace=[],backgroundDetails=true}){
   const live=sites.capture(),site=sites.get(),local=!!site.capabilities?.localRanking;
   const jav=site.id==='jable'||site.id==='missav';
   const topicTerm=typeof topic==='string'?topic.trim():'';
@@ -459,7 +451,7 @@ window.pgoRecs=(()=>{
   const blockedKeys=wasPrivate||customMode?new Set():personal?new Set(seenRecs):priorSeen;
   for(const i of previous?.all||[]){blocked.add(keyOf(i.page));blocked.add(dedupOf(i))}
   if(!wasPrivate)for(const id of mutedIds)blocked.add(id);
-  const ctx=personal&&!customMode?interests():null;
+  const ctx=!wasPrivate&&(personal&&!customMode||topicTerm&&!pinnedPerson)?interests():null;
   let error,limited=false,received=false,advance=1,requests=0,filtered=0;
   const seenFallback=[],categoryKeywords=new Set();
   const deadline=Date.now()+(jav?90000:24000);
@@ -469,7 +461,7 @@ window.pgoRecs=(()=>{
    if(!current()||limited||Date.now()>=deadline)return {...job,items:[]};
    personalRequests.add(ctrl);
    signal.addEventListener('abort',abort);
-   const timer=setTimeout(abort,Math.min(jav?45000:8500,deadline-Date.now()));
+   const timer=setTimeout(abort,Math.min(job.catalog?4500:jav?45000:8500,deadline-Date.now()));
    try{return await readGroup(job,ctrl.signal)}
    finally{personalRequests.delete(ctrl);clearTimeout(timer);signal.removeEventListener('abort',abort)}
   }
@@ -479,7 +471,12 @@ window.pgoRecs=(()=>{
    try{
     let items;
     requests++;
-    if(job.publisher&&typeof site.publisherPage==='function'){
+    if(job.catalog){
+     const data=await site.getCategories(signal);
+     if(data?.error)throw Error(String(data.error));
+     if(current()&&!signal.aborted)group.data=data;
+     return group;
+    }else if(job.publisher&&typeof site.publisherPage==='function'){
      items=(await site.publisherPage(job.publisher,job.args.page||1,signal,trace)).items;
     }else if(job.ref){
      const ref=followedProfile(job.ref);
@@ -489,6 +486,11 @@ window.pgoRecs=(()=>{
      const data=await readList(job.args,signal,trace);
      if(!current()||signal.aborted)return group;
      items=normalize(data);
+     if(topicTerm){
+      group.count=items.length;
+      group.hasMore=data.hasMore;
+      if(!wasPrivate&&window.pgoTopicMeta)items=window.pgoTopicMeta.enrich(site,items);
+     }
      // Keep listing-level categories with this batch, separate from per-video tags.
      if(local&&Array.isArray(data.categoryKeywords))for(const label of data.categoryKeywords)categoryKeywords.add(label);
     }
@@ -509,10 +511,13 @@ window.pgoRecs=(()=>{
       if(!personal&&seenFallback.length<size&&!seenFallback.some(x=>keyOf(x.page)===id))seenFallback.push(item);
      }else group.items.push(item);
     }
-   }catch(e){error=e;if(/429|限流|拒绝访问|验证/.test(e.message))limited=true}
+   }catch(e){
+    if(/429|限流|拒绝访问|验证/.test(e.message))limited=true;
+    if(!job.catalog||limited)error=e;
+   }
    return group;
   }
-  let items=[];
+  let items=[],nextTopic;
   const p=period?{period}:{};
   if(pinnedPerson){
    const pg=1+start%999;
@@ -541,27 +546,49 @@ window.pgoRecs=(()=>{
    }
    trace.push('钉选主页「'+pinnedPerson.value+'」· 出选 '+items.length+' 条');
   }else if(topicTerm){
-   const slug=['xv','jable','missav'].includes(site.id)&&site.categorySlug?.(topicTerm);
-   const phTag=site.id==='ph'&&/^[a-z0-9][a-z0-9 _-]{0,40}$/i.test(topicTerm);
-   const topicSort=site.id==='eporner'||jav?'newest':'relevance';
-   const maxTries=jav?1:2;
-   let group={items:[],reason:'主题 · '+topicTerm};
-   for(let i=0;i<maxTries&&!group.items.length&&!limited;i++){
-    advance=i+1;
-    const pg=1+(start+i)%999;
-    if(phTag){
-     group=await fetchGroup({args:{site:site.id,kind:'tags[]',value:topicTerm.toLowerCase(),page:pg,sort:topicSort,...p},reason:'主题 · '+topicTerm,quota:size});
-    }
-    if(!group.items.length&&!limited&&current()){
-     const args=slug?{site:site.id,kind:'categories[]',value:slug,page:pg,sort:topicSort,...p}:
-      {site:site.id,q:topicTerm,page:pg,sort:topicSort,...p};
-     group=await fetchGroup({args,reason:'主题 · '+topicTerm,quota:size});
-    }
-    if(!received&&error)break;
+   const sources=window.pgoTopicSources,topic=sources.describe(site,topicTerm);
+   let routes=state.topic?.routes.map(r=>({...r})),turn=state.topic?.turn||0;
+   if(!routes||!state.topic.pending.length&&routes.every(r=>r.page>999)&&['open','refresh'].includes(action)){
+    const slug=await sources.resolve(site,topic,async()=>(await fetchGroup({catalog:true})).data);
+    routes=sources.plan(site,topic,slug);
+    turn=0;
+   }
+   // Drain the tail of the previous source page first. Otherwise popular results
+   // from every new page could indefinitely displace cards with sparse metadata.
+   let pending=state.topic?.pending||[];
+   if(!wasPrivate&&window.pgoTopicMeta)pending=window.pgoTopicMeta.enrich(site,pending);
+   pending=pending.filter(item=>{
+    const id=keyOf(item.page),dk=dedupOf(item);
+    if(blocked.has(id)||blocked.has(dk)||!sites.belongs(item)||site.removed?.has(item.siteId)||
+       hiddenByPreference(item.raw)||isBlocked(item)||typeof hiddenByMissavVersion==='function'&&hiddenByMissavVersion(item))return false;
+    blocked.add(id);blocked.add(dk);
+    return true;
+   });
+   const prior=rankTopicItems(pending,topic,ctx);
+   const tried=new Set();
+   let fresh=[];
+   const attempts=jav?2:3;
+   for(let i=0;prior.selected.length<size&&!fresh.length&&i<attempts&&!limited&&current();i++){
+    const route=sources.next(routes,turn,tried);
+    if(!route)break;
+    const args={site:site.id,...route.args,page:route.page,sort:topic.sort,...p};
+    const group=await fetchGroup({args});
+    if(!current())throw new DOMException('已取消','AbortError');
+    const source=args.kind==='categories[]'?'分类':args.kind?'标签':args.q===topicTerm?'关键词':'同义词';
+    trace.push('主题'+source+' 第 '+args.page+' 页 · 可用 '+group.items.length+' 条');
+    // A full page of duplicates can otherwise consume the entire retry budget.
+    if(group.count===undefined){tried.add(route);continue}
+    if(!group.items.length&&routes.some(r=>r!==route&&r.page<=999&&!tried.has(r)))tried.add(route);
+    route.page=group.hasMore===false||!group.count&&group.hasMore!==true?1000:route.page+1;
+    if(args.q)turn++;
+    fresh=group.items;
    }
    if(!current())throw new DOMException('已取消','AbortError');
-   if(group.items.length)items=rankTopicItems(group.items,topicTerm);
-   trace.push('独立主题推荐「'+topicTerm+'」· 出选 '+items.length+' 条');
+   const ranked=rankTopicItems(fresh,topic,ctx);
+   const space=size-prior.selected.length;
+   items=[...prior.selected,...ranked.selected.slice(0,space)].map(item=>({...item,reason:'主题 · '+topicTerm}));
+   nextTopic={routes,turn,pending:[...prior.pending,...ranked.selected.slice(space),...ranked.pending]};
+   trace.push('主题排序 · 上批续接 '+prior.selected.length+' 条 · 本批 '+items.length+' 条 · 待展示 '+nextTopic.pending.length+' 条');
   }else if(personal){
    const index=start;
    const jobs=local?planPortalCandidates({site,ctx,index,exploreStep,weights:ctx.weights,following:ctx.follows,customTags:ctx.topics}):plan(ctx,index,q,period);
@@ -601,6 +628,10 @@ window.pgoRecs=(()=>{
   }
   if(!current())throw new DOMException('已取消','AbortError');
   if(!items.length&&!received&&error)throw error;
+  if(nextTopic){
+   state.topic=nextTopic;
+   if(backgroundDetails&&!wasPrivate&&!limited&&items.length)window.pgoTopicMeta?.schedule(site,[...nextTopic.pending,...items],signal);
+  }
   state.cursor+=advance;
   if(!items.length){
    if(error&&(!received||limited))throw error;
@@ -610,6 +641,7 @@ window.pgoRecs=(()=>{
   state.history.push(freshKeys);if(state.history.length>12)state.history.shift();
   if(!customMode)rememberShown(typeof hiddenByAdvancedFilter==='function'?items.filter(i=>!hiddenByAdvancedFilter(i)):items);
   const result={all:items,batch:true,personal,topic:topicTerm||'',personId:pinnedPerson?.profile||'',n,order,hasMore:true,fallback:trace.includes('切换至最新发布')};
+  if(nextTopic)result.hasMore=!!nextTopic.pending.length||nextTopic.routes.some(route=>route.page<=999);
   if(categoryKeywords.size)result.categoryKeywords=[...categoryKeywords];
   if(action==='refresh'||action==='open')for(const k of state.pages.keys())if(k>n)state.pages.delete(k);
   state.pages.set(n,result);
@@ -689,11 +721,13 @@ window.pgoRecs=(()=>{
   if(prefs.private||!recording)window.pgoVideo?.forget();
   if(lastPrivate!==prefs.private||lastRecording!==undefined&&lastRecording!==recording){
    sessions.clear();
+   window.pgoTopicMeta?.clear();
+   window.pgoTopicSources?.clear();
    for(const ctrl of personalRequests)ctrl.abort();
   }
   lastPrivate=prefs.private;lastRecording=recording;
  }
- return {batch,decorate,privacy,clearSessions:()=>sessions.clear(),leaveSite(){clearTimeout(saveSeenTimer)},reset:()=>{sessions.clear();seenRecs=[];priorSeen.clear();exploreStep=0},snapshot:()=>muted,
+ return {batch,decorate,privacy,clearSessions:()=>sessions.clear(),leaveSite(){clearTimeout(saveSeenTimer);window.pgoTopicMeta?.cancel()},reset:()=>{sessions.clear();window.pgoTopicMeta?.clear();seenRecs=[];priorSeen.clear();exploreStep=0},snapshot:()=>muted,
   isLiked,toggleLike,dislike,relatedPortal,likedCount:()=>liked.length,clearLikes:()=>{setLiked([]);sessions.clear();if(typeof persist==='function')persist()},
   getProfile:()=>{
    if(prefs.private)return {topTags:[],topStars:[],customTags:[]};

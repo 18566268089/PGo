@@ -51,6 +51,8 @@ const portal=(()=>{
   if(typeof epMaintenance!=='undefined')queueMicrotask(()=>epMaintenance.run(true));
  }
  function clearHomes(){
+  window.pgoTopicMeta?.clear();
+  window.pgoTopicSources?.clear();
   window.pgoSiteFollows?.activity?.clear();
   homes.clear();rankedHomes.clear();catalogs.clear();profileReader.clear();
   if(sites.ids.includes('eporner'))sites.get('eporner').clearCache?.();

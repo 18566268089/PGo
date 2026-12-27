@@ -462,6 +462,37 @@ function createXvSite(){
   const hasMore=!!videos.length&&((!links.length&&(!scope||videos.length>=24))||links.some(a=>Number(clean(a.textContent))>listedPage||a.matches('.next,[rel="next"]')||/next|›|»/i.test(a.textContent)));
   return {site:id,videos,hasMore,categoryKeywords:[...categories.values()]};
  }
+ // Detail metadata is scoped to this video. Ignore navigation, recommendations and scripts.
+ async function getTopicMeta(key,signal){
+  const check=()=>{
+   if(prefs.private||!sites.allowed(id)||signal?.aborted)throw new DOMException('已取消','AbortError');
+  };
+  check();
+  if(!/^[a-z0-9]{1,80}$/.test(key))return;
+  const data=await platform.feed(new URLSearchParams({site:id,kind:'detail',page:1,value:key,strictPage:'1'}),signal);
+  check();
+  if(data.error)throw Object.assign(Error(data.error),{retryAfter:data.retryAfter});
+  if(data.site!==id||typeof data.html!=='string')return;
+  const template=document.createElement('template');
+  template.innerHTML=data.html;
+  const root=template.content;
+  for(const el of root.querySelectorAll('link[rel="canonical"],meta[property="og:url"]')){
+   const value=el.getAttribute('href')||el.getAttribute('content');
+   if(videoRef(value)?.siteId!==key)return;
+  }
+  const tags=[],categories=[];
+  for(const el of root.querySelectorAll('meta[name="keywords"],meta[property="video:tag"],meta[property="og:video:tag"]')){
+   tags.push(...terms(el.getAttribute('content')));
+  }
+  for(const a of root.querySelectorAll('#video-tags a,.video-tags a,#video-metadata .tags a,#video-info a[rel~="tag"]')){
+   if(a.closest('.thumb-block,.related-videos,nav,aside'))continue;
+   const url=listingUrl(a.getAttribute('href'));
+   if(!url)continue;
+   if(url.pathname.startsWith('/c/'))categories.push(a.textContent);
+   else if(a.matches('[rel~="tag"]')||/^\/(?:tags?\/|search\/)/.test(url.pathname)||url.searchParams.has('k'))tags.push(a.textContent);
+  }
+  return {tags:terms(tags),categories:terms(categories)};
+ }
  async function list(a,signal,trace=[],scope=null){
   const kind=scope?.person?'publisher':a.kind==='categories'?'categories':a.kind==='categories[]'?'category':a.q||a.kind==='tags[]'?'search':a.sort==='newest'?'fresh':a.sort==='featured'?'best':'home';
   const page=a.page||1;
@@ -577,7 +608,7 @@ function createXvSite(){
   getHome:list,search:list,getCategories:signal=>list({kind:'categories'},signal),
   categorySlug:label=>categoryRoutes.get(label.toLowerCase()),
   names:(raw,k)=>k==='categories[]'&&Array.isArray(raw.categories)?raw.categories:k==='tags[]'&&Array.isArray(raw.tags)?raw.tags:[],
-  owner,matchesPublisher,performers,matchesPerformer,publisherPage,publisherDirectory,
+  owner,matchesPublisher,performers,matchesPerformer,publisherPage,publisherDirectory,getTopicMeta,
   clearCache:()=>continuations.clear(),profileRef:()=>null,previewVideoUrl:()=>''
  });
 }

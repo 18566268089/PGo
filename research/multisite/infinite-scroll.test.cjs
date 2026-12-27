@@ -17,6 +17,12 @@ function mock(mobile){
   downloads:{request:async()=>({files:[],engine:true,pending:[]})},
   feed:async params=>{
    const args=Object.fromEntries(params),n=Number(args.page)||1;
+   if(args.kind==='categories')return {categories:[{category:'Cosplay'}]};
+   if(args.kind==='categories[]'&&args.value==='Cosplay'){
+    const videos=Array.from({length:48},(_,i)=>({video_id:'topic'+n+'x'+i,
+     title:i<24?'Cosplay '+i:'Portrait '+i,duration:'03:00',tags:['studio']}));
+    return {videos};
+   }
    if((args.q==='scroll'||args.kind==='profile')&&n>1)await new Promise(resolve=>window.releasePage=resolve);
    const videos=Array.from({length:24},(_,i)=>({video_id:'clip'+n+'x'+i,title:'Video '+n+' / '+i,duration:'03:00'}));
    if(args.kind==='profile')return {html:'<ul id="uploads">'+videos.map(v=>'<li data-viewkey="'+v.video_id+'">'+v.title+'</li>').join('')+'</ul>'};
@@ -52,6 +58,20 @@ async function check(){
  for(let n=2;n<=4;n++)await append(n,'search');
  await openProfile('offline-artist');await settle();
  await append(2,'profile');
+ // Click through the real tab manager and its normal infinite-scroll consumer.
+ const topic=pgoCustomTabs.add('角色扮演','Costume');
+ if(!topic.ok)throw Error('create topic');
+ await pgoCustomTabs.open(topic.entry.id);
+ await settle();
+ if(grid.children.length!==24||homeCache.topic!=='角色扮演'||!homeCache.all.every(i=>i.title.startsWith('Cosplay')))
+  throw Error('topic category '+note.textContent);
+ const first=grid.children[0];
+ await pgoInfinite.more();await settle();
+ if(page!==2||grid.children.length!==48||grid.children[0]!==first||
+   homeCache.all.slice(24).some(i=>!i.title.startsWith('Portrait'))||new Set(homeCache.all.map(i=>i.uid)).size!==48)
+  throw Error('topic overflow '+page+' / '+grid.children.length);
+ await pgoCustomTabs.open(topic.entry.id);await settle();
+ if(!homeCache.all.every(i=>i.siteId.startsWith('topic2x')))throw Error('topic refresh did not advance source page');
  window.pgoRecs={...window.pgoRecs,batch:async ({n})=>{
   const data=await platform.feed(new URLSearchParams({q:'scroll',page:n}));
   return {batch:true,all:normalize(data),hasMore:true};

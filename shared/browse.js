@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s), stage=$('#stage'),intro=$('#intro'),msg=$('#status'),original=$('#original'),input=$('form input');
-let blob,stream,anim,timer;
+let blob,stream,anim,timer,topicController;
 $('#officialSite').href=sites.get().base;
 function scrollTopNow(){
  window.scrollTo?.(0,0);
@@ -8,6 +8,12 @@ function scrollTopNow(){
  const m=$('main');if(m)m.scrollTop=0;
 }
 function clear(mode,nextPage){
+ window.pgoTopicMeta?.cancel();
+ if(topicController&&topicController===controller&&section!=='forYou'){
+  topicController.abort();controller=null;
+  window.pgoInfinite?.reset();
+  $('#loading').hidden=true;grid.setAttribute('aria-busy','false');
+ }
  // A late personal response must not replace the home snapshot with the newly opened panel.
  if(mode==='discover'&&personalized&&section!=='forYou'){
   controller?.abort();controller=null;window.pgoInfinite?.reset();
@@ -424,7 +430,7 @@ function refreshHome(){
  const removed=all.length-shown.length;
  $('#match').textContent=personalized?'按本站兴趣推荐 · '+(platform.mobile?'下拉刷新可换一批':'刷新可换一批'):'';
  if(personalized&&!homeCache.batch)shown=rankLocal(shown);
- if(homeCache.batch)window.pgoRecs?.rememberShown?.(shown);
+ if(homeCache.batch&&!homeCache.topic&&!homeCache.personId)window.pgoRecs?.rememberShown?.(shown);
  window.desktopUI?.home(shown);
  grid.replaceChildren(...shown.map((item,i)=>homeTile(item,i<4)));syncButtons();
  $('#next').disabled=homeCache.hasMore===false||page>=999;
@@ -580,6 +586,7 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
  if(filter?.url){$('#profileLink').href=filter.url;$('#profileLink').hidden=false}
  query=q;page=n;sort.value=order;sort.options[0].hidden=sites.get().id==='eporner'||!q&&!filter;
  clear('discover');scrollTopNow();if(!rotate&&!previous)grid.replaceChildren();
+ topicController=topicTab?current:null;
  $('#heading').textContent=customLabel?customLabel:personalized?'为你推荐':isPerson?'作品列表':filter?filter.label+' · '+filter.value:q?'搜索 · '+q:'推荐';
  $('#web').href=sites.get().searchUrl(q);
  $('#prev').disabled=n===1;$('#next').disabled=true;$('#page').textContent='第 '+n+' 页';
@@ -728,6 +735,7 @@ async function load(q,n,order,filter=null,personal=false,action='open',customTab
 }
 $('#back').onclick=()=>stopPlayback();
 function restoreHome(){
+  window.pgoTopicMeta?.cancel();
   controller?.abort();controller=null;
   window.pgoInfinite?.reset();
   if(playing&&!mini)setMini(true);
@@ -1137,7 +1145,7 @@ window.pgoCustomTabs=(()=>{
    const box=node('div','sheetMenuBox customTabBox','');
    const head=node('div','customTabHead','');
    const titleWrap=node('div','','');
-   titleWrap.append(node('h3','',site.shortName+' · 管理顶部标签'),node('small','customTabSub','自定义主题只推荐相关视频，也支持钉选关注女优/作者与调整内置栏'));
+   titleWrap.append(node('h3','',site.shortName+' · 管理顶部标签'),node('small','customTabSub','主题优先匹配本站分类，支持常用中英日同义词。可钉选已关注的人，也可调整内置标签。'));
    const closeBtn=node('button','siteClose','关闭');closeBtn.type='button';closeBtn.onclick=()=>dlg.close();
    head.append(titleWrap,closeBtn);
    const form=document.createElement('form');form.className='customTabForm';
@@ -1370,7 +1378,7 @@ $('#authorName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)(typeof search
 $('#diagnose').onclick=async()=>{
  const follow=window.pgoSiteFollows?.diagnostic?.();
  const source=follow?[follow]:[activeFilter?.profile?'主页':activeFilter?.kind||(activeFilter?.author?'作者':query?'搜索':'首页'),sort.value,'第'+page+'页'];
- const report=['PGo 0.61.4',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
+ const report=['PGo 0.62.0',platform.name,sites.get().shortName,'列表',...source,...listTrace,note.textContent,mediaReport()].join(' · ');
  try{
   if(platform.copyDiagnostic){
    const result=await platform.copyDiagnostic(report);

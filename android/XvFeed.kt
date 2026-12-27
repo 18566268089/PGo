@@ -5,7 +5,7 @@ import java.time.YearMonth
 import javax.net.ssl.HttpsURLConnection
 import org.json.JSONObject
 
-// Fetch one public listing. Each redirect is checked before opening a connection.
+// Public HTML only. Each redirect is checked before opening a connection.
 internal object XvFeed {
     fun address(args:JSONObject):String {
         val n=args.getInt("page").also{require(it in 1..999)}
@@ -22,6 +22,10 @@ internal object XvFeed {
                 require(Regex("[A-Za-z0-9_-]{1,80}").matches(value))
                 "/c/$value"+(if(n>1)"/${n-1}" else "")
             }
+            "detail"->{
+                require(n==1&&args.optString("strictPage")=="1")
+                return MediaPolicy.reference("xv",value)
+            }
             "publisher"->xvPublisherPath(value,n,args.optString("suffix"))
             else->error("Unknown XV listing")
         }
@@ -30,7 +34,10 @@ internal object XvFeed {
     fun load(args:JSONObject,webAgent:String):JSONObject{
         val allowLatest=args.getInt("page")==1&&args.getString("kind") in listOf("home","categories")
         val strict=args.getString("kind")=="publisher"||args.optString("strictPage")=="1"
-        val chain=XvRedirects(address(args),allowLatest&&!strict,preservePage=strict)
+        val detail=args.getString("kind")=="detail"
+        val chain=XvRedirects(address(args),allowLatest&&!strict,preservePage=strict&&!detail)
+        // A canonical redirect may replace the placeholder slug but never the video ID.
+        val detailPath=if(detail)chain.current.rawPath.removeSuffix("_") else ""
         val numbered=chain.current.path.startsWith("/new/")
         val agent=webAgent.trim().takeIf{it.isNotEmpty()&&it.all{ch->ch in ' '..'~'}}
         val client=if(agent==null)"PGo" else "WebView + PGo"
@@ -59,6 +66,9 @@ internal object XvFeed {
                     val reason=chain.follow(c.getHeaderField("Location"),cookies)
                     trace.add("$summary → ${chain.destination}")
                     if(reason!=null)return failed("XV HTTP $code · $reason")
+                    if(detail&&(chain.current.rawQuery!=null||!chain.current.rawPath.startsWith(detailPath)||
+                            !chain.current.rawPath.removePrefix(detailPath).matches(Regex("[^/]{0,512}/?"))))
+                        return failed("XV 详情跳转与请求不符")
                     if(numbered&&chain.current.path=="/"&&chain.current.rawQuery.isNullOrEmpty())
                         return failed("XV HTTP $code · 分页跳回首页")
                     continue

@@ -1200,7 +1200,7 @@ main.addEventListener('touchcancel',clearPull,{passive:true});
 // --- Android Vertical Immersive Mode (0-Tab + Floating Portfolio Sheet) ---
 window.pgoVertical=(()=>{
  let active=false,vList=[],vIndex=0,nativeRequest=null,authorReturn=null,authorFetching=false;
- let vOrder='weekly',vPersonal=false,vQuery='',vFilter=null,vPage=1,vSource='home';
+ let vOrder='weekly',vPersonal=false,vCustom=null,vQuery='',vFilter=null,vPage=1,vSource='home';
  let webRequest=null,webEnd=false,webSeen=new Set();
  // Feed ownership stays with the source, even when a native session falls back to the web.
  const isPortal=it=>it?.site==='eporner'||it?.site==='xv';
@@ -1594,6 +1594,7 @@ window.pgoVertical=(()=>{
  }
  function verticalBatch(q,signal){
   return window.pgoRecs.batch({order:vOrder,n:vPage,personal:vPersonal,q,period:advFilter.time,
+   topic:vCustom?.query||'',personTab:vCustom?.person||null,backgroundDetails:false,
    action:vPage===1?'open':'next',previous:vList.length?{all:vList}:null,signal,trace:[]});
  }
  // Only request another list page when the user advances past the last item.
@@ -1601,18 +1602,19 @@ window.pgoVertical=(()=>{
  async function advanceWeb(){
   if(webEnd||webRequest||!sites.belongs(cur())||!playable(cur())||vPersonal&&prefs.private)return;
   const ctrl=webRequest=new AbortController(),live=sites.capture();
-  const untrack=sites.track(ctrl),timer=setTimeout(()=>ctrl.abort(),24000);
   const id=cur().site;
+  const ranked=!!(vPersonal||vCustom);
+  const untrack=sites.track(ctrl),timer=setTimeout(()=>ctrl.abort(),['jable','missav'].includes(id)?95000:24000);
   const requestQ=vSource==='home'&&id!=='xv'&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:vQuery;
   const args={site:id,q:requestQ,sort:vOrder,...(advFilter.time?{period:advFilter.time}:{}),
    ...(vFilter?.kind?{kind:vFilter.kind,value:vFilter.value}:{})};
   paintMeta();
   try{
-   // A personal batch already tries multiple sources. Never retry it with an unranked page.
+   // A ranked feed owns its source cursors. Never append a generic home page to it.
    for(let attempt=0;attempt<(vPersonal?1:3)&&!webEnd;attempt++){
-    const data=vPersonal?await verticalBatch(requestQ,ctrl.signal):await readList({...args,page:vPage},ctrl.signal,[]);
+    const data=ranked?await verticalBatch(requestQ,ctrl.signal):await readList({...args,page:vPage},ctrl.signal,[]);
     if(!active||!live()||webRequest!==ctrl||ctrl.signal.aborted||!sites.allowed(id)||body.classList.contains('locked')||vPersonal&&prefs.private)return;
-    const rows=(vPersonal?data.all:normalizePage(data)).filter(i=>i.site===id&&playable(i)&&!webSeen.has(assetKey(i))
+    const rows=(ranked?data.all:normalizePage(data)).filter(i=>i.site===id&&playable(i)&&!webSeen.has(assetKey(i))
      &&(vSource!=='home'||!hiddenByPreference(i.raw))&&!hiddenByAdvancedFilter(i));
     if(data.usedLatest)args.sort=vOrder='newest';
     webEnd=data.hasMore===false||vPage>=999;vPage++;
@@ -1631,6 +1633,7 @@ window.pgoVertical=(()=>{
  }
  async function fetchMore(playFirst=false){
   if(nativeRequest||vSource==='static'||sites.get().id!=='ph'||vPersonal&&prefs.private)return;
+  if(vCustom&&webEnd){if(playFirst)notify('已经是最后一部了');return}
   const ctrl=nativeRequest=new AbortController();
   const live=()=>active&&nativeRequest===ctrl&&!ctrl.signal.aborted;
   try{
@@ -1638,11 +1641,18 @@ window.pgoVertical=(()=>{
    let added=[];
    const requestQ=vSource==='home'&&['gay','lesbian','transgender'].includes(prefs.mode)?prefs.mode:vQuery;
    if(vSource==='home'&&window.pgoRecs){
-    const res=await verticalBatch(requestQ,ctrl.signal);
-    if(!live()||vPersonal&&prefs.private)return;
-    added=res.all.filter(x=>!seen.has(x.page)&&!hiddenByPreference(x.raw)&&!hiddenByAdvancedFilter(x));
+    for(let attempt=0;attempt<(vCustom?3:1);attempt++){
+     const res=await verticalBatch(requestQ,ctrl.signal);
+     if(!live()||vPersonal&&prefs.private)return;
+     added=res.all.filter(x=>!seen.has(x.page)&&!hiddenByPreference(x.raw)&&!hiddenByAdvancedFilter(x));
+     if(!vCustom)break;
+     webEnd=res.hasMore===false||vPage>=999;
+     if(added.length||webEnd)break;
+     vPage++; // All rows on this cached page were hidden by advanced filters.
+    }
+    if(vCustom&&!added.length&&playFirst)notify(webEnd?'已经是最后一部了':'本批均被筛选，可继续上滑');
     if(added.length){
-     if(!vPersonal&&homeCache&&homeCache.order===vOrder&&!homeCache.personal){
+     if(!vPersonal&&!vCustom&&homeCache&&homeCache.order===vOrder&&!homeCache.personal){
       const hSeen=new Set(homeCache.all.map(x=>x.page));
       homeCache.all.push(...added.filter(x=>!hSeen.has(x.page)));
      }
@@ -1746,7 +1756,8 @@ window.pgoVertical=(()=>{
   active=true;
   vSource=!target||sites.belongs(target)?detectSource():'static';
   vOrder=sort.value||'weekly';vPersonal=vSource==='home'&&!!personalized&&!prefs.private;
-  if(vPersonal)window.pgoInfinite?.reset();
+  vCustom=vSource==='home'&&section==='forYou'?window.pgoCustomTabs?.activeEntry?.():null;
+  if(vPersonal||vCustom)window.pgoInfinite?.reset();
   vQuery=vSource==='search'?query:'';
   vFilter=(vSource==='profile'||vSource==='filter')?activeFilter:null;
   vPage=vSource==='home'&&homeCache?.nextPull?.from===page?homeCache.nextPull.next:Math.max(1,page)+1;
@@ -1757,7 +1768,7 @@ window.pgoVertical=(()=>{
   if(!isPortal(cur()))try{window.pgoVideo?.preload?.([])}catch{}
   syncTabs();
   if(emptyHome){
-   vPage=1;body.classList.add('verticalMode');topBar.hidden=info.hidden=false;fetchMore(true);
+   vPage=1;webEnd=false;body.classList.add('verticalMode');topBar.hidden=info.hidden=false;fetchMore(true);
   }else playCurrent(true);
   savedY=returnY;
  }
@@ -1846,7 +1857,7 @@ window.pgoVertical=(()=>{
   if(!active||body.classList.contains('locked'))return;
   if(dir==='next'){
    if(vIndex+1<vList.length){vIndex++;playCurrent()}
-   else if(isPortal(cur()))advanceWeb();
+   else if(isPortal(cur())||vCustom&&sites.get().id!=='ph')advanceWeb();
    else{notify('正在加载更多…');fetchMore(true)}
   }else if(dir==='prev'){
    if(vIndex>0){vIndex--;playCurrent()}

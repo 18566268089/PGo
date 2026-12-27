@@ -1,4 +1,14 @@
-# PGo Windows 0.61.4 / Android 0.61.4
+# PGo Windows 0.62.0 / Android 0.62.0
+
+## 五站自定义主题标签（0.62.0）
+
+主题标签按站点保存查询词和显示名。改名只改变显示名。双端通过 `shared/topic-sources.js` 解析主题，PH 优先查分类、标签，再查关键词。XV、Jable、MissAV 优先采用站点目录中能唯一匹配的分类。EP 使用关键词。内置词表扩展常见中英日同义词，未收录的主题保留原词。各查询词独立翻页，遇到限流停止补查。
+
+`shared/recommend.js` 保留通过用户筛选、屏蔽和去重的同主题候选。标题、分类和标签匹配只影响排序。每批最多 24 条，剩余候选优先续接。观看记录、喜欢、收藏和关注仅参与本地排序，隐私模式关闭个性化和详情补查。钉选人物仍使用主页或署名核实流程。
+
+`shared/topic-metadata.js` 优先补查下一批缺标签的视频，每批最多 4 条，串行请求。详情只用于后续排序，避免移动已展示卡片。切站、离页或进入后台时取消任务。PH 和 XV 使用限时内存缓存，EP 遵守响应缓存期限，Jable 和 MissAV 复用本机元数据缓存。没有视频画面识别。
+
+离线回归覆盖 `research/multisite/topic-tabs.test.cjs`、`research/multisite/topic-metadata.test.cjs` 和 `research/multisite/infinite-scroll.test.cjs`。
 
 ## 双端无限滚动（0.54.4）
 

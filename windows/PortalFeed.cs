@@ -42,6 +42,7 @@ static class PortalFeed {
    case "best":return Xv+(n==1?"/best":"/best/"+DateTime.Now.ToString("yyyy-MM",CultureInfo.InvariantCulture)+"/"+n);
    case "search":return Text(value,200)?Xv+"/?k="+Uri.EscapeDataString(value)+(n==1?"":"&p="+(n-1)):null;
    case "category":return Match(value,"[A-Za-z0-9_-]{1,80}")?Xv+"/c/"+value+(n==1?"":"/"+(n-1)):null;
+   case "detail":return n==1&&args["strictPage"]=="1"&&PortalMedia.ValidId("xv",value)?PortalMedia.Page("xv",value):null;
    case "publisher":
     string suffix=args["suffix"]??"";
     if(!Match(value,@"(?:(?:profiles|channels|models)/)?[A-Za-z0-9_-]{1,128}"))return null;
@@ -187,6 +188,7 @@ static class PortalFeed {
  }
  static string LoadXv(Uri current,NameValueCollection args){
   bool strict=args["kind"]=="publisher"||args["strictPage"]=="1";
+  string detailPath=args["kind"]=="detail"?current.AbsolutePath.TrimEnd('_'):null;
   bool allowLatest=!strict&&current.PathAndQuery=="/"&&(args["kind"]=="home"||args["kind"]=="categories");
   bool numbered=current.AbsolutePath.StartsWith("/new/",StringComparison.Ordinal),usedLatest=false;
   int redirects=0,upgrades=0;
@@ -199,8 +201,11 @@ static class PortalFeed {
     trace.Append(" · ").Append(current.Host).Append(" HTTP ").Append(code).Append(' ').Append(watch.ElapsedMilliseconds).Append("ms");
     if(code==301||code==302||code==303||code==307||code==308){
      bool upgrade;
-     var next=Next(current,response.Headers["Location"],strict,out upgrade);
+     var next=Next(current,response.Headers["Location"],strict&&detailPath==null,out upgrade);
      if(next==null||redirects>=4)return Json(new {error="XV 跳转地址不受支持或跳转次数过多",trace=trace.ToString()});
+     // A detail page can change its slug, but the video ID must be preserved.
+     if(detailPath!=null&&(next.Query!=""||!next.AbsolutePath.StartsWith(detailPath,StringComparison.Ordinal)||
+       !Match(next.AbsolutePath.Substring(detailPath.Length),"[^/]{0,512}/?")))return Json(new {error="XV 详情跳转与请求不符"});
      if(numbered&&next.PathAndQuery=="/")return Json(new {error="XV 分页跳回首页",trace=trace.ToString()});
      if(!visited.Add(next.AbsoluteUri)){
       if(allowLatest&&!usedLatest&&upgrade&&next.PathAndQuery=="/"){
@@ -279,6 +284,7 @@ static class PortalFeed {
    e+"performers&page=100001",e+"removed&since=-1",e+"publisher&value=profile%2Fdemo&page=2&path=videos%2F3",
    e+"publisher&value=profile%2Fdemo&page=1&path=..%2F",e+"list&page=1&page=2&sort=weekly",
    v+"home&page=1000",v+"category&page=2&value=demo%2F..",v+"publisher&page=1&value=login",
+   v+"detail&page=2&strictPage=1&value=demo",v+"detail&page=1&strictPage=1&value=demo%2F..",
    v+"publisher&page=2&value=demo&suffix=%2Fvideos%2F3",v+"publisher&page=1&value=profiles%2Fdemo&suffix=%2F..",
    v+"search&page=1&value=%20",v+"detail&page=1&value=demo","site=unknown&kind=home&page=1"}){
    if(Address(invalid)!=null)return false;
@@ -288,6 +294,8 @@ static class PortalFeed {
     Address(e+"publisher&value=profile%2Fdemo&page=2&path=videos%2F2%2F")!=Ep+"profile/demo/videos/2/"||
     Address(e+"removed&after=x%2By")!=Ep+"api/v2/video/removed/?per_page=1000&after=x%2By"||
     Address(v+"home&page=2")!=Xv+"/new/1"||Address(v+"fresh&page=2")!=Xv+"/new/2"||
+    Address(v+"detail&page=1&strictPage=1&value=demo1")!=Xv+"/video.demo1/_"||
+    Address(v+"detail&page=1&strictPage=1&value=123")!=Xv+"/video123/_"||
     Address(v+"category&page=2&value=Travel")!=Xv+"/c/Travel/1"||
     Address(v+"search&page=2&value=a%26b")!=Xv+"/?k=a%26b&p=1"||
     Address(v+"publisher&page=2&value=profiles%2Fdemo&suffix=%2Fvideos%2F1")!=Xv+"/profiles/demo/videos/1")return false;

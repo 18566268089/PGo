@@ -8,6 +8,8 @@ $dist=Get-PGoDistDirectory
 $page=Get-PGoPage 'Windows'
 node recommend.test.cjs
 if($LASTEXITCODE){throw 'Recommendation tests failed'}
+node research/multisite/topic-tabs.test.cjs
+if($LASTEXITCODE){throw 'Custom topic tests failed'}
 node manage.test.cjs
 if($LASTEXITCODE){throw 'Data management tests failed'}
 node research/multisite/work-cache.test.cjs
@@ -42,7 +44,7 @@ try {
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  $archive=[IO.Compression.ZipFile]::Open($zip,'Update')
  try {
-  foreach ($entry in @('research/multisite/windows-media.test.cjs','research/multisite/windows-mpv.test.cjs','research/multisite/windows-tools.test.cjs','research/multisite/windows-follows.test.cjs','research/multisite/work-cache.test.cjs','research/multisite/work-cache-ui.test.cjs','research/multisite/infinite-scroll.test.cjs','research/multisite/discover-parity.test.cjs','design/PGo-v0510-S12-Windows-Checklist.md','design/adr/004-android-downloads.md')){
+  foreach ($entry in @('research/multisite/topic-tabs.test.cjs','research/multisite/topic-metadata.test.cjs','research/multisite/windows-media.test.cjs','research/multisite/windows-mpv.test.cjs','research/multisite/windows-tools.test.cjs','research/multisite/windows-follows.test.cjs','research/multisite/work-cache.test.cjs','research/multisite/work-cache-ui.test.cjs','research/multisite/infinite-scroll.test.cjs','research/multisite/discover-parity.test.cjs','design/PGo-v0510-S12-Windows-Checklist.md','design/adr/004-android-downloads.md')){
    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,(Join-Path $PSScriptRoot $entry),$entry) | Out-Null
   }
  } finally { $archive.Dispose() }
